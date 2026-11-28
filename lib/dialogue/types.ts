@@ -159,6 +159,8 @@ export interface Session {
   pendingDoor?: Door;
   /** The last app reply, for "phir se boliye". */
   last?: Reply[];
+  /** Set when the call started from a scheme's "पूछें" button (data/schemes.json id). */
+  schemeId?: string;
 }
 
 export type Card =
@@ -168,8 +170,8 @@ export type Card =
   | { type: "cost"; result: Door2Result }
   | { type: "offer"; row: ComparisonRow; appRbiNote: boolean }
   | { type: "afford"; afford: AffordResult; existingDaily: number; newDaily: number; existingName?: string }
-  | { type: "options"; rank: RankResult }
-  | { type: "nextSteps"; option: RankedOption }
+  | { type: "options"; rank: RankResult; input: RankInput }
+  | { type: "nextSteps"; option: RankedOption; schemeId?: string }
   | { type: "safety"; kind: "red_flag" | "distress" }
   | { type: "note"; kind: "personal_no_formal" | "gold_loss" | "svanidhi_subsidy" | "app_rbi_list" };
 
@@ -188,7 +190,11 @@ export interface Reply {
 }
 
 export type Input =
-  | { type: "start"; userName?: string; door?: Door }
+  /**
+   * consented: the user already agreed on the Welcome screen, so the call skips the consent question.
+   * schemeId: the call came from a scheme's "पूछें" button; it opens Door 1.
+   */
+  | { type: "start"; userName?: string; door?: Door; consented?: boolean; schemeId?: string }
   | { type: "door"; door: Door }
   | { type: "text"; text: string }
   | { type: "yes" }

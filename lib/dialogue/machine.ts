@@ -18,6 +18,7 @@ import {
   type SlotKey as NluSlotKey,
 } from "../nlu";
 import { rank, type RankInput } from "../recommend";
+import { getScheme, isBusinessScheme } from "../schemes";
 import { allowedNumbers, digitCheck } from "./digit-check";
 import { hasBannedPhrase, implausible, safetyCheck } from "./guardrails";
 import {
@@ -108,7 +109,7 @@ const CHIPS: Partial<Record<Ask, string[]>> = {
   "existing.has": YES_NO,
   "offer.has": YES_NO,
   hasGold: YES_NO,
-  bridge: YES_NO,
+  bridge: ["हाँ, नया पैसा भी चाहिए", "बस, धन्यवाद"],
   howTo: ["हाँ, बताइए", "नहीं"],
   confirm: ["हाँ, सही है", "बदलो"],
   anythingElse: ["शेयर करें", "नया हिसाब", "बस, धन्यवाद"],
@@ -507,7 +508,7 @@ function computeDoor1(c: Ctx) {
 
   const top = result.top;
   if (!top) {
-    say(c, T.personalNoFormal(), { cards: [{ type: "note", kind: "personal_no_formal" }, { type: "options", rank: r }] });
+    say(c, T.personalNoFormal(), { cards: [{ type: "note", kind: "personal_no_formal" }, { type: "options", rank: r, input }] });
     s.phase = "CLOSE";
     return say(c, T.anythingElse(), { ask: "anythingElse" });
   }
@@ -515,8 +516,8 @@ function computeDoor1(c: Ctx) {
   const notes: Line[] = [];
   if (top.warnings.includes("gold_loss")) notes.push(T.goldLoss());
   if (top.subsidyPct > 0) notes.push(T.svanidhiSubsidy(top.subsidyPct));
-  if (!notes.length) return say(c, door1Top(result, true), { cards: [{ type: "options", rank: r }], ask: "howTo" });
-  say(c, door1Top(result, false), { cards: [{ type: "options", rank: r }] });
+  if (!notes.length) return say(c, door1Top(result, true), { cards: [{ type: "options", rank: r, input }], ask: "howTo" });
+  say(c, door1Top(result, false), { cards: [{ type: "options", rank: r, input }] });
   const howTo = T.howTo();
   say(c, line([...notes.map((n) => n.display), howTo.display].join(" "), [...notes.map((n) => n.en), howTo.en].join(" ")), { ask: "howTo" });
 }
@@ -767,7 +768,7 @@ function onHowTo(c: Ctx, text: string) {
   const top = s.results?.door1?.top;
   if (isYes(text) && top) {
     s.phase = "NEXT_STEPS";
-    say(c, nextSteps(top), { cards: [{ type: "nextSteps", option: top }] });
+    say(c, nextSteps(top), { cards: [{ type: "nextSteps", option: top, schemeId: s.schemeId }] });
     s.phase = "CLOSE";
     return say(c, T.anythingElse(), { ask: "anythingElse" });
   }
@@ -784,6 +785,7 @@ function restart(s: Session) {
   s.slots = { loan: {}, need: {}, offer: {}, profile: keep.profile, existing: keep.existing };
   s.flags = { consent: true, existingNone: s.flags.existingNone };
   delete s.door;
+  delete s.schemeId;
   delete s.confirmedSnapshot;
   delete s.repair;
   s.repairs = {};
@@ -902,7 +904,24 @@ export function step(prev: Session, input: Input): StepResult {
     case "start": {
       const fresh = newSession({ subtitles: s.subtitles, userName: input.userName ?? s.userName });
       Object.assign(s, fresh);
-      if (input.door) s.pendingDoor = input.door;
+      const scheme = getScheme(input.schemeId);
+      if (scheme) {
+        s.schemeId = scheme.id;
+        if (isBusinessScheme(scheme.id)) s.slots.need.purpose = "business";
+      }
+      const door = scheme ? "naya" : input.door;
+      if (input.consented) {
+        s.flags.consent = true;
+        if (door) {
+          chooseDoor(s, door);
+          advance(c);
+        } else {
+          s.phase = "DOOR";
+          ask(c, "door");
+        }
+        break;
+      }
+      if (door) s.pendingDoor = door;
       startConsent(c);
       break;
     }

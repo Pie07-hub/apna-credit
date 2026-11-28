@@ -1,0 +1,254 @@
+{
+  "last_checked": "2026-11-29",
+  "disclaimer_hi": "शर्तें बदलती रहती हैं, सरकारी पोर्टल पर जाँचें।",
+  "note_en": "Facts paraphrased from official sources. Show the first 3 on Home, all 8 on the schemes screen. Never promise eligibility.",
+  "schemes": [
+    {
+      "id": "pm_mudra",
+      "name_hi": "पीएम मुद्रा योजना",
+      "name_en": "PM Mudra Yojana (PMMY)",
+      "for_hi": "दुकान और छोटे काम",
+      "icon": "shop",
+      "line_hi": "बिना गारंटी लोन, ₹20 लाख तक, चार श्रेणियों में",
+      "tiers": [
+        {
+          "label_hi": "शिशु",
+          "amount_hi": "₹50,000 तक"
+        },
+        {
+          "label_hi": "किशोर",
+          "amount_hi": "₹50,000 से ₹5 लाख"
+        },
+        {
+          "label_hi": "तरुण",
+          "amount_hi": "₹5 से ₹10 लाख"
+        },
+        {
+          "label_hi": "तरुण प्लस",
+          "amount_hi": "₹10 से ₹20 लाख",
+          "note_hi": "पिछला तरुण लोन समय पर चुकाया हो"
+        }
+      ],
+      "facts_hi": [
+        "गिरवी (कोलैटरल) नहीं रखना पड़ता",
+        "ब्याज बैंक तय करता है",
+        "बैंक, NBFC या MFI से मिलता है"
+      ],
+      "apply_hi": "अपने बैंक की शाखा में, या जनसमर्थ पोर्टल पर",
+      "portal_url": "https://www.mudra.org.in",
+      "apply_url": "https://www.jansamarth.in",
+      "sources": [
+        "https://financialservices.gov.in/node/3467",
+        "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2069170"
+      ]
+    },
+    {
+      "id": "pm_svanidhi",
+      "name_hi": "पीएम स्वनिधि",
+      "name_en": "PM SVANidhi",
+      "for_hi": "ठेला, रेहड़ी वाले",
+      "icon": "cart",
+      "line_hi": "₹15,000 से शुरू, समय पर भरें तो ₹25,000 और ₹50,000",
+      "tiers": [
+        {
+          "label_hi": "पहला लोन",
+          "amount_hi": "₹15,000 तक",
+          "note_hi": "12 महीने में चुकाना"
+        },
+        {
+          "label_hi": "दूसरा लोन",
+          "amount_hi": "₹25,000 तक",
+          "note_hi": "18 महीने में चुकाना"
+        },
+        {
+          "label_hi": "तीसरा लोन",
+          "amount_hi": "₹50,000 तक",
+          "note_hi": "36 महीने में चुकाना"
+        }
+      ],
+      "facts_hi": [
+        "बिना गारंटी",
+        "पिछला लोन समय पर चुकाने पर अगला बड़ा लोन",
+        "समय पर चुकाने पर ब्याज सब्सिडी",
+        "दूसरा लोन चुकाने पर UPI वाला RuPay क्रेडिट कार्ड",
+        "डिजिटल पेमेंट पर कैशबैक"
+      ],
+      "apply_hi": "अपने बैंक की शाखा में, या पीएम स्वनिधि पोर्टल पर",
+      "portal_url": "https://pmsvanidhi.mohua.gov.in",
+      "sources": [
+        "https://www.mohua.gov.in/static/uploads/2026/07/12faf90fb59f6a4252ee02dd5f600bb9.pdf",
+        "https://www.pmindia.gov.in/?p=16675289"
+      ]
+    },
+    {
+      "id": "pm_vishwakarma",
+      "name_hi": "पीएम विश्वकर्मा",
+      "name_en": "PM Vishwakarma",
+      "for_hi": "कारीगर, शिल्पकार",
+      "icon": "tools",
+      "line_hi": "₹3 लाख तक, 5% ब्याज, साथ में ट्रेनिंग और टूलकिट",
+      "tiers": [
+        {
+          "label_hi": "पहला लोन",
+          "amount_hi": "₹1 लाख तक",
+          "note_hi": "18 महीने में चुकाना"
+        },
+        {
+          "label_hi": "दूसरा लोन",
+          "amount_hi": "₹2 लाख तक",
+          "note_hi": "30 महीने में चुकाना"
+        }
+      ],
+      "facts_hi": [
+        "5% सालाना ब्याज, बिना गारंटी",
+        "₹15,000 तक का टूलकिट ई-वाउचर",
+        "ट्रेनिंग के दौरान ₹500 रोज़ भत्ता"
+      ],
+      "apply_hi": "नज़दीकी CSC (कॉमन सर्विस सेंटर) पर रजिस्ट्रेशन",
+      "portal_url": "https://pmvishwakarma.gov.in",
+      "sources": [
+        "https://myscheme.gov.in/schemes/pmv",
+        "https://en.vikaspedia.in/viewcontent/schemesall/pm-vishwakarma-scheme-2026?lgn=en"
+      ]
+    },
+    {
+      "id": "pmegp",
+      "name_hi": "पीएमईजीपी",
+      "name_en": "PMEGP",
+      "for_hi": "नया काम शुरू करने वाले",
+      "icon": "sprout",
+      "line_hi": "नए काम की लागत पर 15% से 35% सब्सिडी",
+      "tiers": [
+        {
+          "label_hi": "सामान्य श्रेणी",
+          "amount_hi": "शहर 15%, गाँव 25%"
+        },
+        {
+          "label_hi": "विशेष श्रेणी",
+          "amount_hi": "शहर 25%, गाँव 35%",
+          "note_hi": "SC/ST/OBC, महिला, पूर्व सैनिक आदि"
+        }
+      ],
+      "facts_hi": [
+        "सिर्फ़ नए काम के लिए",
+        "प्रोजेक्ट लागत: मैन्युफ़ैक्चरिंग ₹50 लाख तक, सर्विस ₹20 लाख तक",
+        "अपना हिस्सा 10% (विशेष श्रेणी 5%), बाकी बैंक लोन",
+        "KVIC चलाता है"
+      ],
+      "apply_hi": "PMEGP ई-पोर्टल पर ऑनलाइन",
+      "portal_url": "https://www.kviconline.gov.in/pmegpeportal/",
+      "sources": [
+        "https://myscheme.gov.in/schemes/pmegp"
+      ]
+    },
+    {
+      "id": "stand_up_india",
+      "name_hi": "स्टैंड-अप इंडिया",
+      "name_en": "Stand-Up India",
+      "for_hi": "SC/ST और महिला उद्यमी",
+      "icon": "flag",
+      "line_hi": "₹10 लाख से ₹1 करोड़, नया उद्यम शुरू करने के लिए",
+      "tiers": [
+        {
+          "label_hi": "लोन",
+          "amount_hi": "₹10 लाख से ₹1 करोड़",
+          "note_hi": "टर्म लोन + वर्किंग कैपिटल"
+        }
+      ],
+      "facts_hi": [
+        "पहला नया उद्यम (ग्रीनफ़ील्ड) होना चाहिए",
+        "मैन्युफ़ैक्चरिंग, ट्रेडिंग, सर्विस या खेती से जुड़ा काम",
+        "उम्र 18 साल से ज़्यादा",
+        "7 साल तक चुकाने का समय"
+      ],
+      "apply_hi": "बैंक शाखा में, या स्टैंड-अप मित्र पोर्टल पर",
+      "portal_url": "https://www.standupmitra.in",
+      "sources": [
+        "https://myscheme.gov.in/schemes/sui",
+        "https://financialservices.gov.in/node/3468"
+      ]
+    },
+    {
+      "id": "cgtmse",
+      "name_hi": "सीजीटीएमएसई",
+      "name_en": "CGTMSE",
+      "for_hi": "छोटे उद्योग (MSE)",
+      "icon": "shield",
+      "line_hi": "सरकारी गारंटी, बिना गिरवी लोन, ₹10 करोड़ तक",
+      "tiers": [
+        {
+          "label_hi": "गारंटी सीमा",
+          "amount_hi": "₹10 करोड़ तक",
+          "note_hi": "1 अप्रैल 2025 से"
+        }
+      ],
+      "facts_hi": [
+        "बैंक को सरकारी गारंटी मिलती है, आपको गिरवी नहीं रखना पड़ता",
+        "सूक्ष्म और लघु उद्योगों के लिए",
+        "आवेदन अपने बैंक से ही"
+      ],
+      "apply_hi": "अपने बैंक से पूछिए: 'CGTMSE कवर में लोन मिलेगा?'",
+      "portal_url": "https://www.cgtmse.in",
+      "sources": [
+        "https://www.cgtmse.in",
+        "https://dcmsme.gov.in/CLCS_TUS_Scheme/Credit_Guarantee_Scheme/Scheme_Guidelines.aspx"
+      ]
+    },
+    {
+      "id": "pm_vidyalaxmi",
+      "name_hi": "पीएम विद्यालक्ष्मी",
+      "name_en": "PM Vidyalaxmi",
+      "for_hi": "पढ़ाई के लिए (छात्र)",
+      "icon": "cap",
+      "line_hi": "बिना गिरवी, बिना गारंटर एजुकेशन लोन",
+      "tiers": [
+        {
+          "label_hi": "सरकारी गारंटी",
+          "amount_hi": "₹7.5 लाख तक के लोन पर 75%"
+        },
+        {
+          "label_hi": "ब्याज छूट",
+          "amount_hi": "3%, ₹10 लाख तक के लोन पर",
+          "note_hi": "परिवार की आय ₹8 लाख तक हो"
+        }
+      ],
+      "facts_hi": [
+        "अच्छे कॉलेज (QHEI सूची) में मेरिट से दाख़िला हो",
+        "ब्याज छूट पढ़ाई के दौरान (मोरेटोरियम) मिलती है",
+        "पोर्टल कोई फ़ीस नहीं माँगता"
+      ],
+      "apply_hi": "पीएम विद्यालक्ष्मी पोर्टल पर ऑनलाइन",
+      "portal_url": "https://pmvidyalaxmi.co.in",
+      "sources": [
+        "https://www.myscheme.gov.in/schemes/pmvs",
+        "https://education.gov.in/sites/upload_files/mhrd/files/document-reports/PM_Vidyalaxmi_Scheme_Guidelines.pdf"
+      ]
+    },
+    {
+      "id": "pmay_u2_iss",
+      "name_hi": "पीएम आवास योजना (शहरी) 2.0",
+      "name_en": "PMAY-U 2.0 (Interest Subsidy)",
+      "for_hi": "शहर में पहला पक्का घर",
+      "icon": "house",
+      "line_hi": "होम लोन के ब्याज पर ₹1.80 लाख तक सब्सिडी",
+      "tiers": [
+        {
+          "label_hi": "ब्याज सब्सिडी",
+          "amount_hi": "पहले ₹8 लाख पर 4%",
+          "note_hi": "12 साल तक, 5 किस्तों में, ज़्यादा से ज़्यादा ₹1.80 लाख"
+        }
+      ],
+      "facts_hi": [
+        "परिवार की आय ₹9 लाख तक, अपना पक्का घर न हो",
+        "होम लोन ₹25 लाख तक, घर की कीमत ₹35 लाख तक",
+        "1 सितंबर 2024 के बाद के लोन पर"
+      ],
+      "apply_hi": "PMAY-U 2.0 पोर्टल पर, या नगर निगम/CSC पर",
+      "portal_url": "https://pmay-urban.gov.in",
+      "sources": [
+        "https://pmaymis.gov.in/PMAYMIS2_2024/PmayISS.aspx",
+        "https://www.pmindia.gov.in/?p=16443857"
+      ]
+    }
+  ]
+}
