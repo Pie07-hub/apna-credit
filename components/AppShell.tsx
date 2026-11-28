@@ -1,88 +1,167 @@
 "use client";
 
-import { useState } from "react";
-import type { SlotKey } from "@/lib/dialogue";
+import { useState, useSyncExternalStore } from "react";
 import type { Door } from "@/lib/nlu";
-import { InCallView } from "./call/InCallView";
-import { ChatView } from "./chat/ChatView";
-import { LogoMark } from "./Icons";
-import { ProviderPill } from "./ProviderPill";
-import { StartScreen } from "./StartScreen";
+import { CallView } from "./call/CallView";
+import { CoinIcon, GovIcon, HistoryIcon, SparkIcon, VideoIcon } from "./Icons";
+import { Demo } from "./screens/Demo";
+import { DesktopHome } from "./screens/DesktopHome";
+import { Home, type StarterAction } from "./screens/Home";
+import { Schemes } from "./screens/Schemes";
+import { Welcome } from "./screens/Welcome";
+import { TranscriptView } from "./transcript/TranscriptView";
+import { Brand } from "./ui/Brand";
 import { useConversation } from "./useConversation";
+import { VOICE_INPUT_READY } from "./voice/capabilities";
 
-type View = "start" | "call" | "chat";
+type View = "welcome" | "home" | "schemes" | "call" | "transcript" | "demo";
 
-/** One page, three views. The session lives in browser memory only and is gone on reload. */
+const WELCOME_KEY = "apna-credit:welcome-seen";
+const noop = () => () => {};
+const readSeen = () => sessionStorage.getItem(WELCOME_KEY) === "1";
+
+/**
+ * One page. Welcome once per tab, then Home. The call session lives in browser memory only.
+ * Phone: a single column. Laptop (lg): a left rail plus the view.
+ */
 export function AppShell() {
   const conv = useConversation();
-  const [view, setView] = useState<View>("start");
+  const seen = useSyncExternalStore(noop, readSeen, () => null);
+  const [chosen, setChosen] = useState<View | null>(null);
   const [callLive, setCallLive] = useState(false);
+  const [since, setSince] = useState(0);
   const [subtitles, setSubtitles] = useState(false);
+  const [name, setName] = useState<string | undefined>();
+  const [schemeFocus, setSchemeFocus] = useState<string | undefined>();
 
-  const start = (door: Door) => {
-    conv.send({ type: "start", door });
+  const view: View | "boot" = chosen ?? (seen === null ? "boot" : seen ? "home" : "welcome");
+  const fallback = callLive && !VOICE_INPUT_READY && conv.listened;
+  const go = (v: View) => setChosen(v);
+
+  const startCall = (opts: { door?: Door; schemeId?: string } = {}) => {
+    conv.send({ type: "start", consented: true, userName: name, ...opts });
     setCallLive(true);
-    setView("call");
+    setSince(Date.now());
+    go("call");
   };
-  const common = {
-    items: conv.items,
-    lastReplies: conv.lastReplies,
-    thinking: conv.thinking,
+  const endCall = () => {
+    setCallLive(false);
+    go(conv.items.length ? "transcript" : "home");
+  };
+  const leaveWelcome = (next: View) => {
+    sessionStorage.setItem(WELCOME_KEY, "1");
+    go(next);
+  };
+  const openSchemes = (id?: string) => {
+    setSchemeFocus(id);
+    go("schemes");
+  };
+  const starter = (a: StarterAction) => {
+    if (a === "naya" || a === "purana") startCall({ door: a });
+    else if (a === "schemes") openSchemes();
+    else go("demo");
+  };
+  const homeProps = {
+    name,
     subtitles,
-    onText: (t: string) => conv.send({ type: "text", text: t }),
-    onYes: () => conv.send({ type: "yes" }),
-    onChange: () => conv.send({ type: "text", text: "बदलो" }),
-    onKeypad: (slot: SlotKey, value: number) => conv.send({ type: "keypad", slot, value }),
-    onEnd: () => {
-      setCallLive(false);
-      setView("chat");
-    },
+    onSubtitles: () => setSubtitles((s) => !s),
+    onStarter: starter,
+    onScheme: openSchemes,
+    onCall: () => startCall(),
   };
+
+  const rail: { id: string; label: string; Icon: typeof SparkIcon; active: boolean; onClick: () => void }[] = [
+    {
+      id: "talk",
+      label: "बातचीत",
+      Icon: SparkIcon,
+      active: view === "home" || view === "call" || view === "transcript",
+      onClick: () => go(callLive ? "call" : conv.items.length ? "transcript" : "home"),
+    },
+    { id: "naya", label: "नया लोन", Icon: CoinIcon, active: false, onClick: () => startCall({ door: "naya" }) },
+    { id: "purana", label: "पुराना लोन", Icon: HistoryIcon, active: false, onClick: () => startCall({ door: "purana" }) },
+    { id: "schemes", label: "सरकारी योजनाएँ", Icon: GovIcon, active: view === "schemes", onClick: () => openSchemes() },
+    { id: "demo", label: "डेमो वीडियो", Icon: VideoIcon, active: view === "demo", onClick: () => go("demo") },
+  ];
+  const showRail = view !== "welcome" && view !== "boot";
 
   return (
-    <div className="mx-auto flex h-dvh w-full max-w-[420px] flex-col bg-bg md:my-6 md:h-[calc(100dvh-3rem)] md:overflow-hidden md:rounded-[32px] md:border md:border-line md:shadow-[0_8px_40px_rgba(43,42,107,0.08)]">
-      <header className="flex items-center gap-2 border-b border-line/70 bg-bg/95 px-4 py-3">
-        <button
-          type="button"
-          className="flex items-center gap-2"
-          aria-label="शुरू से"
-          onClick={() => {
-            conv.reset();
-            setCallLive(false);
-            setView("start");
-          }}
-        >
-          <LogoMark className="size-9 shrink-0" />
-          <span className="whitespace-nowrap text-[19px] font-bold text-primary">Apna Credit</span>
-        </button>
-        <span className="ml-auto flex items-center gap-2">
-          <ProviderPill />
-          <button
-            type="button"
-            onClick={() => setSubtitles((s) => !s)}
-            aria-pressed={subtitles}
-            aria-label="English subtitles"
-            className={`grid h-9 min-w-11 place-items-center rounded-lg border px-2 text-[13px] font-bold ${
-              subtitles ? "border-primary bg-primary text-white" : "border-line bg-surface text-ink-2"
-            }`}
-          >
-            EN
-          </button>
-        </span>
-      </header>
+    <div className="flex h-dvh w-full justify-center lg:justify-start">
+      {showRail && (
+        <aside className="hidden w-[272px] shrink-0 flex-col border-r border-line-2 bg-white px-4 py-[22px] lg:flex">
+          <div className="px-2">
+            <button type="button" onClick={() => go("home")} aria-label="होम">
+              <Brand size={34} />
+            </button>
+          </div>
+          <nav aria-label="मेन्यू" className="mt-[26px] flex flex-col gap-1 text-[17px]">
+            {rail.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={r.onClick}
+                aria-current={r.active ? "page" : undefined}
+                className={`flex h-[46px] items-center gap-3 rounded-[14px] px-3 text-left ${r.active ? "bg-tint font-semibold text-primary" : "text-ink-2 hover:bg-tint-3"}`}
+              >
+                <r.Icon className="size-5" />
+                {r.label}
+              </button>
+            ))}
+          </nav>
+          <p className="mt-auto px-1.5 text-[12px] leading-snug text-ink-3">अपना क्रेडिट लोन नहीं देता। सारे रेट सैंपल हैं, बैंक से पक्का करें।</p>
+        </aside>
+      )}
 
-      {view === "start" && <StartScreen onPick={start} subtitles={subtitles} />}
-      {view === "call" && <InCallView {...common} onChat={() => setView("chat")} />}
-      {view === "chat" && (
-        <ChatView
-          {...common}
-          callLive={callLive}
-          onBackToCall={() => setView("call")}
-          onStartCall={() => {
-            setCallLive(true);
-            setView("call");
-          }}
-        />
+      <div
+        className={`flex min-h-0 w-full flex-col overflow-hidden bg-bg md:my-6 md:h-[calc(100dvh-3rem)] md:max-w-[420px] md:rounded-[32px] md:border md:border-line md:shadow-[0_8px_40px_rgba(46,10,86,0.08)] ${
+          view === "home" ? "lg:hidden" : "lg:mx-auto lg:max-w-[460px]"
+        }`}
+      >
+        {view === "boot" && <div className="bg-app flex-1" />}
+        {view === "welcome" && <Welcome onStart={() => leaveWelcome("home")} onDemo={() => leaveWelcome("demo")} />}
+        {view === "home" && <Home {...homeProps} />}
+        {view === "schemes" && <Schemes initial={schemeFocus} onBack={() => go("home")} onAsk={(id) => startCall({ schemeId: id })} />}
+        {view === "demo" && (
+          <Demo
+            onClose={(n) => {
+              setName(n);
+              go("home");
+            }}
+          />
+        )}
+        {view === "call" && (
+          <CallView
+            conv={conv}
+            since={since}
+            subtitles={subtitles}
+            onSubtitles={() => setSubtitles((s) => !s)}
+            fallback={fallback}
+            onTranscript={() => go("transcript")}
+            onEnd={endCall}
+            onHome={() => {
+              setCallLive(false);
+              go("home");
+            }}
+          />
+        )}
+        {view === "transcript" && (
+          <TranscriptView
+            conv={conv}
+            callLive={callLive}
+            fallback={fallback}
+            subtitles={subtitles}
+            onBack={() => go(callLive ? "call" : "home")}
+            onOpenCall={() => go("call")}
+            onEnd={endCall}
+            onCallAgain={() => startCall()}
+          />
+        )}
+      </div>
+
+      {view === "home" && (
+        <main className="hidden min-w-0 flex-1 lg:flex">
+          <DesktopHome {...homeProps} />
+        </main>
       )}
     </div>
   );
