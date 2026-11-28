@@ -1,0 +1,69 @@
+// Server-only configuration. Keys are read here and never sent to the browser.
+// Never use NEXT_PUBLIC_* for anything key-related: the UI asks /api/health at runtime.
+
+import "server-only";
+
+const val = (name: string): string | undefined => {
+  const v = process.env[name]?.trim();
+  return v ? v : undefined;
+};
+
+export interface ServerEnv {
+  demoMode: boolean;
+  sarvamKey?: string;
+  elevenLabsKey?: string;
+  elevenLabsVoiceId?: string;
+  elevenLabsModelId: string;
+  llmProvider: "none" | "sarvam";
+  sarvamLlmModel: string;
+  logTranscripts: boolean;
+}
+
+export function readEnv(): ServerEnv {
+  return {
+    demoMode: (val("DEMO_MODE") ?? "true").toLowerCase() !== "false",
+    sarvamKey: val("SARVAM_API_KEY"),
+    elevenLabsKey: val("ELEVENLABS_API_KEY"),
+    elevenLabsVoiceId: val("ELEVENLABS_VOICE_ID"),
+    elevenLabsModelId: val("ELEVENLABS_MODEL_ID") ?? "eleven_flash_v2_5",
+    llmProvider: val("LLM_PROVIDER")?.toLowerCase() === "sarvam" ? "sarvam" : "none",
+    sarvamLlmModel: val("SARVAM_LLM_MODEL") ?? "sarvam-105b-conversations",
+    logTranscripts: val("LOG_TRANSCRIPTS")?.toLowerCase() === "true",
+  };
+}
+
+export type KeyStatus = "configured" | "key not set";
+
+export interface HealthBody {
+  ok: true;
+  demoMode: boolean;
+  providers: {
+    stt: "sarvam" | "browser";
+    tts: "elevenlabs" | "browser";
+    llm: string;
+    sarvam: KeyStatus;
+    elevenlabs: KeyStatus;
+  };
+}
+
+/** What /api/health reports. Says only whether a key is set, never the key. */
+export function health(env: ServerEnv = readEnv()): HealthBody {
+  const sarvam = !!env.sarvamKey;
+  const eleven = !!env.elevenLabsKey && !!env.elevenLabsVoiceId;
+  return {
+    ok: true,
+    demoMode: env.demoMode,
+    providers: {
+      stt: sarvam ? "sarvam" : "browser",
+      tts: eleven ? "elevenlabs" : "browser",
+      llm: sarvam && env.llmProvider === "sarvam" ? env.sarvamLlmModel : "none",
+      sarvam: sarvam ? "configured" : "key not set",
+      elevenlabs: eleven ? "configured" : "key not set",
+    },
+  };
+}
+
+/** The standard response when a provider key is missing. */
+export function keyNotSet(): Response {
+  return Response.json({ error: "key not set" }, { status: 503 });
+}
