@@ -1,0 +1,207 @@
+// Conversation types (brief 5.5). Pure data: the session is plain JSON, so it can be cloned,
+// logged in development and kept in browser memory only.
+
+import type { AffordResult, BalanceResult, BenchmarkResult, CostResult, Frequency, LoanTerms } from "../finance";
+import type { Door, LoanSlots, NeedSlots, ProfileSlots, SlotKey as NluSlotKey } from "../nlu";
+import type { ComparisonRow, RankedOption, RankInput, RankResult } from "../recommend";
+
+export type MainPhase =
+  | "HOME"
+  | "CONSENT"
+  | "DOOR"
+  | "CAPTURE_LOAN"
+  | "CAPTURE_NEED"
+  | "CAPTURE_PROFILE"
+  | "CAPTURE_EXISTING"
+  | "CAPTURE_OFFER"
+  | "CONFIRM"
+  | "COMPUTE"
+  | "RESULT"
+  | "OPTIONS"
+  | "NEXT_STEPS"
+  | "CLOSE";
+
+/** Side states reachable from almost anywhere. RED_FLAG and DISTRESS pause the money flow. */
+export type SidePhase = "CLARIFY" | "REPAIR" | "RED_FLAG" | "DISTRESS" | "OUT_OF_SCOPE";
+
+export type Phase = MainPhase | SidePhase;
+
+/** Slots the keypad and the UI can point at: the parser's slots plus an existing loan's instalment. */
+export type SlotKey = NluSlotKey | "existing.instalment";
+
+/** What the last question asked for. Drives how the next answer is read. */
+export type Ask =
+  | "consent"
+  | "door"
+  | "loan.principal"
+  | "loan.instalment"
+  | "loan.frequency"
+  | "loan.count"
+  | "loan.fees"
+  | "loan.quotedPeriod"
+  | "need.amountPurpose"
+  | "need.amount"
+  | "need.purpose"
+  | "profile.businessType"
+  | "existing.has"
+  | "existing.instalment"
+  | "existing.frequency"
+  | "offer.has"
+  | "offer.principal"
+  | "offer.instalment"
+  | "offer.frequency"
+  | "offer.count"
+  | "offer.fees"
+  | "profile.earningsAndHousehold"
+  | "profile.dailyEarnings"
+  | "profile.dailyHouseholdSpend"
+  | "hasGold"
+  | "confirm"
+  | "confirm.what"
+  | "bridge"
+  | "howTo"
+  | "anythingElse"
+  | "resume";
+
+export interface ExistingLoan {
+  instalment: number;
+  frequency: Frequency;
+  lenderName?: string;
+  /** "door2" when it is the loan just checked in Door 2. */
+  source: "door2" | "asked";
+}
+
+export interface Slots {
+  /** Door 2: the loan already running. */
+  loan: LoanSlots & { feesUnknown?: boolean };
+  need: NeedSlots;
+  /** Door 1: the offer someone made. */
+  offer: LoanSlots & { feesUnknown?: boolean };
+  profile: ProfileSlots;
+  existing: ExistingLoan[];
+  /** An existing loan being described in Door 1, before it has both instalment and frequency. */
+  existingDraft?: { instalment?: number; frequency?: Frequency; lenderName?: string };
+  urgencyDays?: number;
+  hasGold?: boolean;
+}
+
+export interface Flags {
+  consent: boolean;
+  /** "Abhi koi aur loan chal raha hai?" answered no. */
+  existingNone?: boolean;
+  /** "Kya kisi ne loan offer kiya hai?" answered no. */
+  offerNone?: boolean;
+  /** Fee question already asked once (per door). */
+  loanFeesAsked?: boolean;
+  offerFeesAsked?: boolean;
+  businessTypeAsked?: boolean;
+  goldAsked?: boolean;
+}
+
+export interface Turn {
+  who: "user" | "app";
+  /** Captions only. User text is stored after sensitive numbers are removed. */
+  display: string;
+  en?: string;
+}
+
+export interface Door2Result {
+  terms: LoanTerms;
+  cost: CostResult;
+  benchmark: BenchmarkResult;
+  balance: BalanceResult | null;
+  coaching: "finish" | "ask_refinance";
+  lenderName?: string;
+}
+
+export interface Door1Result {
+  input: RankInput;
+  rank: RankResult;
+  offerRow?: ComparisonRow;
+  top?: RankedOption;
+  /** Sum of existing daily instalments used for affordability. */
+  existingDaily: number;
+  existingName?: string;
+}
+
+export interface Results {
+  door2?: Door2Result;
+  door1?: Door1Result;
+}
+
+export interface Repair {
+  slot: SlotKey;
+  value: number;
+  frequency?: Frequency;
+}
+
+export interface Session {
+  phase: Phase;
+  door?: Door;
+  slots: Slots;
+  flags: Flags;
+  /** The slots as read back when the user said "haan". COMPUTE refuses to run without it. */
+  confirmedSnapshot?: string;
+  /** Misses per slot. Two misses on one slot show the keypad. */
+  repairs: Partial<Record<SlotKey, number>>;
+  repair?: Repair;
+  results?: Results;
+  history: Turn[];
+  subtitles: boolean;
+  speaksAs: "m" | "f";
+  /** Set by demo mode ("रमेश"). The machine never asks for a name. */
+  userName?: string;
+  ask?: Ask;
+  /** Where RED_FLAG or DISTRESS returns to. */
+  resume?: { phase: Phase; ask?: Ask };
+  /** Text typed before consent, processed once the user says "haan". */
+  pendingText?: string;
+  pendingDoor?: Door;
+  /** The last app reply, for "phir se boliye". */
+  last?: Reply[];
+}
+
+export type Card =
+  | { type: "consent" }
+  | { type: "slotChips"; door: Door; loan: Slots["loan"]; offer: Slots["offer"]; need: NeedSlots; profile: ProfileSlots }
+  | { type: "readBack"; door: Door; slots: Slots }
+  | { type: "cost"; result: Door2Result }
+  | { type: "offer"; row: ComparisonRow; appRbiNote: boolean }
+  | { type: "afford"; afford: AffordResult; existingDaily: number; newDaily: number; existingName?: string }
+  | { type: "options"; rank: RankResult }
+  | { type: "nextSteps"; option: RankedOption }
+  | { type: "safety"; kind: "red_flag" | "distress" }
+  | { type: "note"; kind: "personal_no_formal" | "gold_loss" | "svanidhi_subsidy" | "app_rbi_list" };
+
+export interface Reply {
+  /** Devanagari caption with digit amounts (₹8,360). */
+  display: string;
+  /** Devanagari for TTS, numbers as Hindi words. */
+  speak: string;
+  en: string;
+  cards: Card[];
+  chips: string[];
+  expects?: SlotKey;
+  keypadFor?: SlotKey;
+  /** The state this reply was produced in, for the call bar and tests. */
+  state: Phase;
+}
+
+export type Input =
+  | { type: "start"; userName?: string; door?: Door }
+  | { type: "door"; door: Door }
+  | { type: "text"; text: string }
+  | { type: "yes" }
+  | { type: "no" }
+  | { type: "keypad"; slot: SlotKey; value: number }
+  /** A direct compute request. Rejected unless the current slots were confirmed with "haan". */
+  | { type: "compute" }
+  | { type: "reset" };
+
+export interface StepResult {
+  session: Session;
+  /** Usually one reply. Results come as two (cost, then coaching), like demo lines 11 and 12. */
+  replies: Reply[];
+  /** Set when the input was refused, for example a compute before "haan". */
+  rejected?: "not_confirmed";
+}
