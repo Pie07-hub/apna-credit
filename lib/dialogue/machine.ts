@@ -20,7 +20,7 @@ import {
 import { rank, type RankInput } from "../recommend";
 import { getScheme, isBusinessScheme } from "../schemes";
 import { allowedNumbers, digitCheck } from "./digit-check";
-import { hasBannedPhrase, implausible, safetyCheck } from "./guardrails";
+import { asksIfHuman, hasBannedPhrase, implausible, safetyCheck } from "./guardrails";
 import {
   T,
   confirmDoor1,
@@ -803,6 +803,28 @@ function onClose(c: Ctx, text: string) {
   onDoor(c, text);
 }
 
+const CALL_START_CHIPS = ["नया लोन", "पुराना लोन", "सरकारी योजना"];
+
+/**
+ * Call start (design v4.1 A): Sakshi introduces herself, then asks the door's first question in the
+ * same turn. From the Home call button there is no door yet, so she asks how she can help.
+ */
+function callStart(c: Ctx) {
+  const first = c.out[0];
+  if (!first) return;
+  const intro = T.intro();
+  const q =
+    c.s.ask === "door"
+      ? T.howCanIHelp()
+      : c.s.ask === "need.amountPurpose" && !c.s.schemeId
+        ? T.openNaya()
+        : c.s.ask === "loan.principal"
+          ? T.openPurana()
+          : line(first.display, first.en);
+  const l = line(`${intro.display} ${q.display}`, `${intro.en} ${q.en}`);
+  c.out[0] = { ...first, ...l, chips: c.s.ask === "door" ? CALL_START_CHIPS : first.chips };
+}
+
 function onText(c: Ctx, raw: string) {
   const s = c.s;
   const safety = safetyCheck(raw);
@@ -810,6 +832,10 @@ function onText(c: Ctx, raw: string) {
   s.history.push({ who: "user", display: text });
 
   if (safety.kind === "sensitive") return reask(c, T.sensitive());
+  if (asksIfHuman(text)) {
+    if (s.ask) return reask(c, T.notHuman());
+    return say(c, T.notHuman());
+  }
   if (safety.kind === "distress" || safety.kind === "harassment") {
     if (s.phase !== "DISTRESS" && s.phase !== "RED_FLAG") s.resume = { phase: s.phase, ask: s.ask };
     if (safety.kind === "distress") {
@@ -919,6 +945,7 @@ export function step(prev: Session, input: Input): StepResult {
           s.phase = "DOOR";
           ask(c, "door");
         }
+        callStart(c);
         break;
       }
       if (door) s.pendingDoor = door;

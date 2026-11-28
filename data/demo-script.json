@@ -2,15 +2,17 @@
   "_comment": "Keyless demo (brief 2.5, 5.6). User lines are fed into the real machine; app lines are what the machine must say. Card values are never stored here: they come from live engine code.",
   "persona": {
     "userName": "रमेश",
-    "userNameEn": "Ramesh"
+    "userNameEn": "Ramesh",
+    "agentName": "साक्षी",
+    "agentNameEn": "Sakshi"
   },
   "lines": [
     {
       "n": 1,
       "speaker": "app",
-      "display": "नमस्ते! मैं अपना क्रेडिट हूँ। आपकी आवाज़ सिर्फ़ हिसाब के लिए इस्तेमाल होगी, कहीं सेव नहीं होगी। आधार या पैन नंबर मत बोलिए। शुरू करें?",
-      "speak": "नमस्ते! मैं अपना क्रेडिट हूँ। आपकी आवाज़ सिर्फ़ हिसाब के लिए इस्तेमाल होगी, कहीं सेव नहीं होगी। आधार या पैन नंबर मत बोलिए। शुरू करें?",
-      "en": "Namaste! I'm Apna Credit. Your voice is used only for the calculation and isn't saved. Please don't say Aadhaar or PAN numbers. Shall we start?",
+      "display": "नमस्ते! मैं साक्षी हूँ, अपना क्रेडिट की AI लोन एक्सपर्ट। आपकी आवाज़ सिर्फ़ हिसाब के लिए इस्तेमाल होगी, कहीं सेव नहीं होगी। आधार या पैन नंबर मत बोलिए। शुरू करें?",
+      "speak": "नमस्ते! मैं साक्षी हूँ, अपना क्रेडिट की AI लोन एक्सपर्ट। आपकी आवाज़ सिर्फ़ हिसाब के लिए इस्तेमाल होगी, कहीं सेव नहीं होगी। आधार या पैन नंबर मत बोलिए। शुरू करें?",
+      "en": "Namaste! I'm Sakshi, Apna Credit's AI loan expert. Your voice is used only for the calculation and isn't saved. Please don't say Aadhaar or PAN numbers. Shall we start?",
       "cards": [
         "consent"
       ],

@@ -22,10 +22,24 @@ export function safetyCheck(text: string): SafetyResult {
   return { redacted: text };
 }
 
+/**
+ * "क्या आप इंसान हैं?", "aap robot ho?", "are you a real person?". Sakshi is an AI and must say so
+ * (design v4.1 A). Needs a word about being human or a machine plus a question aimed at "you".
+ */
+const HUMAN_WORDS = /(इंसान|इनसान|मनुष्य|रोबोट|मशीन|कंप्यूटर|insaan|insan|human|robot|machine|computer|\bbot\b|real person|\bai\b|ए\.? ?आई)/i;
+const AT_YOU = /(आप|तुम|\baap\b|\btum\b|\byou\b|\bho kya\b|हो क्या|हैं क्या)/i;
+
+export function asksIfHuman(text: string): boolean {
+  const t = text.toLowerCase();
+  return HUMAN_WORDS.test(t) && AT_YOU.test(t);
+}
+
 /** Lines the app must never say (standing rule 3, spoken style). */
 const BANNED = [
   "pakka milega", "पक्का मिलेगा", "guaranteed", "approve ho jayega", "अप्रूव हो जाएगा", "approve हो जाएगा",
   "dilwa dunga", "दिलवा दूंगा", "दिलवा दूँगा", "aapne galti ki", "आपने गलती की", "आपने ग़लती की",
+  // She is an AI and never claims otherwise.
+  "मैं इंसान हूँ", "main insaan hoon", "i am human", "i'm human",
 ];
 
 export function hasBannedPhrase(text: string): boolean {

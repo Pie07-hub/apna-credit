@@ -258,7 +258,7 @@ describe("M8: safety lines", () => {
   });
   it("out of scope gets its line and the question again", () => {
     const r = say(session, "bitcoin mein paisa lagaun kya?");
-    expect(r.replies[0].display).toBe("अपना क्रेडिट सिर्फ़ लोन और ब्याज का हिसाब समझाता है।");
+    expect(r.replies[0].display).toBe("मैं सिर्फ़ लोन और ब्याज का हिसाब समझाती हूँ।");
     expect(r.replies[1].display).toBe("कितने पैसे लिए थे?");
     expect(r.session.phase).toBe("CAPTURE_LOAN");
   });

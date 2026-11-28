@@ -116,8 +116,22 @@ export const T = {
   // Demo line 1
   consent: () =>
     line(
-      "नमस्ते! मैं अपना क्रेडिट हूँ। आपकी आवाज़ सिर्फ़ हिसाब के लिए इस्तेमाल होगी, कहीं सेव नहीं होगी। आधार या पैन नंबर मत बोलिए। शुरू करें?",
-      "Namaste! I'm Apna Credit. Your voice is used only for the calculation and isn't saved. Please don't say Aadhaar or PAN numbers. Shall we start?",
+      "नमस्ते! मैं साक्षी हूँ, अपना क्रेडिट की AI लोन एक्सपर्ट। आपकी आवाज़ सिर्फ़ हिसाब के लिए इस्तेमाल होगी, कहीं सेव नहीं होगी। आधार या पैन नंबर मत बोलिए। शुरू करें?",
+      "Namaste! I'm Sakshi, Apna Credit's AI loan expert. Your voice is used only for the calculation and isn't saved. Please don't say Aadhaar or PAN numbers. Shall we start?",
+    ),
+  /** Call start (design v4.1 A): the opening line when the call starts after Welcome consent. */
+  intro: () => line("नमस्ते! मैं साक्षी बात कर रही हूँ, आपकी AI लोन एक्सपर्ट।", "Hello! I'm Sakshi, your AI loan expert."),
+  /** Call start from the Home call button: the intro is followed by this, plus 3 quick replies. */
+  howCanIHelp: () => line("बताइए, आपकी किस प्रकार सहायता कर सकती हूँ?", "How can I help you today?"),
+  /** Door 1's first question when the call starts from a starter. */
+  openNaya: () => line("नया लोन चाहिए? बताइए, कितने पैसे और किस काम के लिए?", "Need a new loan? Tell me how much, and for what?"),
+  /** Door 2's first question when the call starts from a starter. */
+  openPurana: () => line("पुराने लोन का हिसाब देखते हैं। किससे लिया था, और कितना?", "Let's look at your loan. Who did you borrow from, and how much?"),
+  /** She never claims to be human (design v4.1 A). */
+  notHuman: () =>
+    line(
+      "नहीं, मैं साक्षी हूँ, अपना क्रेडिट की AI लोन एक्सपर्ट। हिसाब पक्का है, और फ़ैसला आपका।",
+      "No, I'm Sakshi, Apna Credit's AI loan expert. The maths is sound, and the decision is yours.",
     ),
   consentDeclined: () => line("कोई बात नहीं। जब मन हो, शुरू करें दबाइए।", "No problem. Tap start whenever you're ready."),
   // Demo line 3
@@ -182,9 +196,9 @@ export const T = {
   explainGeneric: () => line("पूरा हिसाब कार्ड में हिसाब देखिए पर दबाकर देखिए।", "Tap 'Hisaab dekhiye' on the card to see the full calculation."),
 
   // ----- clarify, repair and safety -----
-  notUnderstood: () => line("माफ़ कीजिए, समझ नहीं आया।", "Sorry, I didn't catch that."),
+  notUnderstood: () => line("माफ़ कीजिए, मैं समझ नहीं पाई।", "Sorry, I didn't catch that."),
   sensitive: () => line("कृपया ये नंबर मत बोलिए, इसकी ज़रूरत नहीं है।", "Please don't say that number; it isn't needed."),
-  outOfScope: () => line("अपना क्रेडिट सिर्फ़ लोन और ब्याज का हिसाब समझाता है।", "Apna Credit only explains loans and interest."),
+  outOfScope: () => line("मैं सिर्फ़ लोन और ब्याज का हिसाब समझाती हूँ।", "I only explain loans and interest."),
   redFlag: () =>
     line(
       "अगर कोई धमकाए या मार-पीट करे, तुरंत 112 पर कॉल कीजिए। लोन ऐप परेशान करे तो 1930 पर या cybercrime.gov.in पर शिकायत कीजिए। ग़ैर-क़ानूनी लेंडर की शिकायत RBI के सचेत पोर्टल (sachet.rbi.org.in) पर भी कर सकते हैं।",
