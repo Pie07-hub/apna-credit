@@ -1,0 +1,228 @@
+{
+  "_comment": "Keyless demo (brief 2.5, 5.6). User lines are fed into the real machine; app lines are what the machine must say. Card values are never stored here: they come from live engine code.",
+  "persona": {
+    "userName": "रमेश",
+    "userNameEn": "Ramesh"
+  },
+  "lines": [
+    {
+      "n": 1,
+      "speaker": "app",
+      "display": "नमस्ते! मैं अपना क्रेडिट हूँ। आपकी आवाज़ सिर्फ़ हिसाब के लिए इस्तेमाल होगी, कहीं सेव नहीं होगी। आधार या पैन नंबर मत बोलिए। शुरू करें?",
+      "speak": "नमस्ते! मैं अपना क्रेडिट हूँ। आपकी आवाज़ सिर्फ़ हिसाब के लिए इस्तेमाल होगी, कहीं सेव नहीं होगी। आधार या पैन नंबर मत बोलिए। शुरू करें?",
+      "en": "Namaste! I'm Apna Credit. Your voice is used only for the calculation and isn't saved. Please don't say Aadhaar or PAN numbers. Shall we start?",
+      "cards": [
+        "consent"
+      ],
+      "audio": "01-app-consent.mp3"
+    },
+    {
+      "n": 2,
+      "speaker": "user",
+      "display": "हाँ",
+      "speak": "हाँ",
+      "en": "Yes",
+      "cards": [],
+      "audio": "02-user-haan.mp3"
+    },
+    {
+      "n": 3,
+      "speaker": "app",
+      "display": "बताइए, नया लोन लेना है, या किसी पुराने लोन का हिसाब समझना है?",
+      "speak": "बताइए, नया लोन लेना है, या किसी पुराने लोन का हिसाब समझना है?",
+      "en": "Do you want a new loan, or to understand a loan you already have?",
+      "cards": [],
+      "audio": "03-app-door.mp3"
+    },
+    {
+      "n": 4,
+      "speaker": "user",
+      "display": "पप्पू भाई से बीस हज़ार लिए थे, रोज़ दो सौ बीस देता हूँ, बासठ दिन दे चुका हूँ।",
+      "speak": "पप्पू भाई से बीस हज़ार लिए थे, रोज़ दो सौ बीस देता हूँ, बासठ दिन दे चुका हूँ।",
+      "en": "I took ₹20,000 from Pappu bhai, I pay ₹220 a day, and I've paid 62 days.",
+      "cards": [],
+      "audio": "04-user-pappu-loan.mp3"
+    },
+    {
+      "n": 5,
+      "speaker": "app",
+      "display": "ठीक है, रोज़ ₹220। कुल कितने दिन देने हैं?",
+      "speak": "ठीक है, रोज़ दो सौ बीस रुपये। कुल कितने दिन देने हैं?",
+      "en": "Okay, ₹220 a day. For how many days in total?",
+      "cards": [
+        "slotChips"
+      ],
+      "audio": "05-app-ask-count.mp3"
+    },
+    {
+      "n": 6,
+      "speaker": "user",
+      "display": "सौ दिन।",
+      "speak": "सौ दिन।",
+      "en": "100 days.",
+      "cards": [],
+      "audio": "06-user-sau-din.mp3"
+    },
+    {
+      "n": 7,
+      "speaker": "app",
+      "display": "कोई फ़ाइल चार्ज, या पहले से कटा हुआ पैसा था?",
+      "speak": "कोई फ़ाइल चार्ज, या पहले से कटा हुआ पैसा था?",
+      "en": "Was there a file charge, or money cut upfront?",
+      "cards": [
+        "slotChips"
+      ],
+      "audio": "07-app-ask-fees.mp3"
+    },
+    {
+      "n": 8,
+      "speaker": "user",
+      "display": "नहीं।",
+      "speak": "नहीं।",
+      "en": "No.",
+      "cards": [],
+      "audio": "08-user-nahi.mp3"
+    },
+    {
+      "n": 9,
+      "speaker": "app",
+      "display": "तो: पप्पू भाई से ₹20,000 लिए, रोज़ ₹220, 100 दिन, कोई फ़ीस नहीं, 62 दिन दे चुके। सही है?",
+      "speak": "तो: पप्पू भाई से बीस हज़ार रुपये लिए, रोज़ दो सौ बीस रुपये, सौ दिन, कोई फ़ीस नहीं, बासठ दिन दे चुके। सही है?",
+      "en": "So: ₹20,000 from Pappu bhai, ₹220 a day for 100 days, no fee, 62 days paid. Correct?",
+      "cards": [
+        "readBack"
+      ],
+      "audio": "09-app-readback-loan.mp3"
+    },
+    {
+      "n": 10,
+      "speaker": "user",
+      "display": "हाँ।",
+      "speak": "हाँ।",
+      "en": "Yes.",
+      "cards": [],
+      "audio": "10-user-haan.mp3"
+    },
+    {
+      "n": 11,
+      "speaker": "app",
+      "display": "रमेश जी, आप 100 दिन में ₹22,000 लौटाएँगे, यानी ₹2,000 ब्याज। सुनने में दस सैकड़ा लगता है, पर साल के हिसाब से ये हर सौ रुपये पे लगभग ₹70 है। बैंक के सैंपल रेट पर यही लोन लगभग ₹334 ब्याज का होता।",
+      "speak": "रमेश जी, आप सौ दिन में बाईस हज़ार रुपये लौटाएँगे, यानी दो हज़ार रुपये ब्याज। सुनने में दस सैकड़ा लगता है, पर साल के हिसाब से ये हर सौ रुपये पे लगभग सत्तर रुपये है। बैंक के सैंपल रेट पर यही लोन लगभग तीन सौ चौंतीस रुपये ब्याज का होता।",
+      "en": "Ramesh ji, you'll repay ₹22,000 in 100 days: ₹2,000 interest. It sounds like 10 per hundred, but per year it's about ₹70 on every ₹100. At a sample bank rate, the same loan would cost about ₹334.",
+      "cards": [
+        "cost"
+      ],
+      "audio": "11-app-cost.mp3"
+    },
+    {
+      "n": 12,
+      "speaker": "app",
+      "display": "आप लगभग ₹1,670 ज़्यादा दे रहे हैं। इस लोन के 38 दिन और ₹8,360 बाकी हैं: इसे पूरा कीजिए, और अगली बार माल के लिए बैंक का मुद्रा लोन पूछिए। क्या नया पैसा भी चाहिए?",
+      "speak": "आप लगभग एक हज़ार छह सौ सत्तर रुपये ज़्यादा दे रहे हैं। इस लोन के अड़तीस दिन और आठ हज़ार तीन सौ साठ रुपये बाकी हैं: इसे पूरा कीजिए, और अगली बार माल के लिए बैंक का मुद्रा लोन पूछिए। क्या नया पैसा भी चाहिए?",
+      "en": "You're paying about ₹1,670 extra. 38 days and ₹8,360 are left: finish this loan, and next time ask a bank about a Mudra loan for stock. Do you need new money too?",
+      "cards": [],
+      "audio": "12-app-coach.mp3"
+    },
+    {
+      "n": 13,
+      "speaker": "user",
+      "display": "हाँ, दुकान के लिए शादी के सीज़न का माल लेना है। एक ऐप तीस हज़ार दे रहा है, छह महीने तक हर महीने छह हज़ार, पंद्रह सौ फ़ीस कटेगी। ले लूँ?",
+      "speak": "हाँ, दुकान के लिए शादी के सीज़न का माल लेना है। एक ऐप तीस हज़ार दे रहा है, छह महीने तक हर महीने छह हज़ार, पंद्रह सौ फ़ीस कटेगी। ले लूँ?",
+      "en": "Yes, I need wedding-season stock for the shop. An app is offering ₹30,000: ₹6,000 a month for 6 months, with a ₹1,500 fee cut. Should I take it?",
+      "cards": [],
+      "audio": "13-user-app-offer.mp3"
+    },
+    {
+      "n": 14,
+      "speaker": "app",
+      "display": "सही सलाह के लिए, रोज़ की कमाई (माल का खर्च निकालकर) और घर का रोज़ का खर्च बताइए?",
+      "speak": "सही सलाह के लिए, रोज़ की कमाई (माल का खर्च निकालकर) और घर का रोज़ का खर्च बताइए?",
+      "en": "For the right advice, tell me your daily earnings after stock costs, and your daily household spend?",
+      "cards": [
+        "slotChips"
+      ],
+      "audio": "14-app-ask-profile.mp3"
+    },
+    {
+      "n": 15,
+      "speaker": "user",
+      "display": "कमाई बारह सौ, घर का खर्च छह सौ।",
+      "speak": "कमाई बारह सौ, घर का खर्च छह सौ।",
+      "en": "Earnings 1,200, household 600.",
+      "cards": [],
+      "audio": "15-user-kamai.mp3"
+    },
+    {
+      "n": 16,
+      "speaker": "app",
+      "display": "तो: ऐप से ₹30,000, ₹1,500 फ़ीस कटकर हाथ में ₹28,500, फिर 6 महीने तक हर महीने ₹6,000। रोज़ की कमाई ₹1,200, घर का खर्च ₹600, और पप्पू भाई के ₹220 रोज़। सही है?",
+      "speak": "तो: ऐप से तीस हज़ार रुपये, पंद्रह सौ रुपये फ़ीस कटकर हाथ में अट्ठाईस हज़ार पाँच सौ रुपये, फिर छह महीने तक हर महीने छह हज़ार रुपये। रोज़ की कमाई बारह सौ रुपये, घर का खर्च छह सौ रुपये, और पप्पू भाई के दो सौ बीस रुपये रोज़। सही है?",
+      "en": "So: ₹30,000 from the app, ₹28,500 in hand after the ₹1,500 fee, then ₹6,000 a month for 6 months. Earnings ₹1,200 a day, household ₹600, plus ₹220 a day to Pappu bhai. Correct?",
+      "cards": [
+        "readBack"
+      ],
+      "audio": "16-app-readback-offer.mp3"
+    },
+    {
+      "n": 17,
+      "speaker": "user",
+      "display": "हाँ।",
+      "speak": "हाँ।",
+      "en": "Yes.",
+      "cards": [],
+      "audio": "17-user-haan.mp3"
+    },
+    {
+      "n": 18,
+      "speaker": "app",
+      "display": "फ़ीस मिलाकर ये लोन हर सौ रुपये पे साल का लगभग ₹85 का है। पप्पू भाई के साथ रोज़ लगभग ₹420 जाएँगे, यानी हर ₹100 कमाई में से ₹35: हाथ तंग रहेगा। ये सलाह है, फ़ैसला आपका।",
+      "speak": "फ़ीस मिलाकर ये लोन हर सौ रुपये पे साल का लगभग पचासी रुपये का है। पप्पू भाई के साथ रोज़ लगभग चार सौ बीस रुपये जाएँगे, यानी हर सौ रुपये कमाई में से पैंतीस रुपये: हाथ तंग रहेगा। ये सलाह है, फ़ैसला आपका।",
+      "en": "Counting the fee, this loan costs about ₹85 on every ₹100 a year. With Pappu bhai's loan, about ₹420 a day goes out, ₹35 of every ₹100 you earn: money will be tight. This is advice; the decision is yours.",
+      "cards": [
+        "offer",
+        "afford"
+      ],
+      "audio": "18-app-offer-verdict.mp3"
+    },
+    {
+      "n": 19,
+      "speaker": "app",
+      "display": "सबसे सस्ता सही रास्ता: बैंक का मुद्रा शिशु लोन, हर सौ पे साल का लगभग ₹12 (सैंपल रेट)। 12 महीने की किस्त रखें तो रोज़ लगभग ₹89, हाथ खुला रहेगा, और इन्हीं 6 महीनों में भी लगभग ₹6,440 बचेंगे। बताऊँ, कैसे मिलेगा?",
+      "speak": "सबसे सस्ता सही रास्ता: बैंक का मुद्रा शिशु लोन, हर सौ पे साल का लगभग बारह रुपये (सैंपल रेट)। बारह महीने की किस्त रखें तो रोज़ लगभग नवासी रुपये, हाथ खुला रहेगा, और इन्हीं छह महीनों में भी लगभग छह हज़ार चार सौ चालीस रुपये बचेंगे। बताऊँ, कैसे मिलेगा?",
+      "en": "The cheapest right path: a bank Mudra Shishu loan, about ₹12 per ₹100 a year (sample rate). Over 12 monthly instalments it's about ₹89 a day, leaving room to breathe, and even over the same 6 months you'd save about ₹6,440. Shall I tell you how to get it?",
+      "cards": [
+        "options"
+      ],
+      "audio": "19-app-best-option.mp3"
+    },
+    {
+      "n": 20,
+      "speaker": "user",
+      "display": "हाँ, बताइए।",
+      "speak": "हाँ, बताइए।",
+      "en": "Yes, tell me.",
+      "cards": [],
+      "audio": "20-user-haan-bataiye.mp3"
+    },
+    {
+      "n": 21,
+      "speaker": "app",
+      "display": "ये कागज़ तैयार रखिए: आधार कार्ड, पैन कार्ड, बैंक पासबुक, और दुकान का कोई सबूत, जैसे उद्यम रजिस्ट्रेशन। अपने बैंक की ब्रांच में मुद्रा शिशु लोन माँगिए और ब्याज दर वहीं पक्की कीजिए। ये सिर्फ़ जानकारी है, लोन की गारंटी नहीं; अपना क्रेडिट लोन नहीं देता।",
+      "speak": "ये कागज़ तैयार रखिए: आधार कार्ड, पैन कार्ड, बैंक पासबुक, और दुकान का कोई सबूत, जैसे उद्यम रजिस्ट्रेशन। अपने बैंक की ब्रांच में मुद्रा शिशु लोन माँगिए और ब्याज दर वहीं पक्की कीजिए। ये सिर्फ़ जानकारी है, लोन की गारंटी नहीं; अपना क्रेडिट लोन नहीं देता।",
+      "en": "Keep these ready: Aadhaar card, PAN card, bank passbook, and proof of your shop such as Udyam registration. Ask for a Mudra Shishu loan at your bank branch and confirm the rate there. This is information, not a loan guarantee; Apna Credit doesn't lend.",
+      "cards": [
+        "nextSteps"
+      ],
+      "audio": "21-app-next-steps.mp3"
+    },
+    {
+      "n": 22,
+      "speaker": "app",
+      "display": "और कुछ पूछना है? शेयर करना हो तो नीचे बटन है।",
+      "speak": "और कुछ पूछना है? शेयर करना हो तो नीचे बटन है।",
+      "en": "Anything else? The share button is below.",
+      "cards": [],
+      "audio": "22-app-close.mp3"
+    }
+  ]
+}
