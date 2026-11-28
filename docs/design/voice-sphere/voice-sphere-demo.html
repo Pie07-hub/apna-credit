@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apna Credit Voice Sphere</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, precise spec sheet for one living object
+   IDEA: a product shot on a stage, then the screen it lives in
+   PICTURE: the live sphere, large, plus the call screen with the 170px and 48px versions
+   COLOUR+TYPE: Apna Credit lavender field, violet ink, marigold for the active state; Inter + Noto Sans Devanagari
+   LAYOUT: stage + phone share the first screen, sizes strip, state table; stacks below 860px */
+:root{color-scheme:light dark;
+  --bg:light-dark(#EEE9FB,#110A22);
+  --card:light-dark(#F7F4FE,#1A1233);
+  --ink:light-dark(#2A1458,#EEE8FF);
+  --muted:light-dark(#655A88,#A99CD3);
+  --line:light-dark(rgba(76,42,174,.15),rgba(201,184,248,.16));
+  --violet:#6C46D6;--gold:#F7C55A;--gold-ink:light-dark(#8A5200,#F7C55A);
+  --deva:'Noto Sans Devanagari','Inter',system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1180px;margin:0 auto;padding:clamp(22px,4vw,48px) max(4vw,16px)}
+h1{font-size:clamp(30px,4.2vw,44px);line-height:1.05;margin:0 0 8px;letter-spacing:-.02em;text-wrap:balance}
+.lede{color:var(--muted);margin:0;max-width:62ch}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:clamp(20px,4vw,56px);align-items:center;margin-top:28px}
+.stage{display:flex;flex-direction:column;align-items:center;gap:14px}
+.orb-xl{width:min(380px,82vw);aspect-ratio:1;display:block}
+.word{font:700 26px/1.2 var(--deva);min-height:32px}
+.word small{display:block;font:500 13px/1.4 Inter,sans-serif;color:var(--muted);text-align:center;margin-top:2px}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:16px;width:min(520px,100%)}
+.seg button{all:unset;cursor:pointer;min-height:44px;border-radius:11px;display:grid;place-items:center;text-align:center;font:600 14px/1.2 Inter,sans-serif;color:var(--muted);padding:6px 4px}
+.seg button span{display:block;font:500 12px/1.3 var(--deva);opacity:.8}
+.seg button[aria-pressed=true]{background:var(--violet);color:#fff}
+.seg button:focus-visible,.chip:focus-visible,.file:focus-within{outline:2px solid var(--gold);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;width:min(520px,100%);font-size:14px;color:var(--muted)}
+.chip{all:unset;cursor:pointer;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 14px Inter,sans-serif;display:inline-flex;align-items:center;gap:8px}
+.chip[aria-pressed=true]{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.chip:disabled{opacity:.45;cursor:default}
+input[type=range]{accent-color:var(--violet);width:150px;height:44px}
+.file{position:relative;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.note{font-size:13px;color:var(--muted);text-align:center;min-height:20px;margin:0}
+/* phone mock (always the app's light look) */
+.phone{width:320px;height:640px;border-radius:44px;padding:10px;background:#1B1030;box-shadow:0 30px 60px -20px rgba(46,10,86,.45),0 0 0 1px var(--line);justify-self:center}
+.screen{height:100%;border-radius:35px;overflow:hidden;background:linear-gradient(#EEE9FB 0%,#EEE9FB 55%,#F8F5EE 100%);color:#2A1458;display:flex;flex-direction:column;position:relative}
+.top{display:flex;align-items:center;gap:8px;padding:22px 18px 6px;font:700 15px Inter,sans-serif;color:#5B3CC4}
+.logo{width:26px;height:26px;border-radius:8px;background:linear-gradient(145deg,#8E6BE8,#4C2AAE);display:grid;place-items:center;color:#F7C55A;font-weight:800;font-size:14px}
+.pill{margin-left:auto;font:600 11px var(--deva);background:#fff;border-radius:999px;padding:5px 10px;color:#2A1458}
+.call{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:0 18px}
+.orb-call{width:170px;height:170px;display:block}
+.pword{font:700 17px var(--deva);color:#2A1458;min-height:26px}
+.bubble{margin-top:10px;max-width:100%;background:#fff;border-radius:18px 18px 18px 6px;padding:10px 14px;font:500 14px/1.5 var(--deva);box-shadow:0 6px 18px -10px rgba(46,10,86,.35);min-height:44px}
+.bubble.user{background:#5B3CC4;color:#fff;border-radius:18px 18px 6px 18px;align-self:flex-end}
+.bubble.dots{color:#655A88}
+.sample{font-size:11px;color:#8A7FAE;margin-top:6px}
+.bar{margin:0 12px 16px;background:#fff;border-radius:22px;padding:8px 8px 8px 6px;display:flex;align-items:center;gap:8px;box-shadow:0 10px 26px -14px rgba(46,10,86,.45)}
+.orb-bar{width:48px;height:48px;display:block;flex:none}
+.bar b{display:block;font:700 13px Inter,sans-serif}.bar i{font:normal 500 12px var(--deva);color:#655A88}
+.mic,.end{margin-left:auto;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none}
+.mic{background:#6C46D6}.end{margin-left:0;background:#E5484D}
+/* sizes + table */
+h2{font-size:22px;line-height:1.2;margin:56px 0 6px}
+.sizes{display:flex;flex-wrap:wrap;gap:clamp(14px,3vw,40px);align-items:flex-end;margin-top:18px}
+.sizes figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.sizes figure b{color:var(--ink);font-weight:600}
+table{border-collapse:collapse;width:100%;margin-top:14px;font-size:15px}
+th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--muted);font-weight:600}
+td:first-child{font-weight:600;white-space:nowrap}.hi{font-family:var(--deva)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:16px}
+.facts div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;font-size:14px;color:var(--muted)}
+.facts b{display:block;color:var(--ink);font-size:15px;margin-bottom:2px}
+footer{margin-top:48px;font-size:13px;color:var(--muted)}
+.nogl canvas{visibility:hidden}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;font-weight:500;color:var(--muted)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="wrap">
+  <h1>Apna Credit voice sphere</h1>
+  <p class="lede">A glass sphere of flowing violet liquid. It breathes when idle, glows gold while it listens, swirls while it thinks and moves with the voice while it speaks.</p>
+
+  <section class="hero">
+    <div class="stage">
+      <canvas class="orb-xl" data-orb data-env="page" aria-hidden="true"></canvas>
+      <div class="word" id="word" aria-live="polite">तैयार है<small>Idle</small></div>
+      <div class="seg" role="group" aria-label="Sphere state" id="seg">
+        <button type="button" data-s="idle" aria-pressed="true">Idle<span>तैयार</span></button>
+        <button type="button" data-s="listening" aria-pressed="false">Listening<span>सुन रहा है</span></button>
+        <button type="button" data-s="thinking" aria-pressed="false">Thinking<span>सोच रहा है</span></button>
+        <button type="button" data-s="speaking" aria-pressed="false">Speaking<span>बोल रहा है</span></button>
+      </div>
+      <div class="row">
+        <button type="button" class="chip" id="auto" aria-pressed="true">Auto-play the call</button>
+        <label class="chip" for="lvl">Voice level <input id="lvl" type="range" min="0" max="100" value="0"></label>
+        <span class="chip file" id="fileWrap">Test with a voice clip<input id="file" type="file" accept="audio/*" aria-label="Choose an audio clip"></span>
+        <button type="button" class="chip" id="play" disabled>Play clip</button>
+      </div>
+      <p class="note" id="note">Auto-play loops a sample call. In the demo, listening uses a simulated voice.</p>
+    </div>
+
+    <div class="phone" aria-label="Call screen preview">
+      <div class="screen">
+        <div class="top"><span class="logo">₹</span>Apna Credit<span class="pill">भाषा: हिंदी</span></div>
+        <div class="call">
+          <canvas class="orb-call" data-orb data-env="#EEE9FB" aria-hidden="true"></canvas>
+          <div class="pword" id="pword">तैयार है</div>
+          <div class="bubble" id="bubble">नमस्ते रमेश जी, लोन की बात बताइए।</div>
+          <div class="sample">Sample captions from the Ramesh demo</div>
+        </div>
+        <div class="bar">
+          <canvas class="orb-bar" data-orb data-env="#FFFFFF" aria-hidden="true"></canvas>
+          <div><b>Apna Credit</b><i id="bword">तैयार है</i></div>
+          <span class="mic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+          <span class="end" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M3.5 14.2c4.7-4.3 12.3-4.3 17 0l-2.1 2.6-3.6-1.4v-2.3a9.6 9.6 0 0 0-5.6 0v2.3l-3.6 1.4z"/></svg></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <h2>Every size in the app</h2>
+  <p class="lede">Same component, same state. The sphere is 74% of the box at every size; the rest is its glow.</p>
+  <div class="sizes">
+    <figure><canvas data-orb data-env="page" style="width:48px;height:48px" aria-hidden="true"></canvas><b>48</b>Call header</figure>
+    <figure><canvas data-orb data-env="page" style="width:84px;height:84px" aria-hidden="true"></canvas><b>84</b>Home greeting</figure>
+    <figure><canvas data-orb data-env="page" style="width:120px;height:120px" aria-hidden="true"></canvas><b>120</b>Laptop</figure>
+    <figure><canvas data-orb data-env="page" style="width:150px;height:150px" aria-hidden="true"></canvas><b>150</b>Welcome</figure>
+    <figure><canvas data-orb data-env="page" style="width:170px;height:170px" aria-hidden="true"></canvas><b>170</b>Call view</figure>
+  </div>
+
+  <h2>What each state does</h2>
+  <table class="stack">
+    <thead><tr><th>State</th><th>Word in the call bar</th><th>What moves</th><th>Driven by</th></tr></thead>
+    <tbody>
+      <tr><td>Idle</td><td class="hi">—</td><td>Slow 6s breath, calm flow, soft violet glow</td><td>Nothing</td></tr>
+      <tr><td>Listening</td><td class="hi">सुन रहा है…</td><td>A thin band of gold light wraps the glass edge and the glow turns warm; both brighten as the user speaks louder</td><td>Mic analyser</td></tr>
+      <tr><td>Thinking</td><td class="hi">सोच रहा है…</td><td>Liquid twists into a vortex and a gold light circles just inside the glass edge, about 1.2s per turn (the loading state)</td><td>Nothing</td></tr>
+      <tr><td>Speaking</td><td class="hi">बोल रहा है…</td><td>Liquid churns, the drop's outline flexes and the violet glow pulses with each syllable</td><td>TTS analyser, or a built-in speech rhythm for browser voice</td></tr>
+    </tbody>
+  </table>
+
+  <div class="facts">
+    <div><b>No libraries</b>Raw WebGL1, one draw call, no images or textures.</div>
+    <div><b>Light on phones</b>Pixel ratio capped at 2, pauses off-screen and in background tabs.</div>
+    <div><b>Reduced motion</b>Shows a still frame per state, colours only.</div>
+    <div><b>Fallback</b>No WebGL: a static CSS sphere with a state-coloured glow.</div>
+  </div>
+  <footer>Final look. Handoff files: voice-sphere-engine.ts, VoiceSphere.tsx, audio.ts, HANDOFF.md and the reference PDF.</footer>
+</div>
+
+<script>var VS=(()=>{var f=Object.defineProperty;var L=Object.getOwnPropertyDescriptor;var R=Object.getOwnPropertyNames;var S=Object.prototype.hasOwnProperty;var A=(a,e,t)=>e in a?f(a,e,{enumerable:!0,configurable:!0,writable:!0,value:t}):a[e]=t;var M=(a,e)=>{for(var t in e)f(a,t,{get:e[t],enumerable:!0})},k=(a,e,t,r)=>{if(e&&typeof e=="object"||typeof e=="function")for(let i of R(e))!S.call(a,i)&&i!==t&&f(a,i,{get:()=>e[i],enumerable:!(r=L(e,i))||r.enumerable});return a};var y=a=>k(f({},"__esModule",{value:!0}),a);var s=(a,e,t)=>A(a,typeof e!="symbol"?e+"":e,t);var _={};M(_,{VoiceSphereEngine:()=>p,syntheticSpeech:()=>b});var d={idle:{flow:.3,wobble:.01,wobbleLevel:0,swirl:0,rot:0},listening:{flow:.55,wobble:.016,wobbleLevel:.03,swirl:0,rot:0},speaking:{flow:.85,wobble:.02,wobbleLevel:.06,swirl:0,rot:0},thinking:{flow:1.2,wobble:.008,wobbleLevel:0,swirl:1,rot:.9}},v={idle:[1,0,0,0],listening:[0,1,0,0],speaking:[0,0,1,0],thinking:[0,0,0,1]},m=Math.PI*2,T=20*Math.PI,D=64,E=`
+attribute vec2 aPos;
+void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
+`,q=`
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+
+uniform vec2  uRes;
+uniform float uPhase;   // integrated liquid flow
+uniform float uRot;     // integrated vortex rotation
+uniform float uSpin;    // integrated angle of the thinking light
+uniform float uLevel;   // smoothed voice level 0..1
+uniform float uBreath;  // idle breathing, fraction of radius
+uniform float uWobble;  // outline deformation
+uniform float uSwirl;   // vortex twist 0..1
+uniform float uSmall;   // 1 below 64 CSS px
+uniform vec4  uMix;     // idle, listening, speaking, thinking weights
+uniform vec3  uEnv;     // page colour behind the sphere
+
+#define TAU 6.28318530718
+
+const vec3 V_DEEP  = vec3(0.090, 0.024, 0.200);  // #170633
+const vec3 V_DARK  = vec3(0.180, 0.039, 0.337);  // #2E0A56
+const vec3 V_MID   = vec3(0.298, 0.165, 0.682);  // #4C2AAE
+const vec3 V_BRAND = vec3(0.424, 0.275, 0.839);  // #6C46D6
+const vec3 V_LITE  = vec3(0.557, 0.420, 0.910);  // #8E6BE8
+const vec3 V_MIST  = vec3(0.788, 0.722, 0.973);  // #C9B8F8
+const vec3 ORCHID  = vec3(0.820, 0.490, 0.910);  // #D17DE8
+const vec3 GOLD    = vec3(0.969, 0.773, 0.353);  // #F7C55A
+const vec3 GOLD_HI = vec3(1.000, 0.910, 0.680);  // #FFE8AD
+
+const float R0 = 0.74;  // sphere radius; the canvas half-size is 1.0
+
+mat2 rot2(float a) { float c = cos(a); float s = sin(a); return mat2(c, s, -s, c); }
+
+void over(inout vec4 dst, vec3 c, float a) {
+  a = clamp(a, 0.0, 1.0);
+  dst.rgb = c * a + dst.rgb * (1.0 - a);
+  dst.a = a + dst.a * (1.0 - a);
+}
+
+// Flowing liquid: 5-step sine domain warp mapped onto the violet palette.
+vec3 liquid(vec2 uv, float t, float energy, float gold) {
+  vec2 w = uv * 1.85;
+  float ax = 0.62 + 0.30 * energy;
+  float ay = 0.50 + 0.30 * energy;
+  for (int i = 1; i < 6; i++) {
+    float fi = float(i);
+    w.x += ax / fi * sin(fi * w.y * 1.1 + t * 0.9 + 0.3 * fi);
+    w.y += ay / fi * cos(fi * w.x * 1.0 - t * 0.7 + 1.7 * fi);
+  }
+  float a = 0.5 + 0.5 * sin(w.x * 1.2 + w.y * 0.8);
+  float b = 0.5 + 0.5 * sin(w.y * 1.9 - w.x * 0.7 + t * 0.5);
+  vec3 col = mix(V_DARK, V_MID, smoothstep(0.0, 0.45, a));
+  col = mix(col, V_BRAND, smoothstep(0.30, 0.75, a));
+  col = mix(col, V_LITE, smoothstep(0.70, 1.0, a) * 0.85);
+  col = mix(col, V_MIST, pow(b, 7.0) * 0.6);
+  col = mix(col, ORCHID, smoothstep(0.55, 1.0, b) * (1.0 - a) * 0.22);
+  col = mix(col, GOLD, (1.0 - smoothstep(0.0, 0.04, abs(a - 0.88))) * gold);
+  return col;
+}
+
+void main() {
+  vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / (0.5 * uRes.y);
+  float px = 2.0 / uRes.y;
+  float r = length(p);
+  float ang = atan(p.y, p.x);
+  float lis = uMix.y;
+  float spk = uMix.z;
+  float thk = uMix.w;
+  float L = uLevel;
+  float voice = spk + lis;
+
+  // Outline: low harmonics so it reads as a water drop, not a gear.
+  float wob = uWobble * (0.55 * sin(3.0 * ang + uPhase * 1.3)
+                       + 0.18 * sin(5.0 * ang - uPhase * 1.7)
+                       + 0.35 * sin(2.0 * ang + uPhase * 0.9 + 1.0));
+  float R = R0 * (1.0 + uBreath + wob + 0.045 * L * (spk + 0.6 * lis));
+
+  vec4 outc = vec4(0.0);
+
+  // ---- glow around the sphere (violet; warm marigold-white while listening)
+  float d = max(r - R, 0.0);
+  float edgeFade = 1.0 - smoothstep(0.82, 1.0, r);   // never reach the canvas edge
+  vec3 haloCol = mix(V_BRAND, mix(GOLD, vec3(1.0), 0.3), lis);
+  float haloAmt = 0.22 + 0.10 * spk + 0.14 * lis + 0.06 * thk + 0.45 * L * voice;
+  over(outc, haloCol, exp(-d * (10.0 - 4.0 * L + 8.0 * uSmall)) * haloAmt
+                      * smoothstep(R - 0.05, R + 0.02, r) * edgeFade);
+
+  // ---- thinking: the light inside the glass spills a soft glow outside as it passes
+  float daT = mod(ang + uSpin, TAU);   // angle behind the light's head (it moves clockwise)
+  float dhT = min(daT, TAU - daT);     // angular distance to the head
+  over(outc, GOLD, exp(-dhT * dhT * 6.0 - d * 14.0) * thk * 0.55
+                   * smoothstep(R - 0.03, R + 0.01, r) * edgeFade);
+
+  // ---- the glass sphere
+  float aa = px * 1.25 / R;
+  vec2 q = p / R;
+  float rq = length(q);
+  float inside = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, rq);
+  if (inside > 0.0) {
+    float rqc = min(rq, 1.0);
+    float z = sqrt(max(1.0 - rqc * rqc, 0.0));
+    vec3 n = normalize(vec3(q, z + 0.0001));
+    vec3 Ld = normalize(vec3(-0.45, 0.62, 0.72));
+    vec2 qn = q / max(rq, 0.0001);
+
+    // Lens mapping: the liquid compresses toward the rim like a real ball.
+    vec2 uv = q / (0.52 + 0.48 * z);
+    uv = rot2(uRot + uSwirl * 2.4 * (1.0 - rqc)) * uv;
+    float energy = clamp(0.25 * lis + 0.45 * spk + 0.55 * thk + 0.7 * L, 0.0, 1.3);
+    float gold = 0.08 + 0.22 * lis + 0.18 * thk + 0.10 * spk;
+    vec3 col = liquid(uv, uPhase, energy, gold);
+
+    // Volume light from the upper left, absorption at the lower rim.
+    float diff = clamp(dot(n, Ld), 0.0, 1.0);
+    col *= 0.58 + 0.62 * diff;
+    float away = smoothstep(-0.3, 0.9, -dot(qn, vec2(-0.6, 0.8)));
+    col = mix(col, V_DEEP, smoothstep(0.45, 1.0, rqc) * away * 0.5);
+
+    // Caustic: light focused through the ball, lower right.
+    vec2 cq = rot2(0.6) * (q - vec2(0.26, -0.52));
+    cq *= vec2(1.4, 2.8);
+    float caustic = exp(-dot(cq, cq) * 2.6);
+    col += caustic * mix(V_MIST, GOLD_HI, 0.45 * lis + 0.25 * thk) * (0.32 + 0.25 * L);
+
+    // Voice glow from the core.
+    col += V_LITE * (0.12 * spk + 0.35 * L * spk) * z * z;
+
+    // Glass: refracted page colour at the rim and a faint chromatic fringe.
+    float fres = pow(1.0 - z, 2.4);
+    col = mix(col, mix(uEnv, vec3(1.0), 0.25), fres * 0.50);
+    vec3 iri = 0.5 + 0.5 * cos(TAU * (ang / TAU + vec3(0.0, 0.33, 0.67)) + uPhase * 0.5);
+    col += (iri - 0.5) * pow(1.0 - z, 3.0) * 0.22;
+
+    // Listening: a thin band of warm light wraps the glass edge, brighter with the voice.
+    float rimIn = smoothstep(0.74, 0.985, rqc);
+    col = mix(col, mix(GOLD, GOLD_HI, 0.45), rimIn * rimIn * lis * (0.40 + 0.50 * L));
+
+    // Thinking: a marigold light circles just inside the glass edge.
+    float trail = max(exp(-daT * 1.3) * smoothstep(0.0, 0.18, daT), exp(-dhT * dhT * 40.0));
+    float lane = smoothstep(0.76, 0.88, rqc) * (1.0 - smoothstep(0.95, 0.99, rqc));
+    col = mix(col, mix(GOLD, GOLD_HI, exp(-dhT * 6.0)), trail * lane * thk);
+
+    // Soft lavender core for depth; pulses with the voice while speaking.
+    col += V_MIST * pow(z, 5.0) * (0.06 + 0.10 * spk + 0.25 * L * spk);
+
+    // Rim lights (upper left, lower right), specular and gloss high on the upper-left shoulder.
+    float band = smoothstep(0.78, 0.96, rq) * (1.0 - smoothstep(0.985, 1.02, rq));
+    float tl = pow(max(dot(qn, vec2(-0.6, 0.8)), 0.0), 2.5);
+    float br = pow(max(dot(qn, vec2(0.7071, -0.7071)), 0.0), 3.0);
+    col += band * (tl * 0.55 + br * 0.28);
+    vec3 H = normalize(vec3(-0.46, 0.58, 0.67));
+    float nh = max(dot(n, H), 0.0);
+    col += pow(nh, 140.0) * 1.1 + pow(nh, 18.0) * 0.08;
+    vec2 hq = rot2(-0.64) * (q - vec2(-0.40, 0.56));
+    float gloss = 1.0 - smoothstep(0.0, 0.34, length(hq * vec2(1.0, 2.9)));
+    col = mix(col, vec3(1.0), gloss * 0.24);
+
+    // Thin dark edge for definition (not where the light hits).
+    col = mix(col, V_DARK, smoothstep(0.93, 1.0, rq) * 0.28 * (1.0 - tl));
+
+    over(outc, clamp(col, 0.0, 1.0), inside);
+  }
+
+  gl_FragColor = outc;
+}
+`;function g(a){let e=a.replace("#","").trim();e.length===3&&(e=e.split("").map(r=>r+r).join(""));let t=parseInt(e.slice(0,6),16);return Number.isNaN(t)?[.93,.91,.98]:[(t>>16&255)/255,(t>>8&255)/255,(t&255)/255]}function P(a,e,t){let r=Math.min(1,Math.max(0,(t-a)/(e-a)));return r*r*(3-2*r)}function b(a){let e=.5+.5*Math.sin(a*m*3.7+1.4*Math.sin(a*1.3)),t=.5+.5*Math.sin(a*m*.9+.7*Math.sin(a*.5)),r=P(-.2,.5,Math.sin(a*.83)+.5*Math.sin(a*2.1+1));return Math.min(1,r*(.18+.55*e*e*(.5+.5*t))+.04)}var p=class{constructor(e,t={}){s(this,"supported");s(this,"canvas");s(this,"gl",null);s(this,"prog",null);s(this,"buf",null);s(this,"u",{});s(this,"state");s(this,"cur");s(this,"mix");s(this,"env");s(this,"maxDpr");s(this,"reduced");s(this,"gain");s(this,"small",!1);s(this,"level",0);s(this,"manualLevel",null);s(this,"analyser",null);s(this,"timeData",null);s(this,"phase",0);s(this,"rotA",0);s(this,"spin",0);s(this,"breath",0);s(this,"t0",performance.now());s(this,"last",performance.now());s(this,"raf",0);s(this,"visible",!0);s(this,"onScreen",!0);s(this,"destroyed",!1);s(this,"io",null);s(this,"ro",null);s(this,"mq",null);s(this,"frame",e=>{if(this.raf=0,this.destroyed||!this.gl)return;let t=Math.min(.05,Math.max(0,(e-this.last)/1e3));this.last=e,this.reduced||this.update(t,(e-this.t0)/1e3),this.draw(),!this.reduced&&this.visible&&this.onScreen&&(this.raf=requestAnimationFrame(this.frame))});s(this,"onVisibility",()=>{this.visible=document.visibilityState!=="hidden",this.kick()});s(this,"onMotionPref",e=>{this.setReducedMotion(e.matches)});s(this,"onLost",e=>{e.preventDefault(),this.raf&&cancelAnimationFrame(this.raf),this.raf=0});s(this,"onRestored",()=>{this.initResources()&&this.kick()});var r,i,o,h,c,n,u,l;this.canvas=e,this.state=(r=t.state)!=null?r:"idle",this.cur={...d[this.state]},this.mix=[...v[this.state]],this.env=g((i=t.background)!=null?i:"#EEE9FB"),this.maxDpr=(o=t.maxDpr)!=null?o:2,this.gain=(h=t.analyserGain)!=null?h:1,this.mq=typeof matchMedia=="function"?matchMedia("(prefers-reduced-motion: reduce)"):null,this.reduced=(n=t.reducedMotion)!=null?n:!!((c=this.mq)!=null&&c.matches),this.supported=this.initGL(),this.supported&&(e.addEventListener("webglcontextlost",this.onLost,!1),e.addEventListener("webglcontextrestored",this.onRestored,!1),document.addEventListener("visibilitychange",this.onVisibility),t.reducedMotion===void 0&&((l=(u=this.mq)==null?void 0:u.addEventListener)==null||l.call(u,"change",this.onMotionPref)),typeof ResizeObserver!="undefined"&&(this.ro=new ResizeObserver(()=>this.resize()),this.ro.observe(e)),typeof IntersectionObserver!="undefined"&&(this.io=new IntersectionObserver(w=>{this.onScreen=w.some(x=>x.isIntersecting),this.kick()}),this.io.observe(e)),this.resize(),this.kick())}setState(e){e===this.state||!d[e]||(this.state=e,this.reduced&&this.snapToTarget(),this.kick())}getState(){return this.state}setLevel(e){this.manualLevel=e===null?null:Math.min(1,Math.max(0,e))}setAnalyser(e){this.analyser=e,this.timeData=e?new Uint8Array(e.fftSize):null}setBackground(e){this.env=g(e),this.reduced&&this.draw(),this.kick()}setReducedMotion(e){this.reduced=e,e&&this.snapToTarget(),this.kick()}destroy(){var t,r,i,o;this.destroyed=!0,this.raf&&cancelAnimationFrame(this.raf),this.raf=0,(t=this.io)==null||t.disconnect(),(r=this.ro)==null||r.disconnect(),(o=(i=this.mq)==null?void 0:i.removeEventListener)==null||o.call(i,"change",this.onMotionPref),document.removeEventListener("visibilitychange",this.onVisibility),this.canvas.removeEventListener("webglcontextlost",this.onLost),this.canvas.removeEventListener("webglcontextrestored",this.onRestored);let e=this.gl;e&&(this.buf&&e.deleteBuffer(this.buf),this.prog&&e.deleteProgram(this.prog)),this.gl=null}initGL(){let e=this.canvas.getContext("webgl",{alpha:!0,premultipliedAlpha:!0,antialias:!1,depth:!1,stencil:!1,preserveDrawingBuffer:!1,powerPreference:"low-power"});return e?(this.gl=e,this.initResources()):!1}initResources(){let e=this.gl;if(!e)return!1;let t=(n,u)=>{let l=e.createShader(n);return l?(e.shaderSource(l,u),e.compileShader(l),e.getShaderParameter(l,e.COMPILE_STATUS)?l:(console.warn("[VoiceSphere] shader error:",e.getShaderInfoLog(l)),e.deleteShader(l),null)):null},r=t(e.VERTEX_SHADER,E),i=t(e.FRAGMENT_SHADER,q);if(!r||!i)return!1;let o=e.createProgram();if(!o)return!1;if(e.attachShader(o,r),e.attachShader(o,i),e.linkProgram(o),e.deleteShader(r),e.deleteShader(i),!e.getProgramParameter(o,e.LINK_STATUS))return console.warn("[VoiceSphere] link error:",e.getProgramInfoLog(o)),!1;this.prog=o,e.useProgram(o),this.buf=e.createBuffer(),e.bindBuffer(e.ARRAY_BUFFER,this.buf),e.bufferData(e.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),e.STATIC_DRAW);let h=e.getAttribLocation(o,"aPos");e.enableVertexAttribArray(h),e.vertexAttribPointer(h,2,e.FLOAT,!1,0,0);let c=["uRes","uPhase","uRot","uSpin","uLevel","uBreath","uWobble","uSwirl","uSmall","uMix","uEnv"];this.u={};for(let n of c)this.u[n]=e.getUniformLocation(o,n);return e.clearColor(0,0,0,0),!0}kick(){this.destroyed||!this.gl||this.raf||!this.visible||!this.onScreen||(this.last=performance.now(),this.raf=requestAnimationFrame(this.frame))}update(e,t){let r=d[this.state],i=1-Math.exp(-e*4.5);Object.keys(r).forEach(n=>{this.cur[n]+=(r[n]-this.cur[n])*i});let o=v[this.state];for(let n=0;n<4;n++)this.mix[n]+=(o[n]-this.mix[n])*i;let h=this.rawLevel(t),c=h>this.level?22:6;this.level+=(h-this.level)*(1-Math.exp(-e*c)),this.phase=(this.phase+e*this.cur.flow*(1+.8*this.level))%T,this.rotA=(this.rotA+e*this.cur.rot)%m,this.spin=(this.spin+e*5.2)%m,this.breath=.014*Math.sin(t*m/6)*(.4+.6*this.mix[0])}rawLevel(e){if(this.manualLevel!==null)return this.manualLevel;if(this.analyser&&this.timeData){this.analyser.getByteTimeDomainData(this.timeData);let t=0;for(let i=0;i<this.timeData.length;i++){let o=(this.timeData[i]-128)/128;t+=o*o}let r=Math.sqrt(t/this.timeData.length)*this.gain;return Math.min(1,Math.max(0,(r-.012)*5.5))}return this.state==="speaking"?b(e):this.state==="listening"?.08+.05*Math.sin(e*2.1):0}snapToTarget(){this.cur={...d[this.state]},this.mix=[...v[this.state]],this.level=0,this.breath=0}draw(){let e=this.gl;if(!e||e.isContextLost())return;let t=this.canvas.width,r=this.canvas.height;e.viewport(0,0,t,r),e.clear(e.COLOR_BUFFER_BIT);let i=this.u,o=this.reduced?0:this.level;e.uniform2f(i.uRes,t,r),e.uniform1f(i.uPhase,this.reduced?2:this.phase),e.uniform1f(i.uRot,this.rotA),e.uniform1f(i.uSpin,this.reduced?1.2:this.spin),e.uniform1f(i.uLevel,o),e.uniform1f(i.uBreath,this.breath),e.uniform1f(i.uWobble,this.reduced?0:this.cur.wobble+this.cur.wobbleLevel*o),e.uniform1f(i.uSwirl,this.cur.swirl),e.uniform1f(i.uSmall,this.small?1:0),e.uniform4f(i.uMix,this.mix[0],this.mix[1],this.mix[2],this.mix[3]),e.uniform3f(i.uEnv,this.env[0],this.env[1],this.env[2]),e.drawArrays(e.TRIANGLES,0,3)}resize(){let e=Math.min(this.maxDpr,typeof devicePixelRatio=="number"?devicePixelRatio:1),t=this.canvas.clientWidth||this.canvas.width,r=this.canvas.clientHeight||this.canvas.height;this.small=Math.min(t,r)<D;let i=Math.max(16,Math.round(Math.min(t,r)*e));(this.canvas.width!==i||this.canvas.height!==i)&&(this.canvas.width=i,this.canvas.height=i),this.reduced&&this.draw(),this.kick()}};return y(_);})();
+</script>
+<script>
+{
+  const E = VS.VoiceSphereEngine, synth = VS.syntheticSpeech;
+  const S = {
+    idle: { hi: 'तैयार है', en: 'Idle', cap: 'नमस्ते रमेश जी, लोन की बात बताइए।', who: '' },
+    listening: { hi: 'सुन रहा है…', en: 'Listening', cap: 'पप्पू भाई से ₹20,000 लिए, रोज़ ₹220 देता हूँ।', who: 'user' },
+    thinking: { hi: 'सोच रहा है…', en: 'Thinking', cap: 'हिसाब लगा रहा है…', who: 'dots' },
+    speaking: { hi: 'बोल रहा है…', en: 'Speaking', cap: 'असल में यह ₹70 सैकड़ा सालाना पड़ रहा है।', who: '' },
+  };
+  const SCRIPT = [['idle', 2400], ['listening', 3600], ['thinking', 1900], ['speaking', 4600]];
+  const $ = (id) => document.getElementById(id);
+  const word = $('word'), pword = $('pword'), bword = $('bword'), bubble = $('bubble'), note = $('note');
+  const autoBtn = $('auto'), lvl = $('lvl'), file = $('file'), play = $('play');
+
+  const toHex = (c) => {
+    const m = c.match(/[\d.]+/g);
+    if (!m || m.length < 3) return '#EEE9FB';
+    return '#' + m.slice(0, 3).map((v) => Math.round(+v).toString(16).padStart(2, '0')).join('');
+  };
+  const pageEnv = () => toHex(getComputedStyle(document.body).backgroundColor);
+
+  const orbs = [];
+  document.querySelectorAll('canvas[data-orb]').forEach((c) => {
+    const env = c.dataset.env === 'page' ? pageEnv() : c.dataset.env;
+    const e = new E(c, { state: 'idle', background: env });
+    if (e.supported) orbs.push({ e, c });
+    else c.parentElement.classList.add('nogl');
+  });
+  if (!orbs.length) note.textContent = 'WebGL is off in this browser, so the live sphere cannot run here.';
+
+  const refreshEnv = () => {
+    const env = pageEnv();
+    orbs.forEach((o) => { if (o.c.dataset.env === 'page') o.e.setBackground(env); });
+  };
+  new MutationObserver(refreshEnv).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', refreshEnv);
+
+  let cur = 'idle', mode = 'auto', step = 0, timer = 0;
+  const setState = (s) => {
+    cur = s;
+    orbs.forEach((o) => o.e.setState(s));
+    const d = S[s];
+    word.innerHTML = '';
+    word.append(d.hi);
+    const sm = document.createElement('small'); sm.textContent = d.en; word.append(sm);
+    pword.textContent = d.hi; bword.textContent = d.hi;
+    bubble.textContent = d.cap;
+    bubble.className = 'bubble' + (d.who ? ' ' + d.who : '');
+    document.querySelectorAll('#seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.s === s)));
+  };
+
+  let actx = null, audio = null, an = null, url = '';
+  const stopClip = () => {
+    if (audio && !audio.paused) audio.pause();
+    if (mode === 'clip') { orbs.forEach((o) => o.e.setAnalyser(null)); mode = 'free'; }
+  };
+  const runScript = () => {
+    const [s, ms] = SCRIPT[step % SCRIPT.length];
+    setState(s);
+    step++;
+    timer = setTimeout(runScript, ms);
+  };
+  const stopAuto = () => { clearTimeout(timer); autoBtn.setAttribute('aria-pressed', 'false'); };
+  const startAuto = () => {
+    stopAuto(); mode = 'auto'; step = 0; lvl.value = 0;
+    autoBtn.setAttribute('aria-pressed', 'true');
+    note.textContent = 'Auto-play loops a sample call. In the demo, listening uses a simulated voice.';
+    runScript();
+  };
+
+  document.getElementById('seg').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    stopAuto(); if (mode === 'auto') mode = 'free';
+    setState(b.dataset.s);
+    note.textContent = 'Drag the voice level to see how listening and speaking react.';
+  });
+  autoBtn.addEventListener('click', () => { stopClip(); startAuto(); });
+  lvl.addEventListener('input', () => {
+    stopAuto(); stopClip(); mode = 'manual';
+    if (cur === 'idle' || cur === 'thinking') setState('speaking');
+    note.textContent = 'Level ' + lvl.value + '%. Press Auto-play the call to go back.';
+  });
+
+  // Level driver: simulated listener voice in auto mode, the slider in manual mode.
+  const drive = (now) => {
+    let v = null;
+    if (mode === 'auto' || mode === 'free') v = cur === 'listening' ? Math.min(1, synth(now / 1000 + 5) * 0.95) : null;
+    else if (mode === 'manual') v = lvl.value / 100;
+    if (mode !== 'clip') orbs.forEach((o) => o.e.setLevel(v));
+    requestAnimationFrame(drive);
+  };
+  requestAnimationFrame(drive);
+
+  // Voice clip: proves the analyser path the app will use for TTS audio.
+  file.addEventListener('change', () => {
+    const f = file.files && file.files[0]; if (!f) return;
+    if (url) URL.revokeObjectURL(url);
+    url = URL.createObjectURL(f);
+    play.disabled = false;
+    note.textContent = 'Ready: ' + f.name.slice(0, 40) + '. Press Play clip.';
+  });
+  play.addEventListener('click', async () => {
+    try {
+      if (!actx) {
+        actx = new AudioContext(); audio = new Audio();
+        const src = actx.createMediaElementSource(audio);
+        an = actx.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = 0.5;
+        src.connect(an); an.connect(actx.destination);
+        audio.addEventListener('ended', () => { orbs.forEach((o) => o.e.setAnalyser(null)); mode = 'free'; setState('idle'); note.textContent = 'Clip finished.'; });
+      }
+      stopAuto(); mode = 'clip';
+      audio.src = url;
+      await actx.resume();
+      await audio.play();
+      orbs.forEach((o) => { o.e.setLevel(null); o.e.setAnalyser(an); });
+      setState('speaking');
+      note.textContent = 'Speaking from your clip: the sphere follows its real loudness.';
+    } catch (err) {
+      mode = 'free';
+      note.textContent = 'The browser blocked playback here. Try another clip or open the page in a new tab.';
+    }
+  });
+
+  startAuto();
+}
+</script>
+</body>
+</html>

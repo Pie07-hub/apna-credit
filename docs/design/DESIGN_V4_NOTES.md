@@ -1,6 +1,53 @@
-# Apna Credit design v4 (final for build)
+# Apna Credit design v4.1 (final for build)
 
 Read this first. Where it disagrees with DESIGN_V2_NOTES.md or DESIGN_V3_NOTES.md, **v4 wins**. Tokens, card designs and copy rules from v2 still apply.
+
+## v4.1 changes (read first)
+
+### A. The agent is साक्षी (Sakshi), an AI loan expert
+- **UI name:** "साक्षी" with a small "AI" tag. The subtitle reads "लोन एक्सपर्ट · अपना क्रेडिट". The app's brand stays Apna Credit.
+- **Opening line, when the call starts from the Home call button** (new screen CallStart.dc.html):
+  - Line: "नमस्ते! मैं साक्षी बात कर रही हूँ, आपकी AI लोन एक्सपर्ट। बताइए, आपकी किस प्रकार सहायता कर सकती हूँ?"
+  - Then 3 quick replies: नया लोन / पुराना लोन / सरकारी योजना.
+- **Opening line, when the call starts from a starter or a scheme:** the same intro, followed by that door's first question in the same turn. For example:
+  - Door 1: "…नया लोन चाहिए? बताइए, कितने पैसे और किस काम के लिए?"
+  - Door 2: "…पुराने लोन का हिसाब देखते हैं। किससे लिया था, और कितना?"
+- **Every agent line uses feminine first person:** कर सकती हूँ, समझ गई, बताती हूँ.
+  - State words are सुन रही है… / सोच रही है… / बोल रही है…; when idle, the call bar says "माइक दबाकर बोलिए".
+  - Update templates.hi.ts, the demo script and their tests together.
+- **She never claims to be human.** If asked "क्या आप इंसान हैं?" or similar, she replies: "नहीं, मैं साक्षी हूँ, अपना क्रेडिट की AI लोन एक्सपर्ट। हिसाब पक्का है, और फ़ैसला आपका।" Add this as a guardrail with a test.
+- **Voice:**
+  - One warm, natural female Hindi voice on ElevenLabs (eleven_flash_v2_5), used everywhere, the demo included.
+  - Browser fallback: prefer an hi-IN female voice when one exists.
+- **What makes her feel like an expert:** speed and certainty, not pretending.
+  - Targets: first audio within about 1.5 s of the user stopping on the rules path; speak sentence by sentence (start TTS on the first sentence); show the thinking state only if the wait exceeds 300 ms.
+  - Short sentences, numbers said the way people say them, and no filler.
+
+### B. Voice sphere: final look
+`docs/design/voice-sphere/HANDOFF.md` is the spec, and `src/` is the code to use: a liquid glass WebGL sphere with no ₹ and no rings. It replaces §9 below and everything in v3 §3. Where it's used:
+
+| Where | Size | Background | Live? |
+|---|---|---|---|
+| Welcome | 150 | page | yes |
+| Call start / Listening / Demo | 170 | page | yes |
+| Call bar (now **white**, see C) | 48 | #FFFFFF | yes |
+| ReadBack / Door2Result header | 48 | page | still image |
+| Transcript header avatar | 40 | #FBFAFE | still image |
+| Agent message avatar | 30 / 22 | #FFFFFF | still image |
+
+- **Home and laptop have no sphere.** Payash removed it from the greeting; the HANDOFF size table's 84 and 120 don't apply.
+- **WebGL limit:** keep at most 3 live spheres. Small avatars must not be WebGL. Use the pre-rendered PNGs in `public/voice-sphere/still-{state}-{white|lavender}.png` (192 px, rendered from the same engine) through a tiny `SphereStill` component.
+
+### C. Call bar
+- White card: 1px #E8E4F4 border, soft violet shadow.
+- Left to right: sphere 48, "साक्षी AI" over the state word, then the CC outline button, the mic button and the red end button.
+- Mic button: violet with a white icon; marigold with a dark icon while listening.
+
+### D. Screen numbers now
+1 Welcome · 2 Home · 3 Schemes · 4 Call start (new) · 5 Listening · 6 ReadBack · 7 Door2Result · 8 Demo · 9 Fallback · 10 to 13 Transcript · 14 Laptop.
+
+- The Home call button, the starters and the scheme "पूछें" button all open the call through Call start.
+- The Fallback status pill now says "आवाज़ में दिक्कत" (no vendor name for users). The laptop provider pill can still name the vendor.
 
 ## 0. The one rule
 **Voice first.** The user talks to Apna Credit on a call. Typing only appears when voice fails. The transcript view is the same call written down; it is not a separate chat flow.
@@ -95,6 +142,6 @@ Read this first. Where it disagrees with DESIGN_V2_NOTES.md or DESIGN_V3_NOTES.m
 - **Left rail:** बातचीत, नया लोन, पुराना लोन, सरकारी योजनाएँ, डेमो वीडियो, with the same icons as Home. No login chip.
 - **Centre:** greeting, headline, 4 starter cards in one row, 3 scheme cards, big CallButton.
 
-## 9. Voice sphere
+## 9. Voice sphere (superseded by v4.1 B)
 - Keep it in one component (`VoiceSphere`) so its look can be swapped without touching any screen. Payash is sending a new orbital design soon.
 - States: idle, listening, speaking, thinking. Visuals are as in v3 until the new file lands.

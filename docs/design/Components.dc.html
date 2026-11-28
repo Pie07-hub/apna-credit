@@ -14,12 +14,12 @@
 <div style="width: 1760px; height: 820px; box-sizing: border-box; padding: 40px 48px; background: linear-gradient(180deg, #F1ECFD 0%, #FBF7F0 60%); font-family: Mukta, sans-serif; color: #1C1A17; display: grid; grid-template-columns: 400px 380px 400px minmax(0, 1fr); gap: 40px">
 
   <section>
-    <h2 style="margin: 0 0 14px; font-size: 18px; font-weight: 700">Voice sphere states</h2>
+    <h2 style="margin: 0 0 14px; font-size: 18px; font-weight: 700">Voice sphere: liquid glass (live)</h2>
     <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
-      <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><dc-import name="Orb" size="120" state="idle" hint-size="120px,120px"></dc-import><span style="font-size: 13px; color: #6F6689">idle</span></div>
-      <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><dc-import name="Orb" size="120" state="listening" hint-size="120px,120px"></dc-import><span style="font-size: 13px; color: #6F6689">listening (marigold glow)</span></div>
-      <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><dc-import name="Orb" size="120" state="speaking" hint-size="120px,120px"></dc-import><span style="font-size: 13px; color: #6F6689">speaking</span></div>
-      <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><dc-import name="Orb" size="120" state="thinking" hint-size="120px,120px"></dc-import><span style="font-size: 13px; color: #6F6689">thinking (loading)</span></div>
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><dc-import name="Orb" size="120" state="idle" hint-size="120px,120px"></dc-import><span style="font-size: 13px; color: #6F6689">idle · तैयार है</span></div>
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><dc-import name="Orb" size="120" state="listening" hint-size="120px,120px"></dc-import><span style="font-size: 13px; color: #6F6689">सुन रही है… (gold edge)</span></div>
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><dc-import name="Orb" size="120" state="speaking" hint-size="120px,120px"></dc-import><span style="font-size: 13px; color: #6F6689">बोल रही है… (violet pulse)</span></div>
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><dc-import name="Orb" size="120" state="thinking" hint-size="120px,120px"></dc-import><span style="font-size: 13px; color: #6F6689">सोच रही है… (gold light circling)</span></div>
     </div>
     <h2 style="margin: 26px 0 10px; font-size: 18px; font-weight: 700">Call controls (in call)</h2>
     <dc-import name="CallControls" hint-size="358px,118px"></dc-import>
@@ -30,11 +30,11 @@
     <p style="margin: 0 0 8px; font-size: 13px; color: #6F6689">Label swaps every 3s: कॉल शुरू करें ⇄ एक्सपर्ट से जुड़ें</p>
     <div style="display: flex; align-items: flex-end; gap: 8px"><dc-import name="CallButton" label="कॉल शुरू करें" hint-size="240px,168px"></dc-import></div>
     <div style="margin-top: 8px"><dc-import name="CallButton" compact="true" label="फिर से कॉल करें" hint-size="358px,72px"></dc-import></div>
-    <h2 style="margin: 26px 0 10px; font-size: 18px; font-weight: 700">Mini call bar (chat view, call live)</h2>
+    <h2 style="margin: 26px 0 10px; font-size: 18px; font-weight: 700">Call bar (transcript view, call live)</h2>
     <div style="display: flex; flex-direction: column; gap: 10px">
       <dc-import name="CallBar" state="listening" hint-size="358px,76px"></dc-import>
       <dc-import name="CallBar" state="speaking" hint-size="358px,76px"></dc-import>
-      <dc-import name="CallBar" state="error" hint-size="358px,76px"></dc-import>
+      <dc-import name="CallBar" state="thinking" hint-size="358px,76px"></dc-import>
     </div>
     <h2 style="margin: 26px 0 10px; font-size: 18px; font-weight: 700">Provider pill</h2>
     <div style="display: flex; flex-direction: column; gap: 8px; align-items: flex-start">
@@ -46,7 +46,7 @@
 
   <section>
     <h2 style="margin: 0 0 14px; font-size: 18px; font-weight: 700">Messages</h2>
-    <div style="display: flex; gap: 10px"><span aria-hidden="true" style="flex: none; width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #A58BF0, #6C46D6 50%, #2E0A56)"></span><div><div style="font-size: 14px; font-weight: 600; color: #6C46D6">अपना क्रेडिट</div><div style="font-size: 17px; line-height: 1.45">Agent text: plain, no bubble, like a person talking.</div><div style="font-size: 13px; color: #6F6689">English subtitle line (EN on)</div></div></div>
+    <div style="display: flex; gap: 10px"><dc-import name="Orb" size="30" state="speaking" background="#FFFFFF" still="true" hint-size="30px,30px"></dc-import><div><div style="font-size: 14px; font-weight: 600; color: #6C46D6">साक्षी</div><div style="font-size: 17px; line-height: 1.45">Agent text: plain, no bubble, like a person talking.</div><div style="font-size: 13px; color: #6F6689">English subtitle line (EN on)</div></div></div>
     <div style="margin: 14px 0 0 auto; max-width: 300px; background: #EEEAF6; border-radius: 18px; padding: 8px 14px 10px"><div style="font-family: Inter, sans-serif; font-size: 11px; font-weight: 700; letter-spacing: .6px; color: #6F6689">आवाज़</div><div style="font-size: 16px">User said this by voice</div></div>
     <h2 style="margin: 26px 0 10px; font-size: 18px; font-weight: 700">Verdicts (icon + word)</h2>
     <div style="display: flex; flex-direction: column; gap: 8px; align-items: flex-start">

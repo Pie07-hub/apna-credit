@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Design references (the voice sphere source is copied into lib/ and components/).
+    "docs/**",
   ]),
 ]);
 

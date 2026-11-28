@@ -11,23 +11,17 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&amp;family=Mukta:wght@400;500;600;700&amp;display=swap">
 <style>body{margin:0}</style>
 </helmet>
-<div style="width: 358px; height: 76px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 28px; background: linear-gradient(135deg, #7B5AE0 0%, #6C46D6 45%, #4C2AAE 100%); box-shadow: 0 8px 24px rgba(108,70,214,.30); font-family: Mukta, sans-serif; color: #FFFFFF">
-  <div aria-hidden="true" style="flex: none; width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; gap: 4px; background: radial-gradient(circle at 34% 30%, #FFE7B0 0%, #F2A516 34%, #A58BF0 72%, #4C2AAE 100%); box-shadow: {{orbShadow}}">
-    <sc-if value="{{showDots}}" hint-placeholder-val="{{ false }}">
-      <span style="width: 6px; height: 6px; border-radius: 50%; background: #FFFFFF"></span>
-      <span style="width: 6px; height: 6px; border-radius: 50%; background: #FFFFFF; opacity: .7"></span>
-      <span style="width: 6px; height: 6px; border-radius: 50%; background: #FFFFFF; opacity: .4"></span>
-    </sc-if>
-  </div>
+<div style="width: 358px; height: 76px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 12px; border-radius: 28px; background: #FFFFFF; border: 1px solid #E8E4F4; box-shadow: 0 10px 28px rgba(46,10,86,.14); font-family: Mukta, sans-serif; color: #2E0A56">
+  <dc-import name="Orb" size="48" state="{{sphere}}" background="#FFFFFF" still="true" hint-size="48px,48px"></dc-import>
   <div style="flex: 1; min-width: 0; line-height: 1.2; white-space: nowrap">
-    <div style="font-size: 17px; font-weight: 700">Apna Credit</div>
+    <div style="display: flex; align-items: center; gap: 6px"><span style="font-size: 17px; font-weight: 700">साक्षी</span><span style="font-family: Inter, sans-serif; font-size: 10px; font-weight: 700; letter-spacing: .4px; padding: 1px 5px; border-radius: 5px; background: #F0EBFC; color: #6C46D6">AI</span></div>
     <div style="font-size: 14px; color: {{wordColor}}">{{stateWord}}</div>
   </div>
-  <button aria-label="Captions" style="flex: none; width: 40px; height: 30px; border-radius: 8px; border: 1.5px solid rgba(255,255,255,.75); background: transparent; color: #FFFFFF; font-family: Inter, sans-serif; font-size: 12px; font-weight: 700">CC</button>
-  <button aria-label="Mic dabaakar boliye" style="flex: none; width: 48px; height: 48px; border-radius: 50%; border: none; background: {{micBg}}; display: flex; align-items: center; justify-content: center">
+  <button aria-label="Captions" style="flex: none; width: 40px; height: 30px; border-radius: 8px; border: 1.5px solid #CFC4F2; background: #FFFFFF; color: #6C46D6; font-family: Inter, sans-serif; font-size: 12px; font-weight: 700">CC</button>
+  <button aria-label="Mic dabaakar boliye" style="flex: none; width: 46px; height: 46px; border-radius: 50%; border: none; background: {{micBg}}; display: flex; align-items: center; justify-content: center">
     <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{micStroke}}" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
   </button>
-  <button aria-label="Call band karein" style="flex: none; width: 48px; height: 48px; border-radius: 50%; border: none; background: #DC2626; display: flex; align-items: center; justify-content: center">
+  <button aria-label="Call band karein" style="flex: none; width: 46px; height: 46px; border-radius: 50%; border: none; background: #DC2626; display: flex; align-items: center; justify-content: center">
     <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14.5c5-4.6 13-4.6 18 0l-2.2 2.4-3.3-1.4v-2.6a10.5 10.5 0 0 0-7 0v2.6L5.2 16.9z"/></svg>
   </button>
 </div>
@@ -37,14 +31,14 @@ class Component extends DCLogic {
   renderVals() {
     const s = this.props.state ?? 'listening';
     const map = {
-      listening: { w: 'सुन रहा है…', orb: '0 0 0 4px rgba(242,165,22,.40), 0 0 0 9px rgba(242,165,22,.16)', mic: '#F2A516', ms: '#4C2AAE', c: '#FDE2A6' },
-      speaking: { w: 'बोल रहा है…', orb: '0 0 18px 4px rgba(242,165,22,.65)', mic: 'rgba(255,255,255,.18)', ms: '#FFFFFF', c: 'rgba(255,255,255,.78)' },
-      thinking: { w: 'सोच रहा है…', orb: '0 0 0 3px rgba(255,255,255,.18)', mic: 'rgba(255,255,255,.18)', ms: '#FFFFFF', c: 'rgba(255,255,255,.78)' },
-      idle: { w: 'माइक दबाइए', orb: 'none', mic: 'rgba(255,255,255,.18)', ms: '#FFFFFF', c: 'rgba(255,255,255,.78)' },
-      error: { w: 'फिर से बोलिए', orb: '0 0 0 3px rgba(242,165,22,.9)', mic: 'rgba(255,255,255,.18)', ms: '#FFFFFF', c: '#FDE2A6' }
+      listening: { w: 'सुन रही है…', sp: 'listening', mic: '#F2A516', ms: '#2E0A56', c: '#8A5200' },
+      speaking: { w: 'बोल रही है…', sp: 'speaking', mic: '#6C46D6', ms: '#FFFFFF', c: '#6C46D6' },
+      thinking: { w: 'सोच रही है…', sp: 'thinking', mic: '#6C46D6', ms: '#FFFFFF', c: '#6C46D6' },
+      idle: { w: 'माइक दबाकर बोलिए', sp: 'idle', mic: '#6C46D6', ms: '#FFFFFF', c: '#5B5549' },
+      error: { w: 'फिर से बोलिए', sp: 'idle', mic: '#6C46D6', ms: '#FFFFFF', c: '#B45309' }
     };
     const v = map[s] || map.listening;
-    return { stateWord: v.w, orbShadow: v.orb, micBg: v.mic, micStroke: v.ms, wordColor: v.c, showDots: s === 'thinking' };
+    return { stateWord: v.w, sphere: v.sp, micBg: v.mic, micStroke: v.ms, wordColor: v.c };
   }
 }
 </script>
