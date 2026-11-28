@@ -16,7 +16,7 @@ export function HomeScreen() {
     <div className="mx-auto flex min-h-dvh w-full max-w-[420px] flex-col bg-bg md:my-6 md:min-h-[calc(100dvh-3rem)] md:overflow-hidden md:rounded-[32px] md:border md:border-line md:shadow-[0_8px_40px_rgba(43,42,107,0.08)]">
       <header className="sticky top-0 z-10 flex items-center gap-2 border-b border-line/70 bg-bg/95 px-4 py-3 backdrop-blur">
         <LogoMark className="size-9 shrink-0" />
-        <span className="text-[19px] font-bold text-primary">Apna Credit</span>
+        <span className="whitespace-nowrap text-[19px] font-bold text-primary">Apna Credit</span>
         <span className="ml-auto flex items-center gap-2">
           <ProviderPill />
           <button
