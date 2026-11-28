@@ -3,7 +3,7 @@ import { Brand } from "../ui/Brand";
 import { VoiceSphere } from "../voice/VoiceSphere";
 
 const STEPS = [
-  { Icon: PhoneIcon, title: "कॉल बटन दबाइए", sub: "हिंदी में बोलिए, जैसे दोस्त से बात करते हैं", tone: "violet" },
+  { Icon: PhoneIcon, title: "कॉल बटन दबाइए", sub: "लोन एक्सपर्ट साक्षी से हिंदी में बात कीजिए", tone: "violet" },
   { Icon: BookIcon, title: "लोन की बात बताइए", sub: "कितना लिया, कितनी किस्त, किससे, या कितना चाहिए", tone: "violet" },
   { Icon: TrendIcon, title: "असली खर्च और सस्ता रास्ता पाइए", sub: "हर नंबर स्क्रीन पर भी, फ़ैसला आपका", tone: "gold" },
 ] as const;
@@ -17,7 +17,7 @@ export function Welcome({ onStart, onDemo }: { onStart: () => void; onDemo: () =
         <span className="inline-flex h-8 items-center rounded-full border border-line bg-white px-3 text-[14px] text-ink-2">भाषा: हिंदी</span>
       </header>
       <div className="mt-[22px] flex justify-center">
-        <VoiceSphere size={150} state="idle" />
+        <VoiceSphere size={150} state="idle" background="#EEE8FC" label="साक्षी, आपकी AI लोन एक्सपर्ट" />
       </div>
       <section className="px-[26px] pt-3.5 text-center">
         <h1 className="text-[30px] font-bold leading-[1.22] text-deep">
@@ -64,7 +64,7 @@ export function Welcome({ onStart, onDemo }: { onStart: () => void; onDemo: () =
         </button>
         <button type="button" onClick={onDemo} className="flex h-11 items-center justify-center gap-2 text-[16px] font-semibold text-primary">
           <PlayIcon className="size-3.5 text-accent" />
-          पहले डेमो देखें और सीखें।
+          <span className="text-ink">डेमो वीडियो देखें</span>
         </button>
       </div>
     </div>

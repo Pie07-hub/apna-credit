@@ -1,16 +1,20 @@
 import { EndCallIcon, MicIcon } from "../Icons";
+import { AgentName, STATE_WORD } from "../voice/agent";
+import { VoiceSphere } from "../voice/VoiceSphere";
+import type { VoiceSphereState } from "@/lib/voice-sphere/engine";
 
-export type BarState = "listening" | "speaking" | "thinking" | "idle" | "error";
+/** error: voice is not available, so the user answers by typing on the Fallback screen. */
+export type BarState = VoiceSphereState | "error";
 
-const MAP: Record<BarState, { w: string; orb: string; mic: string; ms: string; c: string }> = {
-  listening: { w: "सुन रहा है…", orb: "0 0 0 4px rgba(242,165,22,.40), 0 0 0 9px rgba(242,165,22,.16)", mic: "#F2A516", ms: "#4C2AAE", c: "#FDE2A6" },
-  speaking: { w: "बोल रहा है…", orb: "0 0 18px 4px rgba(242,165,22,.65)", mic: "rgba(255,255,255,.18)", ms: "#FFFFFF", c: "rgba(255,255,255,.78)" },
-  thinking: { w: "सोच रहा है…", orb: "0 0 0 3px rgba(255,255,255,.18)", mic: "rgba(255,255,255,.18)", ms: "#FFFFFF", c: "rgba(255,255,255,.78)" },
-  idle: { w: "माइक दबाइए", orb: "none", mic: "rgba(255,255,255,.18)", ms: "#FFFFFF", c: "rgba(255,255,255,.78)" },
-  error: { w: "लिखकर जवाब दीजिए", orb: "0 0 0 3px rgba(242,165,22,.9)", mic: "rgba(255,255,255,.18)", ms: "#FFFFFF", c: "#FDE2A6" },
+const MAP: Record<BarState, { w: string; sphere: VoiceSphereState; mic: string; ms: string; c: string }> = {
+  listening: { w: STATE_WORD.listening, sphere: "listening", mic: "#F2A516", ms: "#2E0A56", c: "#8A5200" },
+  speaking: { w: STATE_WORD.speaking, sphere: "speaking", mic: "#6C46D6", ms: "#FFFFFF", c: "#6C46D6" },
+  thinking: { w: STATE_WORD.thinking, sphere: "thinking", mic: "#6C46D6", ms: "#FFFFFF", c: "#6C46D6" },
+  idle: { w: STATE_WORD.idle, sphere: "idle", mic: "#6C46D6", ms: "#FFFFFF", c: "#5B5549" },
+  error: { w: "लिखकर जवाब दीजिए", sphere: "idle", mic: "#6C46D6", ms: "#FFFFFF", c: "#B45309" },
 };
 
-/** The mini call bar: shown in the transcript view and on Fallback while a call is live. */
+/** The call bar (design v4.1 C): a white card with the live 48px sphere, Sakshi, CC, mic and end. */
 export function CallBar({
   state,
   captions,
@@ -28,23 +32,11 @@ export function CallBar({
 }) {
   const v = MAP[state];
   return (
-    <div className="flex h-[76px] w-full items-center gap-2.5 rounded-[28px] bg-[linear-gradient(135deg,#7B5AE0_0%,#6C46D6_45%,#4C2AAE_100%)] px-3 py-2.5 text-white shadow-[0_8px_24px_rgba(108,70,214,.30)]">
-      <button type="button" onClick={onOpen} disabled={!onOpen} aria-label="कॉल पर लौटें" className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
-        <span
-          aria-hidden
-          className="flex size-[46px] shrink-0 items-center justify-center gap-1 rounded-full"
-          style={{ background: "radial-gradient(circle at 34% 30%, #FFE7B0 0%, #F2A516 34%, #A58BF0 72%, #4C2AAE 100%)", boxShadow: v.orb }}
-        >
-          {state === "thinking" && (
-            <>
-              <span className="size-1.5 rounded-full bg-white" />
-              <span className="size-1.5 rounded-full bg-white/70" />
-              <span className="size-1.5 rounded-full bg-white/40" />
-            </>
-          )}
-        </span>
+    <div className="flex h-[76px] w-full items-center gap-2 rounded-[28px] border border-line bg-white px-3 py-2 text-deep shadow-[0_10px_28px_rgba(46,10,86,.14)]">
+      <button type="button" onClick={onOpen} disabled={!onOpen} aria-label="कॉल पर लौटें" className="flex min-w-0 flex-1 items-center gap-2 text-left">
+        <VoiceSphere size={48} state={v.sphere} background="#FFFFFF" label="" />
         <span className="min-w-0 whitespace-nowrap leading-tight">
-          <span className="block text-[17px] font-bold">Apna Credit</span>
+          <AgentName size={17} tone="tint" />
           <span className="block text-[14px]" style={{ color: v.c }} role="status">
             {v.w}
           </span>
@@ -55,7 +47,7 @@ export function CallBar({
         onClick={onCaptions}
         aria-pressed={captions}
         aria-label="कैप्शन"
-        className={`num h-[30px] w-10 shrink-0 rounded-lg border-[1.5px] border-white/75 text-[12px] font-bold ${captions ? "bg-white/20" : ""}`}
+        className={`num h-[30px] w-10 shrink-0 rounded-lg border-[1.5px] border-[#CFC4F2] text-[12px] font-bold text-primary ${captions ? "bg-tint" : "bg-white"}`}
       >
         CC
       </button>
@@ -64,12 +56,12 @@ export function CallBar({
         disabled={micDisabled}
         aria-label="माइक दबाकर बोलिए"
         title={micDisabled ? "आवाज़ से बात अगले चरण में जुड़ेगी" : undefined}
-        className="grid size-12 shrink-0 place-items-center rounded-full disabled:opacity-60"
+        className="grid size-[46px] shrink-0 place-items-center rounded-full disabled:opacity-60"
         style={{ background: v.mic, color: v.ms }}
       >
         <MicIcon className="size-[22px]" strokeWidth={2.2} />
       </button>
-      <button type="button" onClick={onEnd} aria-label="कॉल बंद करें" className="grid size-12 shrink-0 place-items-center rounded-full bg-[#DC2626]">
+      <button type="button" onClick={onEnd} aria-label="कॉल बंद करें" className="grid size-[46px] shrink-0 place-items-center rounded-full bg-[#DC2626] text-white">
         <EndCallIcon className="size-6" strokeWidth={2.2} />
       </button>
     </div>

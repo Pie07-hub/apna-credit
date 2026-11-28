@@ -13,7 +13,8 @@ export type AppItem = Extract<Item, { who: "app" }>;
 /** thinking: the machine is working (the loading state). speaking: the reply is being said. listening: waiting for the user. */
 export type TurnState = "idle" | "thinking" | "speaking" | "listening";
 
-const THINK_MS = 350;
+/** Show the thinking state only when a reply takes longer than this (design v4.1 A). */
+export const THINK_SHOW_MS = 300;
 
 /**
  * Holds one call's session in browser memory only. Every turn goes through the pure lib/dialogue reducer;
@@ -29,7 +30,6 @@ export function useConversation() {
   const [listened, setListened] = useState(false);
   const batchRef = useRef(0);
   const nextId = useRef(1);
-  const busy = useRef(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const clearTimers = () => {
@@ -39,7 +39,6 @@ export function useConversation() {
   useEffect(() => clearTimers, []);
 
   const send = useCallback((input: Input, via: "text" | "voice" = "text") => {
-    if (busy.current && input.type !== "start") return;
     clearTimers();
     const prev = input.type === "start" ? newSession() : sessionRef.current;
     const res = step(prev, input);
@@ -60,31 +59,25 @@ export function useConversation() {
       setItems((xs) => [...xs, userItem]);
     }
 
-    busy.current = true;
-    setTurn("thinking");
+    // The rules path is synchronous, so replies land at once and the thinking state never shows.
+    // A slower source (Phase 3 LLM or first TTS audio) would set it after THINK_SHOW_MS.
+    const nb = ++batchRef.current;
+    const appItems = res.replies.map((reply) => ({ id: nextId.current++, who: "app" as const, reply, batch: nb }));
+    setItems((xs) => [...xs, ...appItems]);
+    setBatch(nb);
+    setSession(res.session);
+    setTurn("speaking");
+    const said = res.replies.map((r) => r.display).join(" ");
     timers.current.push(
       setTimeout(() => {
-        const nb = ++batchRef.current;
-        const appItems = res.replies.map((reply) => ({ id: nextId.current++, who: "app" as const, reply, batch: nb }));
-        setItems((xs) => [...xs, ...appItems]);
-        setBatch(nb);
-        setSession(res.session);
-        busy.current = false;
-        setTurn("speaking");
-        const said = res.replies.map((r) => r.display).join(" ");
-        timers.current.push(
-          setTimeout(() => {
-            setTurn("listening");
-            setListened(true);
-          }, speakMs(said)),
-        );
-      }, THINK_MS),
+        setTurn("listening");
+        setListened(true);
+      }, speakMs(said)),
     );
   }, []);
 
   const reset = useCallback(() => {
     clearTimers();
-    busy.current = false;
     sessionRef.current = newSession();
     setSession(sessionRef.current);
     setItems([]);

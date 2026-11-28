@@ -6,6 +6,8 @@ import { CardView, isVisible } from "../cards/CardView";
 import { BackIcon, SendIcon } from "../Icons";
 import { EnToggle } from "../ui/Brand";
 import type { Conversation, TurnState } from "../useConversation";
+import { AGENT, AGENT_ROLE, AgentName, STATE_WORD } from "../voice/agent";
+import { SphereStill } from "../voice/SphereStill";
 import { VoiceSphere, type SphereState } from "../voice/VoiceSphere";
 import { CallBar, type BarState } from "./CallBar";
 import { CallControls } from "./CallControls";
@@ -23,17 +25,19 @@ export interface CallProps {
   onTranscript: () => void;
   onEnd: () => void;
   onHome: () => void;
+  /** The "सरकारी योजना" quick reply opens the schemes screen. */
+  onSchemes: () => void;
 }
 
-const STATUS: Record<TurnState, string> = {
-  idle: "अपना क्रेडिट तैयार है",
-  thinking: "अपना क्रेडिट सोच रहा है…",
-  speaking: "अपना क्रेडिट बोल रहा है…",
-  listening: "अपना क्रेडिट सुन रहा है…",
-};
-const SHORT: Record<TurnState, string> = { idle: "तैयार", thinking: "सोच रहा है…", speaking: "बोल रहा है…", listening: "सुन रहा है…" };
+/** Quick replies the UI handles itself instead of sending to the machine. */
+export const SCHEMES_CHIP = "सरकारी योजना";
 
-const sphereState = (t: TurnState): SphereState => (t === "idle" ? "idle" : t);
+/**
+ * Sphere state from the call (HANDOFF §5). While typing on Fallback with nothing pending the sphere rests.
+ * TODO(Phase 3): listening comes from the open mic, speaking from TTS playback.
+ */
+const sphereState = (t: TurnState, fallback = false): SphereState => (t === "idle" ? "idle" : t === "listening" && fallback ? "idle" : t);
+const STATUS_COLOR: Record<SphereState, string> = { idle: "#5B5549", listening: "#8A5200", speaking: "#6C46D6", thinking: "#6C46D6" };
 
 const RESULT_CARDS = new Set(["cost", "offer", "afford", "options", "nextSteps", "safety", "note"]);
 
@@ -87,7 +91,7 @@ export function CallView(p: CallProps) {
               {p.subtitles && <span className="mt-1 block text-[14px] text-ink-3">{last.en}</span>}
             </p>
           )}
-          <Pills reply={last} onPick={(t) => conv.send({ type: "text", text: t })} />
+          <Pills reply={last} onPick={(t) => (t === SCHEMES_CHIP ? p.onSchemes() : conv.send({ type: "text", text: t }))} />
         </div>
         {controls}
       </Stage>
@@ -96,13 +100,16 @@ export function CallView(p: CallProps) {
 
   if (p.fallback && turn !== "thinking") return <Fallback {...p} captions={captions} onCaptions={() => setCaptions((c) => !c)} />;
 
-  // Listening (design 4): sphere, status, waveform, captions, controls. Nothing else.
+  // Listening and Call start (design 4.1, screens 4 and 5): sphere, status, waveform, captions, controls.
+  // Call start adds its 3 quick replies under the caption.
+  const st = sphereState(turn);
+  const callStart = last?.chips.includes(SCHEMES_CHIP) && turn !== "thinking";
   return (
     <Stage>
       <header className="flex items-start justify-between px-5 pt-[18px]">
         <div className="leading-tight">
-          <div className="text-[18px] font-bold text-deep">अपना क्रेडिट</div>
-          <div className="text-[14px] text-ink-2">आपका लोन साथी</div>
+          <AgentName size={18} />
+          <div className="text-[14px] text-ink-2">{AGENT_ROLE}</div>
         </div>
         <div className="flex items-center gap-2.5">
           <EnToggle on={p.subtitles} onToggle={p.onSubtitles} />
@@ -110,12 +117,12 @@ export function CallView(p: CallProps) {
         </div>
       </header>
       <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto">
-        <div className="mt-[clamp(16px,6vh,72px)]">
-          <VoiceSphere size={240} state={sphereState(turn)} decorative={false} />
+        <div className="mt-[clamp(16px,7vh,92px)]">
+          <VoiceSphere size={170} state={st} background="#ECE4FB" label="" />
         </div>
         <div className="mt-6 flex flex-col items-center gap-2">
-          <span className="text-[15px] text-ink-2" role="status">
-            {STATUS[turn]}
+          <span className="text-[16px] font-semibold" style={{ color: STATUS_COLOR[st] }} role="status">
+            {st === "idle" ? AGENT : `${AGENT} ${STATE_WORD[st]}`}
           </span>
           <Waveform active={turn === "listening" || turn === "speaking"} />
         </div>
@@ -135,6 +142,20 @@ export function CallView(p: CallProps) {
               {p.subtitles && <p className="mt-1.5 text-[14px] text-ink-3">{last.en}</p>}
             </>
           )}
+          {callStart && last && (
+            <div className="mt-3.5 flex flex-wrap justify-center gap-2" role="group" aria-label="जल्दी जवाब">
+              {last.chips.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => (c === SCHEMES_CHIP ? p.onSchemes() : conv.send({ type: "text", text: c }))}
+                  className="h-10 rounded-full border-[1.5px] border-[#CFC4F2] bg-white px-3.5 text-[16px] font-semibold text-primary-2"
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
       {controls}
@@ -147,13 +168,14 @@ function Stage({ children }: { children: React.ReactNode }) {
 }
 
 function MiniHeader({ turn, since }: { turn: TurnState; since: number }) {
+  const st = sphereState(turn);
   return (
     <header className="flex items-center gap-3 px-5 pt-4">
-      <VoiceSphere size={48} state={sphereState(turn)} />
+      <SphereStill size={48} state={st} background="#E6DDFB" />
       <div className="flex-1 leading-tight">
-        <div className="text-[17px] font-bold text-deep">अपना क्रेडिट</div>
-        <div className="text-[14px] text-primary" role="status">
-          {SHORT[turn]}
+        <AgentName size={17} />
+        <div className="text-[14px]" style={{ color: STATUS_COLOR[st] }} role="status">
+          {st === "idle" ? AGENT_ROLE : STATE_WORD[st]}
         </div>
       </div>
       <CallTimer since={since} className="text-[20px]" />
@@ -216,8 +238,10 @@ function Fallback(p: CallProps & { captions: boolean; onCaptions: () => void }) 
         <button type="button" onClick={p.onHome} aria-label="होम पर जाएँ" className="grid size-10 place-items-center text-deep">
           <BackIcon className="size-[22px]" strokeWidth={2.2} />
         </button>
-        <VoiceSphere size={28} state="idle" />
-        <span className="flex-1 text-[19px] font-bold text-primary">अपना क्रेडिट</span>
+        <SphereStill size={40} state="idle" background="#FBFAFE" />
+        <span className="flex-1">
+          <AgentName size={18} tone="tint" />
+        </span>
         <span className="inline-flex h-[30px] items-center gap-1.5 rounded-full border border-[#F3D9A8] bg-tight-bg px-2.5 text-[12px] text-accent-ink">
           <span aria-hidden className="size-[7px] rounded-full bg-accent" />
           {VOICE_REASON}
@@ -229,8 +253,8 @@ function Fallback(p: CallProps & { captions: boolean; onCaptions: () => void }) 
           {last && (
             <div className="max-w-[330px]">
               <div className="mb-1 ml-1 flex items-center gap-1.5 text-[12px] font-semibold text-primary">
-                <span aria-hidden className="size-2.5 rounded-full" style={{ background: "radial-gradient(circle at 35% 30%, #FFE7B0, #F2A516 40%, #6C46D6)" }} />
-                Apna Credit
+                <SphereStill size={22} state="idle" background="#FFFFFF" />
+                {AGENT}
               </div>
               <div className="rounded-[18px_18px_18px_6px] border border-warm-line bg-white px-3.5 py-2.5 text-[17px] leading-snug">
                 {p.captions ? <b>{last.display}</b> : <b>…</b>} <span className="text-ink-2">लिखिए, या नीचे दबाइए।</span>
@@ -244,7 +268,7 @@ function Fallback(p: CallProps & { captions: boolean; onCaptions: () => void }) 
                 <button
                   key={c}
                   type="button"
-                  onClick={() => send(c)}
+                  onClick={() => (c === SCHEMES_CHIP ? p.onSchemes() : send(c))}
                   className={`h-[42px] rounded-full bg-white px-3.5 text-[16px] ${i === 0 ? "border-[1.5px] border-primary font-semibold text-primary" : "border border-warm-line"}`}
                 >
                   {c}
@@ -290,4 +314,4 @@ function Fallback(p: CallProps & { captions: boolean; onCaptions: () => void }) 
   );
 }
 
-const VOICE_REASON = "आवाज़ इनपुट अभी नहीं";
+const VOICE_REASON = "आवाज़ में दिक्कत";

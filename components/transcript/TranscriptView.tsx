@@ -5,10 +5,11 @@ import { CardView, isVisible } from "../cards/CardView";
 import { Safety } from "../cards/Safety";
 import { CallBar, type BarState } from "../call/CallBar";
 import { CallButtonCompact } from "../call/CallButton";
-import { Pills } from "../call/CallView";
+import { Pills, SCHEMES_CHIP } from "../call/CallView";
 import { BackIcon, MicIcon, ShieldAlertIcon } from "../Icons";
 import type { AppItem, Conversation, Item } from "../useConversation";
-import { VoiceSphere } from "../voice/VoiceSphere";
+import { AGENT, STATE_WORD } from "../voice/agent";
+import { SphereStill } from "../voice/SphereStill";
 
 const barState = (t: Conversation["turn"], fallback: boolean): BarState =>
   t === "thinking" ? "thinking" : t === "speaking" ? "speaking" : fallback ? "error" : "listening";
@@ -26,6 +27,7 @@ export function TranscriptView({
   onOpenCall,
   onEnd,
   onCallAgain,
+  onSchemes,
 }: {
   conv: Conversation;
   callLive: boolean;
@@ -35,6 +37,7 @@ export function TranscriptView({
   onOpenCall: () => void;
   onEnd: () => void;
   onCallAgain: () => void;
+  onSchemes: () => void;
 }) {
   const end = useRef<HTMLDivElement>(null);
   const [safety, setSafety] = useState(false);
@@ -52,7 +55,7 @@ export function TranscriptView({
         <button type="button" onClick={onBack} aria-label="पीछे" className="grid size-10 place-items-center text-deep">
           <BackIcon className="size-[22px]" strokeWidth={2.2} />
         </button>
-        <VoiceSphere size={28} state="idle" />
+        <SphereStill size={40} state="idle" background="#FBFAFE" />
         <span className="flex-1 leading-tight">
           <span className="block text-[18px] font-bold text-deep">कॉल की बातचीत</span>
           <span className="text-[13px] text-ink-3">जो बोला गया, वही यहाँ लिखा है</span>
@@ -87,9 +90,11 @@ export function TranscriptView({
             />
           ),
         )}
-        {conv.turn === "thinking" && <p className="pl-9 text-[15px] text-ink-3">सोच रहा है…</p>}
+        {conv.turn === "thinking" && <p className="pl-10 text-[15px] text-ink-3">
+            {AGENT} {STATE_WORD.thinking}
+          </p>}
         {callLive && conv.turn !== "thinking" && !conv.last?.cards.some((c) => c.type === "readBack") && (
-          <Pills reply={conv.last} align="start" onPick={(t) => conv.send({ type: "text", text: t })} />
+          <Pills reply={conv.last} align="start" onPick={(t) => (t === SCHEMES_CHIP ? onSchemes() : conv.send({ type: "text", text: t }))} />
         )}
         <div ref={end} />
       </main>
@@ -129,9 +134,9 @@ function AgentLine({ item, subtitles, actions }: { item: AppItem; subtitles: boo
   return (
     <div className="space-y-3">
       <div className="flex gap-2.5">
-        <span aria-hidden className="mt-0.5 size-[26px] shrink-0 rounded-full" style={{ background: "radial-gradient(circle at 35% 30%, #A58BF0, #6C46D6 50%, #2E0A56)" }} />
+        <SphereStill size={30} state="speaking" background="#FFFFFF" className="mt-0.5" />
         <div>
-          <div className="text-[14px] font-semibold text-primary">अपना क्रेडिट</div>
+          <div className="text-[14px] font-semibold text-primary">{AGENT}</div>
           <div className="text-[17px] leading-snug">{reply.display}</div>
           {subtitles && <div className="mt-0.5 text-[14px] leading-snug text-ink-3">{reply.en}</div>}
         </div>

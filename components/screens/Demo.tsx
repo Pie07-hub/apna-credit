@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckIcon, NextIcon, PauseIcon, PlayIcon } from "../Icons";
 import { LogoTile } from "../ui/Brand";
 import { speakMs } from "../voice/capabilities";
+import { AGENT, STATE_WORD } from "../voice/agent";
 import { VoiceSphere } from "../voice/VoiceSphere";
 import { buildDemo, DEMO_NAME, nextResult } from "./demoTimeline";
 
@@ -12,9 +13,14 @@ const GAP_MS = 500;
 
 type AudioMode = "checking" | "files" | "tts" | "silent";
 
+/** Browser voices known to be female. speechSynthesis exposes no gender, so names are the only hint. */
+const FEMALE = /(female|woman|swara|kalpana|lekha|heera|aditi|kajal|neerja|google हिन्दी|google hindi)/i;
+
+/** Sakshi's browser fallback voice: an hi-IN female voice when one exists, else any Hindi voice. */
 function hindiVoice(): SpeechSynthesisVoice | undefined {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return undefined;
-  return window.speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith("hi"));
+  const hi = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith("hi"));
+  return hi.find((v) => FEMALE.test(v.name)) ?? hi[0];
 }
 
 /**
@@ -125,10 +131,10 @@ export function Demo({ onClose }: { onClose: (name: string) => void }) {
         </div>
 
         <div className="mt-5 flex justify-center">
-          <VoiceSphere size={160} state={!playing ? "idle" : app ? "speaking" : "listening"} decorative={false} />
+          <VoiceSphere size={170} state={!playing ? "idle" : app ? "speaking" : "listening"} background="#F3EEFC" label="" />
         </div>
         <div className="mt-2 text-center text-[14px] text-ink-2" role="status">
-          {!playing ? "रुका हुआ" : app ? "अपना क्रेडिट बोल रहा है…" : `${DEMO_NAME} बोल रहे हैं…`}
+          {!playing ? "रुका हुआ" : app ? `${AGENT} ${STATE_WORD.speaking}` : `${DEMO_NAME} बोल रहे हैं…`}
         </div>
         <div className="mx-5 mt-3 text-center" aria-live="polite">
           <span className="num inline-flex h-[22px] items-center rounded-md border border-[#CFC4F2] px-2 text-[11px] font-bold tracking-wide text-primary">CC</span>

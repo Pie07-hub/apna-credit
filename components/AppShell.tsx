@@ -56,6 +56,11 @@ export function AppShell() {
     setSchemeFocus(id);
     go("schemes");
   };
+  /** "सरकारी योजना" from Call start: the call ends and the schemes screen opens. */
+  const toSchemes = () => {
+    setCallLive(false);
+    openSchemes();
+  };
   const starter = (a: StarterAction) => {
     if (a === "naya" || a === "purana") startCall({ door: a });
     else if (a === "schemes") openSchemes();
@@ -142,6 +147,7 @@ export function AppShell() {
               setCallLive(false);
               go("home");
             }}
+            onSchemes={toSchemes}
           />
         )}
         {view === "transcript" && (
@@ -154,6 +160,7 @@ export function AppShell() {
             onOpenCall={() => go("call")}
             onEnd={endCall}
             onCallAgain={() => startCall()}
+            onSchemes={toSchemes}
           />
         )}
       </div>
