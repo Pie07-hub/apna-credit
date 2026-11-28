@@ -1,55 +1,51 @@
 import type { Card } from "@/lib/dialogue";
 import { amt, inst, per100, VERDICT } from "./fmt";
-import { CardShell } from "./Shell";
 
 type AffordCard = Extract<Card, { type: "afford" }>;
 
 /** The traffic light. Verdict is always icon plus word, never colour alone. */
 export function Afford({ card, subtitles }: { card: AffordCard; subtitles: boolean }) {
-  const { afford: a, existingDaily, newDaily, existingName } = card;
+  const { afford: a, existingDaily, existingName } = card;
   const v = VERDICT[a.verdict];
   return (
-    <CardShell title="क्या किस्त भारी पड़ेगी?" en="Can you carry the instalments?" subtitles={subtitles}>
-      <div className={`flex items-center gap-3 rounded-2xl px-4 py-3 ${v.bg} ${v.fg}`}>
+    <section aria-labelledby="afford-title" className="animate-rise shadow-hair rounded-[20px] border border-line bg-surface px-3.5 py-3">
+      <div className="flex items-center gap-2.5">
         <TrafficLight verdict={a.verdict} />
-        <span className="text-[22px] font-bold">
-          {v.hi}
-          {subtitles && <span className="block text-[13px] font-semibold">{v.en}</span>}
-        </span>
+        <div>
+          {existingDaily > 0 && <div className="text-[13px] text-ink-2">{existingName ?? "पुराने लोन"} की किस्त के साथ</div>}
+          <h2 id="afford-title" className={`m-0 text-[21px] font-bold ${v.fg}`}>
+            <span aria-hidden>{v.icon} </span>
+            {v.hi}
+          </h2>
+          {subtitles && <div className="text-[12px] text-ink-3">{v.en}</div>}
+        </div>
       </div>
-      <div className="mt-3 grid gap-2">
-        <Line k="रोज़ किस्त" en="Daily instalments" v={inst(a.totalDailyOutgo)} subtitles={subtitles} />
-        {existingDaily > 0 && (
-          <p className="num -mt-1 text-[13px] text-ink-2">
-            {existingName ?? "पुराना लोन"} {inst(existingDaily)} + नया {inst(newDaily)}
-          </p>
-        )}
-        <Line k="हर ₹100 कमाई में से" en="Of every ₹100 earned" v={per100(a.burdenPer100)} subtitles={subtitles} />
-        <Line k="घर के बाद बचेगा" en="Left after home spend" v={amt(Math.round(a.spare))} subtitles={subtitles} />
+      <div className="mt-2.5 grid grid-cols-3 gap-2">
+        <Tile bg={v.bg} v={inst(a.totalDailyOutgo)} k="रोज़ की कुल किस्त" en="Daily instalments" subtitles={subtitles} />
+        <Tile bg={v.bg} v={per100(a.burdenPer100)} k="हर ₹100 कमाई में से" en="Of every ₹100 earned" subtitles={subtitles} />
+        <Tile bg={v.bg} v={amt(Math.round(a.spare))} k="घर खर्च के बाद" en="Left after home" subtitles={subtitles} />
       </div>
-    </CardShell>
+    </section>
   );
 }
 
-function Line({ k, en, v, subtitles }: { k: string; en: string; v: string; subtitles: boolean }) {
+function Tile({ bg, v, k, en, subtitles }: { bg: string; v: string; k: string; en: string; subtitles: boolean }) {
   return (
-    <div className="flex items-baseline justify-between gap-3">
-      <span className="text-[16px] text-ink-2">
-        {k}
-        {subtitles && <span className="block text-[12px]">{en}</span>}
-      </span>
-      <span className="num text-[28px] font-bold text-ink">{v}</span>
+    <div className={`rounded-xl px-2.5 py-2 ${bg}`}>
+      <div className="num text-[20px] font-bold">{v}</div>
+      <div className="text-[12px] leading-tight text-ink-2">{k}</div>
+      {subtitles && <div className="text-[11px] leading-tight text-ink-3">{en}</div>}
     </div>
   );
 }
 
 function TrafficLight({ verdict }: { verdict: "safe" | "tight" | "risky" }) {
-  const lit = (k: string, cls: string) => (verdict === k ? cls : "bg-ink/10");
+  const on = (k: string, lit: string, dim: string) => (verdict === k ? lit : dim);
   return (
-    <span aria-hidden className="flex flex-col gap-1 rounded-full bg-ink/80 p-1.5">
-      <span className={`size-3 rounded-full ${lit("risky", "bg-end")}`} />
-      <span className={`size-3 rounded-full ${lit("tight", "bg-accent")}`} />
-      <span className={`size-3 rounded-full ${lit("safe", "bg-safe")}`} />
-    </span>
+    <div aria-hidden className="flex flex-col gap-[3px] rounded-[10px] bg-ink p-[5px]">
+      <span className={`size-[11px] rounded-full ${on("risky", "bg-end", "bg-[#5A2020]")}`} />
+      <span className={`size-[11px] rounded-full ${on("tight", "bg-accent", "bg-[#5A4410]")}`} />
+      <span className={`size-[11px] rounded-full ${on("safe", "bg-[#22C55E]", "bg-[#1E4A2C]")}`} />
+    </div>
   );
 }

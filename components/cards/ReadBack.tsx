@@ -1,85 +1,105 @@
 import type { Card } from "@/lib/dialogue";
-import { amt, FREQ_EN, FREQ_HI, UNIT_HI } from "./fmt";
-import { CardShell, Row } from "./Shell";
+import { CheckIcon } from "../Icons";
+import { amt, FREQ_EN, FREQ_HI, lenderLabel, UNIT_EN, UNIT_HI } from "./fmt";
+import { Leader } from "./Shell";
 
 type ReadBackCard = Extract<Card, { type: "readBack" }>;
 
-/** Every money number read back before anything is computed. "Haan" here is the only way to compute. */
+interface RowData {
+  k: string;
+  en: string;
+  v: string;
+  unit?: string;
+}
+
+/** Every money number read back before anything is computed. "हाँ" here is the only way to compute. */
 export function ReadBack({
   card,
   subtitles,
   active,
   onYes,
   onChange,
-  big,
 }: {
   card: ReadBackCard;
   subtitles: boolean;
   active: boolean;
   onYes: () => void;
   onChange: () => void;
-  big?: boolean;
 }) {
   const { slots } = card;
-  const rows: { k: string; en: string; v: string }[] = [];
+  const rows: RowData[] = [];
+  let title: string;
   if (card.door === "purana") {
     const l = slots.loan;
     const f = l.frequency ?? "daily";
-    if (l.lenderName) rows.push({ k: "किससे", en: "From", v: l.lenderName });
+    const who = lenderLabel(l.lenderType, l.lenderName);
+    title = who ? `${who} का लोन` : "आपका लोन";
     if (l.principal !== undefined) rows.push({ k: "लिए", en: "Borrowed", v: amt(l.principal) });
-    if (l.instalment !== undefined) rows.push({ k: `किस्त, ${FREQ_HI[f]}`, en: `Instalment, ${FREQ_EN[f]}`, v: amt(l.instalment) });
-    if (l.count !== undefined) rows.push({ k: "कुल किस्तें", en: "Total instalments", v: `${l.count} ${UNIT_HI[f]}` });
-    rows.push({ k: "फ़ीस", en: "Fees", v: l.fees ? amt(l.fees) : "कोई नहीं" });
-    if (l.paid !== undefined) rows.push({ k: "दे चुके", en: "Already paid", v: `${l.paid} ${UNIT_HI[f]}` });
+    if (l.instalment !== undefined) rows.push({ k: "किस्त", en: `Instalment, ${FREQ_EN[f]}`, v: amt(l.instalment), unit: FREQ_HI[f] });
+    if (l.count !== undefined) rows.push({ k: "कुल", en: `Total ${UNIT_EN[f]}`, v: String(l.count), unit: UNIT_HI[f] });
+    rows.push({ k: "फ़ीस या कटौती", en: "Fee or cut", v: amt(l.fees ?? 0) });
+    if (l.paid !== undefined) rows.push({ k: "दे चुके", en: "Already paid", v: String(l.paid), unit: UNIT_HI[f] });
   } else {
     const o = slots.offer;
     const f = o.frequency ?? "monthly";
     const need = slots.need.amount ?? o.principal;
+    const who = lenderLabel(o.lenderType, o.lenderName);
+    title = o.principal !== undefined ? (who ? `${who} का ऑफ़र` : "लोन का ऑफ़र") : "आपकी ज़रूरत";
     if (o.principal !== undefined) rows.push({ k: "ऑफ़र", en: "Offer", v: amt(o.principal) });
     else if (need !== undefined) rows.push({ k: "ज़रूरत", en: "Need", v: amt(need) });
-    if (o.fees) rows.push({ k: "फ़ीस कटेगी", en: "Fee cut", v: amt(o.fees) });
+    if (o.principal !== undefined) rows.push({ k: "फ़ीस या कटौती", en: "Fee or cut", v: amt(o.fees ?? 0) });
     if (o.principal !== undefined && o.fees) rows.push({ k: "हाथ में", en: "In hand", v: amt(o.principal - o.fees) });
     if (o.instalment !== undefined)
       rows.push({
-        k: `किस्त, ${FREQ_HI[f]}`,
+        k: "किस्त",
         en: `Instalment, ${FREQ_EN[f]}`,
         v: o.count !== undefined ? `${amt(o.instalment)} × ${o.count}` : amt(o.instalment),
+        unit: o.count !== undefined ? UNIT_HI[f] : FREQ_HI[f],
       });
     if (slots.profile.dailyEarnings !== undefined) rows.push({ k: "रोज़ की कमाई", en: "Daily earnings", v: amt(slots.profile.dailyEarnings) });
     if (slots.profile.dailyHouseholdSpend !== undefined)
       rows.push({ k: "घर का रोज़ खर्च", en: "Daily home spend", v: amt(slots.profile.dailyHouseholdSpend) });
     for (const e of slots.existing)
-      rows.push({
-        k: `${e.lenderName ?? "पुराना लोन"}, ${FREQ_HI[e.frequency]}`,
-        en: `Existing loan, ${FREQ_EN[e.frequency]}`,
-        v: amt(e.instalment),
-      });
+      rows.push({ k: e.lenderName ?? "पुराना लोन", en: `Existing loan, ${FREQ_EN[e.frequency]}`, v: amt(e.instalment), unit: FREQ_HI[e.frequency] });
   }
   return (
-    <CardShell title="सही है?" en="Is this right?" subtitles={subtitles} label="पढ़कर सुनाया">
-      <div className={`divide-y divide-line ${big ? "[&_.num]:text-[24px]" : ""}`}>
-        {rows.map((r) => (
-          <Row key={r.k} k={r.k} en={r.en} v={r.v} subtitles={subtitles} />
-        ))}
+    <section aria-labelledby="rb-title" className="animate-rise shadow-soft overflow-hidden rounded-[22px] border border-line bg-surface">
+      <div className="flex items-center justify-between gap-2 border-b border-line-2 bg-tint-2 px-4 py-3.5">
+        <div>
+          <h2 id="rb-title" className="m-0 text-[19px] font-bold">
+            {title}
+          </h2>
+          <div className="text-[14px] text-ink-2">
+            एक बार मिला लीजिए
+            {subtitles && <span className="block text-[12px] text-ink-3">Please check once</span>}
+          </div>
+        </div>
+        <span className="shrink-0 rounded-full border border-brand-border bg-tint px-2.5 py-1 text-[13px] font-semibold text-primary">हिसाब से पहले</span>
       </div>
+      <dl className="m-0 px-4 pb-2.5 pt-1">
+        {rows.map((r) => (
+          <Leader key={r.k} k={r.k} en={r.en} v={r.v} unit={r.unit} subtitles={subtitles} />
+        ))}
+      </dl>
       {active && (
-        <div className="mt-4 grid grid-cols-2 gap-2">
+        <div className="flex gap-2.5 px-4 pb-4">
           <button
             type="button"
             onClick={onYes}
-            className="min-h-12 rounded-[var(--radius-chip)] bg-call px-4 text-[17px] font-bold text-white active:opacity-90"
+            className="flex h-14 flex-[1.4] items-center justify-center gap-2 rounded-2xl bg-call text-[19px] font-bold text-white active:opacity-90"
           >
+            <CheckIcon className="size-5" strokeWidth={2.8} />
             हाँ, सही है
           </button>
           <button
             type="button"
             onClick={onChange}
-            className="min-h-12 rounded-[var(--radius-chip)] border border-line bg-surface px-4 text-[17px] font-bold text-ink active:bg-muted"
+            className="h-14 flex-1 rounded-2xl border-[1.5px] border-primary bg-white text-[19px] font-bold text-primary active:bg-tint"
           >
             बदलो
           </button>
         </div>
       )}
-    </CardShell>
+    </section>
   );
 }

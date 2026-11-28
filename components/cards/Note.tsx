@@ -24,7 +24,7 @@ const NOTES: Record<NoteCard["kind"], { hi: string; en: string }> = {
 export function Note({ card, subtitles }: { card: NoteCard; subtitles: boolean }) {
   const n = NOTES[card.kind];
   return (
-    <p className="animate-rise rounded-2xl bg-tight-bg px-4 py-3 text-[15px] text-tight">
+    <p className="animate-rise rounded-2xl bg-accent-soft px-4 py-3 text-[15px] text-accent-ink">
       {n.hi}
       {subtitles && <span className="block text-[12px]">{n.en}</span>}
     </p>

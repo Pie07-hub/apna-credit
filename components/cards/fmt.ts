@@ -32,17 +32,42 @@ export const FREQ_EN: Record<Frequency, string> = { daily: "a day", weekly: "a w
 export const UNIT_HI: Record<Frequency, string> = { daily: "दिन", weekly: "हफ़्ते", monthly: "महीने" };
 export const UNIT_EN: Record<Frequency, string> = { daily: "days", weekly: "weeks", monthly: "months" };
 
-export const VERDICT: Record<Verdict, { hi: string; en: string; icon: string; fg: string; bg: string }> = {
-  safe: { hi: "ठीक है", en: "Okay", icon: "✓", fg: "text-safe", bg: "bg-safe-bg" },
-  tight: { hi: "थोड़ा तंग", en: "A bit tight", icon: "!", fg: "text-tight", bg: "bg-tight-bg" },
-  risky: { hi: "जोखिम", en: "Risky", icon: "✕", fg: "text-risky", bg: "bg-risky-bg" },
+export const VERDICT: Record<Verdict, { hi: string; short: string; en: string; icon: string; fg: string; bg: string }> = {
+  safe: { hi: "हाथ खुला रहेगा", short: "ठीक है", en: "Room to breathe", icon: "✓", fg: "text-safe", bg: "bg-safe-bg" },
+  tight: { hi: "हाथ थोड़ा तंग रहेगा", short: "तंग", en: "Money will be tight", icon: "!", fg: "text-tight", bg: "bg-tight-bg" },
+  risky: { hi: "जोखिम भरा", short: "जोखिम", en: "Risky", icon: "✕", fg: "text-risky", bg: "bg-risky-bg" },
 };
+
+/** "लगभग ₹1,670": a derived total without the ≈ sign, for sentences that already say लगभग. */
+export const about = (n: number) => rupees(roundDerivedTotal(n));
+
+/** Who the money came from, for card titles. */
+export function lenderLabel(lenderType?: string, lenderName?: string): string {
+  if (lenderName) return lenderName;
+  switch (lenderType) {
+    case "app":
+      return "ऐप";
+    case "moneylender":
+      return "साहूकार";
+    case "mfi":
+      return "माइक्रोफ़ाइनेंस";
+    case "nbfc":
+      return "फ़ाइनेंस कंपनी";
+    case "bank":
+      return "बैंक";
+    case "card":
+      return "कार्ड";
+    default:
+      return "";
+  }
+}
 
 export const SPEED_HI: Record<Speed, string> = {
   same_day: "उसी दिन",
   days_to_weeks: "कुछ दिन से कुछ हफ़्ते",
   weeks: "कुछ हफ़्ते",
 };
+export const COLLATERAL_HI = { none: "बिना गारंटी", gold: "सोना गिरवी" } as const;
 export const SPEED_EN: Record<Speed, string> = {
   same_day: "Same day",
   days_to_weeks: "A few days to weeks",

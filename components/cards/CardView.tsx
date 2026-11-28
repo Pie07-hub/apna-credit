@@ -9,7 +9,6 @@ import { Offer } from "./Offer";
 import { Options } from "./Options";
 import { ReadBack } from "./ReadBack";
 import { Safety } from "./Safety";
-import { SlotChips } from "./SlotChips";
 
 export interface CardActions {
   /** True only for cards in the latest reply: older read-backs lose their buttons. */
@@ -19,30 +18,30 @@ export interface CardActions {
   shareText: string;
 }
 
-/** One card from the machine, drawn from its engine props. */
-export function CardView({ card, subtitles, actions, layout }: { card: Card; subtitles: boolean; actions: CardActions; layout: "chat" | "call" }) {
+/** One card from the machine, drawn from its engine props. Consent and slot chips are not shown (design v4). */
+export function CardView({ card, subtitles, actions }: { card: Card; subtitles: boolean; actions: CardActions }) {
   switch (card.type) {
     case "consent":
-      return null;
     case "slotChips":
-      return <SlotChips card={card} subtitles={subtitles} />;
+      return null;
     case "readBack":
-      return (
-        <ReadBack card={card} subtitles={subtitles} active={actions.active} onYes={actions.onYes} onChange={actions.onChange} big={layout === "call"} />
-      );
+      return <ReadBack card={card} subtitles={subtitles} active={actions.active} onYes={actions.onYes} onChange={actions.onChange} />;
     case "cost":
-      return <Cost result={card.result} subtitles={subtitles} variant={layout === "call" ? "hero" : "inline"} />;
+      return <Cost result={card.result} subtitles={subtitles} />;
     case "offer":
       return <Offer card={card} subtitles={subtitles} />;
     case "afford":
       return <Afford card={card} subtitles={subtitles} />;
     case "options":
-      return <Options rank={card.rank} subtitles={subtitles} />;
+      return <Options card={card} subtitles={subtitles} />;
     case "nextSteps":
-      return <NextSteps option={card.option} subtitles={subtitles} shareText={actions.shareText} />;
+      return <NextSteps option={card.option} schemeId={card.schemeId} subtitles={subtitles} shareText={actions.shareText} />;
     case "safety":
-      return <Safety card={card} subtitles={subtitles} />;
+      return <Safety kind={card.kind} subtitles={subtitles} />;
     case "note":
       return <Note card={card} subtitles={subtitles} />;
   }
 }
+
+/** Cards that carry no visual weight in v4. */
+export const isVisible = (c: Card) => c.type !== "consent" && c.type !== "slotChips";

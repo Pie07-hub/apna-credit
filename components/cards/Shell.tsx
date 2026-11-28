@@ -1,57 +1,50 @@
 import type { ReactNode } from "react";
 
-/** The frame every card shares: white surface, soft border, a title and an optional English line. */
-export function CardShell({
-  title,
-  en,
-  subtitles,
-  tone = "default",
-  children,
-  label,
-}: {
-  title?: string;
-  en?: string;
-  subtitles: boolean;
-  tone?: "default" | "calm" | "muted";
-  children: ReactNode;
-  label?: string;
-}) {
-  const toneCls =
-    tone === "calm" ? "border-primary/15 bg-primary/[0.03]" : tone === "muted" ? "border-line bg-muted" : "border-line bg-surface";
+/** The card frame from the design: white, violet hairline, 20 to 22px radius. */
+export function CardShell({ children, label, className = "" }: { children: ReactNode; label?: string; className?: string }) {
   return (
-    <section
-      aria-label={label ?? title}
-      className={`animate-rise rounded-[var(--radius-card)] border p-4 shadow-[0_1px_2px_rgba(28,26,23,0.04)] ${toneCls}`}
-    >
-      {title && (
-        <header className="mb-3">
-          <h3 className="text-[17px] font-bold leading-snug text-ink">{title}</h3>
-          {subtitles && en && <p className="text-[13px] leading-snug text-ink-2">{en}</p>}
-        </header>
-      )}
+    <section aria-label={label} className={`animate-rise shadow-hair overflow-hidden rounded-[20px] border border-line bg-surface ${className}`}>
       {children}
     </section>
   );
 }
 
-/** A label and a value on one line. The value is always set in money digits. */
-export function Row({ k, v, en, subtitles, strong }: { k: string; v: string; en?: string; subtitles: boolean; strong?: boolean }) {
+/** A label, a dotted leader and a value: the read-back and offer rows. */
+export function Leader({
+  k,
+  v,
+  unit,
+  en,
+  subtitles,
+  size = "lg",
+}: {
+  k: string;
+  v: string;
+  unit?: string;
+  en?: string;
+  subtitles: boolean;
+  size?: "lg" | "md";
+}) {
   return (
-    <div className="flex items-baseline justify-between gap-3 py-1.5">
-      <span className="text-[16px] text-ink-2">
+    <div className={`flex items-baseline gap-2 ${size === "lg" ? "py-2.5" : "py-2"}`}>
+      <dt className={`text-ink-2 ${size === "lg" ? "text-[17px]" : "text-[15px]"}`}>
         {k}
-        {subtitles && en && <span className="block text-[12px] leading-tight text-ink-2/80">{en}</span>}
-      </span>
-      <span className={`num text-right ${strong ? "text-[22px] font-bold text-ink" : "text-[18px] font-semibold text-ink"}`}>{v}</span>
+        {subtitles && en && <span className="block text-[12px] leading-tight text-ink-3">{en}</span>}
+      </dt>
+      <span aria-hidden className="flex-1 border-b-[1.5px] border-dotted border-brand-border" />
+      <dd className={`m-0 ${size === "lg" ? "text-[17px]" : "text-[15px]"}`}>
+        <b className={`num font-bold ${size === "lg" ? "text-[24px]" : "text-[18px]"}`}>{v}</b>
+        {unit && <> {unit}</>}
+      </dd>
     </div>
   );
 }
 
 export function SampleTag({ subtitles }: { subtitles: boolean }) {
   return (
-    <p className="mt-2 text-[12px] leading-snug text-ink-2">
+    <span className="text-[12px] text-ink-3">
       सैंपल रेट, बैंक से पक्का करें
       {subtitles && <span className="block">Sample rate, confirm with the bank</span>}
-    </p>
+    </span>
   );
 }

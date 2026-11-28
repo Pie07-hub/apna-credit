@@ -1,94 +1,131 @@
-import { getOption, type OptionId, type RankResult } from "@/lib/recommend";
-import { amt, approx, inst, rate, SPEED_EN, SPEED_HI, VERDICT } from "./fmt";
-import { CardShell, SampleTag } from "./Shell";
+import type { Card } from "@/lib/dialogue";
+import { getOption, type OptionId } from "@/lib/recommend";
+import { StarIcon, RupeeIcon } from "../Icons";
+import { about, amt, COLLATERAL_HI, inst, lenderLabel, per100, rate, SPEED_HI, VERDICT } from "./fmt";
 
-/** Formal options, best first, then grey comparison-only rows. Every rate is a sample. */
-export function Options({ rank, subtitles }: { rank: RankResult; subtitles: boolean }) {
+type OptionsCard = Extract<Card, { type: "options" }>;
+
+/** The cheapest right path: formal options first, then grey comparison-only rows. Every rate is a sample. */
+export function Options({ card, subtitles }: { card: OptionsCard; subtitles: boolean }) {
+  const { rank, input } = card;
+  const [top, ...rest] = rank.options;
+  const offerSaving = rank.comparison.find((c) => c.kind === "offer")?.savingVsTop;
   return (
-    <CardShell title="आपके लिए रास्ते" en="Your options" subtitles={subtitles}>
-      <ul className="grid gap-3">
-        {rank.options.map((o, i) => {
-          const v = o.afford ? VERDICT[o.afford.verdict] : undefined;
-          const saving = i === 0 ? rank.comparison.find((c) => c.kind === "offer")?.savingVsTop : undefined;
-          return (
-            <li key={o.id} className={`relative rounded-2xl border p-3 ${i === 0 ? "border-call/40 bg-safe-bg/40" : "border-line"}`}>
-              {i === 0 && (
-                <span className="absolute -top-2.5 right-3 rounded-[var(--radius-chip)] bg-call px-2.5 py-0.5 text-[13px] font-bold text-white">
-                  सबसे सही
-                </span>
-              )}
-              <p className="text-[18px] font-bold text-ink">
-                {o.record.name_hi}
-                {subtitles && <span className="block text-[13px] font-normal text-ink-2">{o.record.name_en}</span>}
-              </p>
-              <p className="num mt-1 text-[20px] font-bold text-ink">
-                ≈{rate(o.effectiveRatePct)} <span className="text-[14px] font-semibold text-ink-2">/ ₹100 / साल</span>
-              </p>
-              <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-[14px] text-ink-2">
-                <dt>किस्त, हर महीने</dt>
-                <dd className="num text-right font-semibold text-ink">{inst(o.loan.instalment)}</dd>
-                <dt>रोज़ के हिसाब से</dt>
-                <dd className="num text-right font-semibold text-ink">≈{inst(o.loan.dailyEquivalent)}</dd>
-                <dt>समय</dt>
-                <dd className="num text-right text-ink">{o.months} महीने</dd>
-                <dt>पैसा कब तक</dt>
-                <dd className="text-right text-ink">{subtitles ? SPEED_EN[o.record.speed] : SPEED_HI[o.record.speed]}</dd>
-                <dt>गिरवी</dt>
-                <dd className="text-right text-ink">{o.record.collateral === "gold" ? "सोना" : "कुछ नहीं"}</dd>
-              </dl>
-              {o.goldNeededDisplay !== undefined && (
-                <p className="num mt-1 text-[14px] text-tight">≈{amt(o.goldNeededDisplay)} के गहने चाहिए</p>
-              )}
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <span className="inline-flex min-h-7 items-center gap-1 rounded-[var(--radius-chip)] bg-safe-bg px-2.5 text-[13px] font-semibold text-safe">
-                  ✓ पात्र
-                </span>
-                {v && (
-                  <span className={`inline-flex min-h-7 items-center gap-1 rounded-[var(--radius-chip)] px-2.5 text-[13px] font-semibold ${v.bg} ${v.fg}`}>
-                    {v.icon} {v.hi}
-                  </span>
-                )}
-              </div>
-              {saving && saving.saving > 0 && (
-                <p className="mt-2 text-[15px] font-semibold text-safe">
-                  ऑफ़र के मुकाबले <span className="num">{approx(saving.saving)}</span> की बचत
-                  {subtitles && <span className="block text-[12px] font-normal">About {approx(saving.saving)} saved versus the offer</span>}
-                </p>
-              )}
-            </li>
-          );
-        })}
+    <>
+      <section aria-labelledby="opt-title" className="animate-rise rounded-[20px] border border-warm-line bg-surface px-3.5 pb-3 pt-3.5">
+        <h2 id="opt-title" className="mx-0.5 text-[20px] font-bold">
+          <span className="num">{amt(input.amount)}</span> का सबसे सस्ता, सही रास्ता
+        </h2>
+        <p className="mx-0.5 mt-0.5 text-[13px] text-ink-4">
+          {input.purpose === "business" ? "दुकान या काम के लिए" : "घर के काम के लिए"}
+          {input.profile && (
+            <>
+              {" "}
+              · आपकी कमाई <span className="num">{amt(input.profile.dailyEarnings)}</span> रोज़ के हिसाब से
+            </>
+          )}
+        </p>
 
-        {rank.comparison.map((c) => {
-          const v = c.afford ? VERDICT[c.afford.verdict] : undefined;
-          return (
-            <li key={c.kind} className="rounded-2xl border border-line bg-muted p-3 text-ink-2">
-              <p className="text-[16px] font-semibold">
-                {c.kind === "offer" ? "जो ऑफ़र मिला" : (c.lenderName ?? "उधार")} · सिर्फ़ तुलना के लिए
-                {subtitles && <span className="block text-[12px] font-normal">{c.kind === "offer" ? "The offer you got" : "Informal loan"}, comparison only</span>}
+        {top && (
+          <article className="relative mt-3 rounded-[18px] border-2 border-safe bg-[#FBFEFC] px-3.5 pb-3 pt-3.5">
+            <span className="absolute -top-3 right-3.5 inline-flex h-6 items-center gap-1 rounded-full bg-safe px-2.5 text-[13px] font-bold text-white">
+              <StarIcon className="size-3 text-accent" />
+              सबसे सही
+            </span>
+            <h3 className="m-0 text-[19px] font-bold">
+              {top.record.name_hi} <span className="text-[14px] font-medium text-ink-2">(बैंक)</span>
+              {subtitles && <span className="block text-[12px] font-normal text-ink-3">{top.record.name_en}</span>}
+            </h3>
+            <div className="mt-1.5 flex flex-wrap items-baseline gap-1.5">
+              <span className="num text-[30px] font-bold text-safe">≈{rate(top.effectiveRatePct)}</span>
+              <span className="text-[15px]">हर ₹100 पे, हर साल</span>
+              <span className="text-[12px] text-ink-4">सैंपल</span>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-x-2.5 gap-y-1.5 text-[15px]">
+              <span>
+                किस्त <b className="num">{inst(top.loan.instalment)}</b> × {top.months}
+              </span>
+              <span>
+                रोज़ <b className="num">≈{inst(top.loan.dailyEquivalent)}</b>
+              </span>
+              <span>{COLLATERAL_HI[top.record.collateral]}</span>
+              <span>{SPEED_HI[top.record.speed]}</span>
+            </div>
+            {top.goldNeededDisplay !== undefined && (
+              <p className="mt-1.5 text-[14px] text-tight">
+                लगभग <span className="num">{amt(top.goldNeededDisplay)}</span> के गहने गिरवी रखने होंगे
               </p>
-              <p className="num mt-1 text-[18px] font-bold">
-                ≈{rate(c.cost.nominalAnnualPct)} <span className="text-[13px] font-semibold">/ ₹100 / साल</span>
-              </p>
-              <p className="num text-[14px]">
-                रोज़ के हिसाब से ≈{inst(c.cost.dailyEquivalent)}
-                {v && (
-                  <span className={`ml-2 rounded-[var(--radius-chip)] px-2 py-0.5 text-[12px] font-semibold ${v.bg} ${v.fg}`}>
-                    {v.icon} {v.hi}
-                  </span>
-                )}
-              </p>
-            </li>
-          );
-        })}
+            )}
+            {top.afford && <VerdictLine verdict={top.afford.verdict} per={top.afford.burdenPer100} />}
+          </article>
+        )}
+
+        {rest.map((o) => (
+          <div key={o.id} className="mt-2.5 flex items-center justify-between gap-2 rounded-[14px] border border-line px-3 py-2.5 text-[14px]">
+            <span>
+              <b>{o.record.name_hi}</b> · <span className="num">≈{rate(o.effectiveRatePct)}</span> हर ₹100 / साल
+            </span>
+            <span className="num">रोज़ ≈{inst(o.loan.dailyEquivalent)}</span>
+          </div>
+        ))}
 
         {rank.ineligible.map((x) => (
-          <li key={x.id} className="rounded-2xl border border-dashed border-line px-3 py-2 text-[14px] text-ink-2">
-            <span className="font-semibold">{getOption(x.id as OptionId).name_hi}</span>: {subtitles ? x.reason_en : x.reason_hi}
-          </li>
+          <div key={x.id} className="mt-2.5 flex items-center justify-between gap-2 rounded-[14px] bg-[#F7F3EC] px-3 py-2.5 text-[14px] text-ink-4">
+            <span>
+              <b className="text-ink-2">{getOption(x.id as OptionId).name_hi}</b> · {subtitles ? x.reason_en : x.reason_hi}
+            </span>
+            <span className="shrink-0">लागू नहीं</span>
+          </div>
         ))}
-      </ul>
-      <SampleTag subtitles={subtitles} />
-    </CardShell>
+
+        {rank.comparison.length > 0 && (
+          <>
+            <div className="mt-3 text-[12px] font-semibold tracking-wide text-ink-4">
+              सिर्फ़ तुलना के लिए{subtitles && " · comparison only"}
+            </div>
+            <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 text-[15px] text-ink-2">
+              {rank.comparison.map((c, i) => {
+                const v = c.afford ? VERDICT[c.afford.verdict] : undefined;
+                const name = c.kind === "offer" ? `${lenderLabel(c.lenderType) || "लोन"} का ऑफ़र` : `${c.lenderName ?? "उधार"} जैसा`;
+                const b = i < rank.comparison.length - 1 ? "border-b border-[#E9DFCF]" : "";
+                return (
+                  <div key={c.kind} className="contents">
+                    <span className={`py-2 ${b}`}>{name}</span>
+                    <span className={`num py-2 font-bold text-risky ${b}`}>≈{rate(c.cost.nominalAnnualPct)}</span>
+                    <span className={`num py-2 ${b}`}>
+                      रोज़ ≈{inst(c.cost.dailyEquivalent)}
+                      {v && <span className={`font-semibold ${v.fg}`}> · {v.short}</span>}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+        <p className="mx-0.5 mt-1.5 text-[12px] text-ink-4">सैंपल रेट, बैंक से पक्का करें · हम किसी प्राइवेट लेंडर की सलाह नहीं देते</p>
+      </section>
+
+      {offerSaving && offerSaving.saving > 0 && (
+        <div className="animate-rise flex items-center gap-2.5 rounded-2xl bg-accent-soft px-3.5 py-3">
+          <RupeeIcon className="size-[26px] shrink-0 text-tight" />
+          <span className="text-[17px] leading-snug text-accent-ink">
+            इन्हीं {offerSaving.months} महीनों में भी लगभग <b className="num">{about(offerSaving.saving)}</b> बचेंगे
+            {subtitles && <span className="block text-[13px]">You save about {about(offerSaving.saving)} even over the same {offerSaving.months} months</span>}
+          </span>
+        </div>
+      )}
+    </>
+  );
+}
+
+function VerdictLine({ verdict, per }: { verdict: "safe" | "tight" | "risky"; per: number }) {
+  const v = VERDICT[verdict];
+  return (
+    <div className={`mt-2.5 flex items-center gap-2 rounded-xl px-2.5 py-2 text-[15px] font-semibold ${v.bg} ${v.fg}`}>
+      <span aria-hidden className="grid size-[18px] place-items-center rounded-full border-2 border-current text-[11px]">
+        {v.icon}
+      </span>
+      {v.hi}: हर ₹100 कमाई में से <span className="num">{per100(per)}</span>
+    </div>
   );
 }
