@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
-/* Design tokens (brief 3.3). Replace with the Claude Design export values when docs/design lands. */
+/* Design tokens. Source: brief 3.3, because docs/design (v2) was not in the repo when this was built.
+   Every colour, radius and size the UI uses lives here, so the v2 values swap in without touching components. */
 @theme {
   --color-bg: #fbf7f0;
   --color-surface: #ffffff;
@@ -19,11 +20,29 @@
   --color-risky: #b91c1c;
   --color-risky-bg: #fdecec;
 
+  /* Voice visual placeholder until the v3 Orb lands. */
+  --color-voice: #7c3aed;
+  --color-voice-2: #a78bfa;
+  --color-muted: #f3eee5;
+
   --radius-card: 20px;
   --radius-bar: 28px;
   --radius-chip: 999px;
 
   --text-base: 18px;
+
+  --animate-pulse-ring: pulse-ring 1.8s ease-out infinite;
+  --animate-rise: rise 0.28s ease-out both;
+  --animate-dots: dots 1.2s steps(4, end) infinite;
+
+  @keyframes pulse-ring {
+    0% { transform: scale(1); opacity: 0.55; }
+    100% { transform: scale(1.7); opacity: 0; }
+  }
+  @keyframes rise {
+    from { transform: translateY(8px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
 }
 
 @theme inline {
