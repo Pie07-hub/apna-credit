@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>Call controls</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&amp;family=Mukta:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 358px; height: 118px; box-sizing: border-box; display: flex; align-items: flex-start; justify-content: center; gap: 34px; padding-top: 6px; font-family: Mukta, sans-serif; color: #5B5549">
+  <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 12px">
+    <button aria-label="Likhi baatcheet dekhein" style="width: 62px; height: 62px; border-radius: 50%; border: 1px solid #E8E4F4; background: #FFFFFF; box-shadow: 0 1px 2px rgba(46,10,86,.06); display: flex; align-items: center; justify-content: center">
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2E0A56" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>
+    </button>
+    <span style="font-size: 15px">बातचीत</span>
+  </div>
+  <div style="display: flex; flex-direction: column; align-items: center; gap: 6px">
+    <button aria-label="Call band karein" style="width: 86px; height: 86px; border-radius: 50%; border: none; background: #DC3B2F; box-shadow: 0 8px 24px rgba(220,59,47,.30); display: flex; align-items: center; justify-content: center">
+      <svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14.5c5-4.6 13-4.6 18 0l-2.2 2.4-3.3-1.4v-2.6a10.5 10.5 0 0 0-7 0v2.6L5.2 16.9z"/></svg>
+    </button>
+    <span style="font-size: 15px; color: #1C1A17; font-weight: 600">कॉल बंद</span>
+  </div>
+  <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 12px">
+    <button aria-label="Mute" style="width: 62px; height: 62px; border-radius: 50%; border: 1px solid {{muteBorder}}; background: {{muteBg}}; display: flex; align-items: center; justify-content: center">
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{{muteStroke}}" stroke-width="1.9" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/></svg>
+    </button>
+    <span style="font-size: 15px">{{muteLabel}}</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"muted":{"editor":"boolean","default":false},"$preview":{"width":358,"height":118}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const m = this.props.muted === true || this.props.muted === 'true';
+    return m
+      ? { muteBg: '#6C46D6', muteBorder: '#6C46D6', muteStroke: '#FFFFFF', muteLabel: 'म्यूट है' }
+      : { muteBg: '#FFFFFF', muteBorder: '#E8E4F4', muteStroke: '#2E0A56', muteLabel: 'म्यूट' };
+  }
+}
+</script>
+</body>
+</html>

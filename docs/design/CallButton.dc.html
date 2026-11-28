@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>Call button (voice first entry)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&amp;family=Mukta:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 240px; height: 168px; box-sizing: border-box; display: {{bigD}}; flex-direction: column; align-items: center; font-family: Mukta, sans-serif">
+  <span style="position: relative; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E3DAF8; box-shadow: 0 6px 18px rgba(46,10,86,.10); font-size: 17px; font-weight: 700; color: #4C2AAE; white-space: nowrap">
+    {{label}}
+    <span aria-hidden="true" style="position: absolute; left: 50%; bottom: -6px; width: 10px; height: 10px; margin-left: -5px; background: #FFFFFF; border-right: 1px solid #E3DAF8; border-bottom: 1px solid #E3DAF8; transform: rotate(45deg)"></span>
+  </span>
+  <div style="position: relative; margin-top: 10px; width: 116px; height: 116px; display: flex; align-items: center; justify-content: center">
+    <span aria-hidden="true" style="position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid rgba(108,70,214,.14); background: rgba(108,70,214,.04)"></span>
+    <span aria-hidden="true" style="position: absolute; inset: 10px; border-radius: 50%; border: 1.5px solid rgba(108,70,214,.24)"></span>
+    <button aria-label="{{label}}" style="position: relative; width: 82px; height: 82px; border-radius: 50%; border: none; background: radial-gradient(circle at 32% 28%, #A58BF0 0%, #7B5AE0 30%, #6C46D6 55%, #4C2AAE 100%); box-shadow: 0 10px 26px rgba(108,70,214,.42), inset -4px -8px 16px rgba(46,10,86,.30); display: flex; align-items: center; justify-content: center">
+      <svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>
+    </button>
+  </div>
+</div>
+<div style="width: 358px; height: 72px; box-sizing: border-box; display: {{smallD}}; align-items: center; justify-content: flex-end; gap: 12px; font-family: Mukta, sans-serif">
+  <span style="position: relative; display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E3DAF8; box-shadow: 0 6px 18px rgba(46,10,86,.10); font-size: 16px; font-weight: 700; color: #4C2AAE; white-space: nowrap">
+    {{label}}
+    <span aria-hidden="true" style="position: absolute; right: -6px; top: 50%; width: 10px; height: 10px; margin-top: -5px; background: #FFFFFF; border-right: 1px solid #E3DAF8; border-top: 1px solid #E3DAF8; transform: rotate(45deg)"></span>
+  </span>
+  <button aria-label="{{label}}" style="flex: none; width: 66px; height: 66px; border-radius: 50%; border: none; background: radial-gradient(circle at 32% 28%, #A58BF0 0%, #7B5AE0 30%, #6C46D6 55%, #4C2AAE 100%); box-shadow: 0 0 0 7px rgba(108,70,214,.10), 0 8px 20px rgba(108,70,214,.38); display: flex; align-items: center; justify-content: center">
+    <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>
+  </button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"label":{"editor":"string","default":"कॉल शुरू करें"},"compact":{"editor":"boolean","default":false},"$preview":{"width":240,"height":168}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const c = this.props.compact === true || this.props.compact === 'true';
+    return { label: this.props.label ?? 'कॉल शुरू करें', bigD: c ? 'none' : 'flex', smallD: c ? 'flex' : 'none' };
+  }
+}
+</script>
+</body>
+</html>

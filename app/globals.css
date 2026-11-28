@@ -1,44 +1,49 @@
 @import "tailwindcss";
 
-/* Design tokens. Source: brief 3.3, because docs/design (v2) was not in the repo when this was built.
-   Every colour, radius and size the UI uses lives here, so the v2 values swap in without touching components. */
+/* Design tokens: docs/design/DESIGN_V2_NOTES.md section 3 (still in force under v4). */
 @theme {
   --color-bg: #fbf7f0;
   --color-surface: #ffffff;
-  --color-line: #ede6da;
+  --color-line: #e8e4f4;
+  --color-line-2: #ede7f8;
+  --color-warm-line: #ede6da;
   --color-ink: #1c1a17;
   --color-ink-2: #5b5549;
-  --color-primary: #2b2a6b;
-  --color-primary-2: #3d2f7a;
+  --color-ink-3: #6f6689;
+  --color-ink-4: #8a8273;
+
+  --color-primary: #6c46d6;
+  --color-primary-hover: #5c36c6;
+  --color-primary-2: #4c2aae;
+  --color-primary-light: #7b5ae0;
+  --color-deep: #2e0a56;
+  --color-tint: #f0ebfc;
+  --color-tint-2: #f7f3fe;
+  --color-tint-3: #f4f2fb;
+  --color-brand-border: #dcd3f7;
+
   --color-accent: #f2a516;
+  --color-accent-soft: #fdf1d6;
+  --color-accent-ink: #7a3e06;
   --color-call: #15803d;
-  --color-end: #dc2626;
+  --color-end: #dc3b2f;
   --color-safe: #15803d;
   --color-safe-bg: #e8f5ec;
   --color-tight: #b45309;
   --color-tight-bg: #fef3e2;
   --color-risky: #b91c1c;
   --color-risky-bg: #fdecec;
+  --color-cost-bg: #fdf4f4;
+  --color-muted: #f4ede1;
 
-  /* Voice visual placeholder until the v3 Orb lands. */
-  --color-voice: #7c3aed;
-  --color-voice-2: #a78bfa;
-  --color-muted: #f3eee5;
-
-  --radius-card: 20px;
+  --radius-card: 22px;
   --radius-bar: 28px;
   --radius-chip: 999px;
 
   --text-base: 18px;
 
-  --animate-pulse-ring: pulse-ring 1.8s ease-out infinite;
   --animate-rise: rise 0.28s ease-out both;
-  --animate-dots: dots 1.2s steps(4, end) infinite;
 
-  @keyframes pulse-ring {
-    0% { transform: scale(1); opacity: 0.55; }
-    100% { transform: scale(1.7); opacity: 0; }
-  }
   @keyframes rise {
     from { transform: translateY(8px); opacity: 0; }
     to { transform: translateY(0); opacity: 1; }
@@ -55,7 +60,7 @@ html {
 }
 
 body {
-  background: var(--color-bg);
+  background: #fbfafe;
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
@@ -80,5 +85,48 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Soft lavender-to-paper backgrounds from the design. */
+.bg-app {
+  background: linear-gradient(180deg, #ede6fc 0%, #f6f1fb 40%, #fbf7f0 100%);
+}
+.bg-callview {
+  background: linear-gradient(180deg, #e6ddfb 0%, #f2ecfb 45%, #fbf7f0 100%);
+}
+.bg-sheet {
+  background: linear-gradient(180deg, #f1ecfd 0%, #fbf7f0 38%);
+}
+.text-gradient {
+  background: linear-gradient(90deg, #4c2aae 0%, #6c46d6 60%, #8e6be8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.shadow-soft {
+  box-shadow: 0 4px 16px rgba(46, 10, 86, 0.08);
+}
+.shadow-hair {
+  box-shadow: 0 1px 2px rgba(46, 10, 86, 0.05);
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.04);
+  }
+}
+
+@keyframes wave {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.45);
   }
 }

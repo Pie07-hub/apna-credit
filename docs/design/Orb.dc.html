@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>Apna Credit voice sphere</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@700;800&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="position: relative; width: {{px}}; height: {{px}}">
+  <sc-for list="{{rings}}" as="r" hint-placeholder-count="3">
+    <span aria-hidden="true" style="position: absolute; left: {{r.off}}; top: {{r.off}}; width: {{r.size}}; height: {{r.size}}; box-sizing: border-box; border-radius: 50%; border: {{r.border}}; background: {{r.fill}}"></span>
+  </sc-for>
+  <div aria-hidden="true" style="position: absolute; left: {{sOff}}; top: {{sOff}}; width: {{sSize}}; height: {{sSize}}; border-radius: 50%; background: radial-gradient(circle at 32% 28%, #C9B8F8 0%, #8E6BE8 26%, #6C46D6 52%, #4C2AAE 78%, #2E0A56 100%); box-shadow: {{glow}}; display: flex; align-items: center; justify-content: center">
+    <span style="position: absolute; left: 20%; top: 13%; width: 34%; height: 22%; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(255,255,255,.55) 0%, rgba(255,255,255,0) 70%)"></span>
+    <span style="position: relative; font-family: Inter, sans-serif; font-weight: 800; font-size: {{mark}}; line-height: 1; color: #F7C55A">₹</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"size":{"editor":"int","default":170,"min":40,"max":400},"state":{"editor":"enum","options":["idle","listening","speaking","thinking"],"default":"idle"},"$preview":{"width":170,"height":170}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const S = Number(this.props.size ?? 170) || 170;
+    const st = this.props.state ?? 'idle';
+    const sphere = S * 0.58;
+    const palette = {
+      idle: ['rgba(108,70,214,.10)', 'rgba(108,70,214,.16)', 'rgba(108,70,214,.24)'],
+      listening: ['rgba(242,165,22,.22)', 'rgba(242,165,22,.34)', 'rgba(242,165,22,.55)'],
+      speaking: ['rgba(108,70,214,.18)', 'rgba(108,70,214,.30)', 'rgba(108,70,214,.45)'],
+      thinking: ['rgba(108,70,214,.10)', 'rgba(108,70,214,.18)', 'rgba(108,70,214,.30)']
+    }[st] || [];
+    const fills = st === 'listening' ? ['rgba(242,165,22,.04)', 'rgba(242,165,22,.06)', 'rgba(255,255,255,.35)'] : ['rgba(108,70,214,.03)', 'rgba(108,70,214,.05)', 'rgba(255,255,255,.35)'];
+    const sizes = [1, 0.84, 0.70];
+    const rings = sizes.map((k, i) => {
+      const d = S * k;
+      const dashed = st === 'thinking' && i === 1;
+      return { size: d.toFixed(1) + 'px', off: ((S - d) / 2).toFixed(1) + 'px', border: (S > 80 ? '1.5px ' : '1px ') + (dashed ? 'dashed ' : 'solid ') + palette[i], fill: fills[i] };
+    });
+    const glows = {
+      idle: '0 10px 28px rgba(108,70,214,.30), inset -6px -10px 22px rgba(46,10,86,.35)',
+      listening: '0 0 0 4px rgba(242,165,22,.28), 0 12px 32px rgba(242,165,22,.30), inset -6px -10px 22px rgba(46,10,86,.35)',
+      speaking: '0 0 34px 6px rgba(124,90,224,.45), inset -6px -10px 22px rgba(46,10,86,.30)',
+      thinking: '0 10px 28px rgba(108,70,214,.25), inset -6px -10px 22px rgba(46,10,86,.35)'
+    };
+    return { px: S + 'px', rings, sSize: sphere.toFixed(1) + 'px', sOff: ((S - sphere) / 2).toFixed(1) + 'px', glow: glows[st] || glows.idle, mark: (sphere * 0.42).toFixed(1) + 'px' };
+  }
+}
+</script>
+</body>
+</html>

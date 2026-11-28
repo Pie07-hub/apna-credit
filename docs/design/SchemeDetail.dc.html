@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>Government schemes list and PM Mudra detail</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&amp;family=Mukta:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}a:hover{color:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: linear-gradient(180deg, #F1ECFD 0%, #FBF7F0 38%); font-family: Mukta, sans-serif; color: #1C1A17">
+  <header style="display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px">
+    <a href="Main.dc.html" aria-label="Peeche" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2E0A56" stroke-width="2.2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></a>
+    <h1 style="margin: 0; font-size: 20px; font-weight: 700">सरकारी लोन योजनाएँ</h1>
+  </header>
+  <div style="padding: 0 16px; display: flex; gap: 8px; flex-wrap: nowrap; overflow: hidden">
+    <sc-for list="{{list}}" as="s" hint-placeholder-count="8">
+      <span style="flex: none; display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 999px; background: {{s.bg}}; border: 1px solid {{s.bd}}; font-size: 14px; font-weight: 600; color: {{s.fg}}">{{s.name}}</span>
+    </sc-for>
+  </div>
+
+  <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 118px; bottom: 0; background: rgba(46,10,86,.28)"></div>
+  <section role="dialog" aria-labelledby="mudra-title" style="position: absolute; left: 0; right: 0; bottom: 0; top: 138px; box-sizing: border-box; background: #FFFFFF; border-radius: 28px 28px 0 0; padding: 10px 20px 20px; box-shadow: 0 -12px 40px rgba(46,10,86,.12)">
+    <div aria-hidden="true" style="width: 44px; height: 5px; border-radius: 999px; background: #DCD6F0; margin: 0 auto 14px"></div>
+    <div style="display: flex; align-items: center; gap: 12px">
+      <span aria-hidden="true" style="flex: none; width: 44px; height: 44px; border-radius: 12px; background: #F0EBFC; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6C46D6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg></span>
+      <div><h2 id="mudra-title" style="margin: 0; font-size: 22px; font-weight: 700">पीएम मुद्रा योजना</h2><div style="font-family: Inter, sans-serif; font-size: 11px; font-weight: 700; letter-spacing: .4px; color: #15803D">दुकान और छोटे काम · बिना गारंटी</div></div>
+    </div>
+
+    <h3 style="margin: 16px 0 6px; font-size: 15px; font-weight: 600; color: #5B5549">कितना मिल सकता है</h3>
+    <div style="border: 1px solid #EDE7F8; border-radius: 16px; overflow: hidden">
+      <div style="display: flex; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid #EDE7F8; font-size: 16px"><b>शिशु</b><span style="font-family: Inter, sans-serif">₹50,000 तक</span></div>
+      <div style="display: flex; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid #EDE7F8; font-size: 16px"><b>किशोर</b><span style="font-family: Inter, sans-serif">₹50,000 से ₹5 लाख</span></div>
+      <div style="display: flex; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid #EDE7F8; font-size: 16px"><b>तरुण</b><span style="font-family: Inter, sans-serif">₹5 से ₹10 लाख</span></div>
+      <div style="display: flex; justify-content: space-between; padding: 10px 14px; font-size: 16px"><span><b>तरुण प्लस</b><span style="display: block; font-size: 12px; color: #6F6689">पिछला तरुण लोन समय पर चुकाया हो</span></span><span style="font-family: Inter, sans-serif">₹10 से ₹20 लाख</span></div>
+    </div>
+
+    <div style="margin-top: 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+      <div style="padding: 10px 12px; border-radius: 14px; background: #F4F2FB"><div style="font-size: 12px; color: #5B5549">ब्याज</div><div style="font-size: 15px; font-weight: 600">बैंक तय करता है</div></div>
+      <div style="padding: 10px 12px; border-radius: 14px; background: #F4F2FB"><div style="font-size: 12px; color: #5B5549">कौन देता है</div><div style="font-size: 15px; font-weight: 600">बैंक, NBFC, MFI</div></div>
+    </div>
+    <p style="margin: 10px 0 0; font-size: 14px; line-height: 1.45; color: #5B5549">आवेदन: अपने बैंक की शाखा में, या जनसमर्थ पोर्टल पर। शर्तें बदलती रहती हैं, सरकारी पोर्टल पर जाँचें।</p>
+
+    <div style="position: absolute; left: 20px; right: 20px; bottom: 22px; display: flex; gap: 10px">
+      <a href="Listening.dc.html" style="flex: 1.5; height: 56px; border-radius: 16px; background: #6C46D6; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 17px; font-weight: 700"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>मुझे मिल सकता है? पूछें</a>
+      <a href="https://www.mudra.org.in" style="flex: 1; height: 56px; border-radius: 16px; border: 1.5px solid #6C46D6; color: #6C46D6; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 16px; font-weight: 700">पोर्टल<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6C46D6" stroke-width="2.4" stroke-linecap="round"><path d="M7 17L17 7M9 7h8v8"/></svg></a>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const names = ['पीएम मुद्रा', 'पीएम स्वनिधि', 'पीएम विश्वकर्मा', 'पीएमईजीपी', 'स्टैंड-अप इंडिया', 'सीजीटीएमएसई', 'पीएम विद्यालक्ष्मी', 'पीएम आवास (शहरी) 2.0'];
+    return { list: names.map((n, i) => i === 0 ? { name: n, bg: '#6C46D6', bd: '#6C46D6', fg: '#FFFFFF' } : { name: n, bg: '#FFFFFF', bd: '#E8E4F4', fg: '#2E0A56' }) };
+  }
+}
+</script>
+</body>
+</html>
