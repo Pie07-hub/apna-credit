@@ -156,6 +156,16 @@ function freqCueAt(tokens: Token[], i: number): Frequency | undefined {
   return undefined;
 }
 
+/** The first frequency word in a sentence: "roz", "har hafte", "mahine ki". For "is it daily or monthly?" answers. */
+export function detectFrequency(text: string): Frequency | undefined {
+  const tokens = tokenize(text);
+  for (let i = 0; i < tokens.length; i++) {
+    const f = freqCueAt(tokens, i) ?? unitOf(tokens[i]);
+    if (f) return f;
+  }
+  return undefined;
+}
+
 /** Distance from span to the nearest token matching pred, looking `before` tokens back and `after` forward. */
 function near(
   tokens: Token[],

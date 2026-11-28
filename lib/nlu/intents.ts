@@ -90,7 +90,11 @@ export function detectIntent(text: string): IntentResult {
   if (hasPhrase(norm, HARASSMENT)) return { intent: "harassment" };
 
   const loanTalk = hasPhrase(norm, LOAN_TALK);
-  const shareMarket = hasPhrase(norm, ["share market", "shares", "शेयर मार्केट", "शेयर बाजार"]);
+  // Investments are out of scope even when "paisa" is in the sentence ("bitcoin mein paisa lagaun?").
+  const shareMarket = hasPhrase(norm, [
+    "share market", "shares", "stock market", "crypto", "bitcoin", "mutual fund", "sensex", "nifty", "trading",
+    "शेयर मार्केट", "शेयर बाजार", "स्टॉक मार्केट", "क्रिप्टो", "बिटकॉइन", "म्यूचुअल फंड", "सेंसेक्स",
+  ]);
   if (hasPhrase(norm, OUT_OF_SCOPE) && (!loanTalk || shareMarket)) return { intent: "out_of_scope" };
 
   const nums = findNumbers(tokens);
