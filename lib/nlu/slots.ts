@@ -21,6 +21,8 @@ export interface LoanSlots {
   fees?: number;
   paid?: number;
   remaining?: number;
+  /** "haath mein 9000 mile": the cash actually received. Fees = principal - inHand. */
+  inHand?: number;
   lenderType?: LenderType;
   lenderName?: string;
   /** "X rupaye saikda": X per ₹100, with the period if said. */
@@ -103,6 +105,8 @@ const MONTH_WORD = lexicon("mahina", "mahine", "monthly", "महीना", "�
 const YEAR_WORD = lexicon("saal", "sal", "salana", "yearly", "annual", "साल", "सालाना");
 const EARN_WORD = lexicon("kamai", "kamaai", "kamata", "kamati", "kamate", "income", "amdani", "aamdani", "munafa", "कमाई", "कमाता", "कमाती", "कमाते", "आमदनी", "मुनाफा");
 const HOUSE_WORD = lexicon("kharch", "kharcha", "kharche", "kharach", "kharchaa", "खर्च", "खर्चा", "खर्चे");
+const HAND_WORD = lexicon("hath", "haath", "हाथ");
+const RECEIVED_AFTER = lexicon("mile", "mila", "mili", "aaye", "aye", "aya", "मिले", "मिला", "मिली", "आए", "आये", "आया");
 const NO_WORD = lexicon("nahi", "nahin", "nai", "nhi", "na", "no", "नहीं", "नही", "ना", "koi");
 
 const LENDER: [Set<string>, LenderType][] = [
@@ -163,7 +167,7 @@ function near(
   let best = Infinity;
   for (let d = 1; d <= before; d++) {
     const i = span.start - d;
-    if (i < 0) break;
+    if (i < 0 || tokens[i].brk) break; // a comma or full stop ends the clause
     if (pred(i)) {
       best = Math.min(best, d);
       break;
@@ -171,7 +175,7 @@ function near(
   }
   for (let d = 1; d <= after; d++) {
     const i = span.end - 1 + d;
-    if (i >= tokens.length) break;
+    if (i >= tokens.length || tokens[i - 1].brk) break;
     if (pred(i)) {
       best = Math.min(best, d);
       break;
@@ -192,8 +196,10 @@ function isNumberToken(tokens: Token[], spans: NumberSpan[], i: number) {
 
 const PURANA_PHRASES = [
   "liye the", "liya tha", "liye thi", "li thi", "le rakha", "le rakhe", "le rakhi", "chal raha", "chal rahi", "de chuka", "de chuki", "bhar chuka", "bhar chuki",
-  "deta hun", "deti hun", "deta hu", "deti hu", "bharta hun", "bharti hun", "purana", "pehle se", "pahle se",
-  "लिए थे", "लिया था", "ली थी", "ले रखा", "चल रहा", "चल रही", "दे चुका", "दे चुकी", "भर चुका", "देता हूं", "देती हूं", "देता हू", "भरता हूं", "पुराना", "पहले से",
+  "deta hun", "deti hun", "deta hu", "deti hu", "bharta hun", "bharti hun", "purana", "purane", "purani", "pehle se", "pahle se",
+  "loan ka hisab", "loan ka hisaab", "loan hai", "loan chal",
+  "लिए थे", "लिया था", "ली थी", "ले रखा", "चल रहा", "चल रही", "दे चुका", "दे चुकी", "भर चुका", "देता हूं", "देती हूं", "देता हू", "भरता हूं", "पुराना", "पुराने", "पुरानी", "पहले से",
+  "लोन का हिसाब", "लोन है", "लोन चल",
 ];
 const NAYA_PHRASES = [
   "chahiye", "chahie", "chaiye", "le lun", "le lu", "le lum", "lena hai", "leni hai", "lena chahta", "naya", "nya",
@@ -363,6 +369,8 @@ export function extractSlots(input: string, ctx: ExtractContext = {}): Extractio
     const cand: { slot: string; d: number; prio: number }[] = [];
     const add = (slot: string, d: number, prio: number) => d < Infinity && cand.push({ slot, d, prio });
 
+    add("inHand", near(tokens, span, (i) => HAND_WORD.has(tokens[i].norm), 3, 0), 0);
+    add("inHand", near(tokens, span, (i) => RECEIVED_AFTER.has(tokens[i].norm), 0, 1), 0);
     add("fee", near(tokens, span, (i) => FEE_WORD.has(tokens[i].norm), 2, 2), 1);
     add("earn", near(tokens, span, (i) => EARN_WORD.has(tokens[i].norm), 4, 2), 2);
     add("house", near(tokens, span, (i) => HOUSE_WORD.has(tokens[i].norm), 4, 2), 2);
@@ -379,6 +387,9 @@ export function extractSlots(input: string, ctx: ExtractContext = {}): Extractio
     const pick = cand[0]?.slot;
 
     switch (pick) {
+      case "inHand":
+        terms.inHand = v;
+        break;
       case "fee":
         terms.fees = v;
         break;
@@ -407,6 +418,20 @@ export function extractSlots(input: string, ctx: ExtractContext = {}): Extractio
       default:
         out.unbound.push(v);
     }
+  }
+
+  // An amount at the start of a loan description with no cue binds to principal:
+  // "group loan das hazaar, har hafte gyarah sau, das hafte".
+  if (terms.principal === undefined && out.unbound.length && (terms.instalment !== undefined || terms.count !== undefined)) {
+    const first = spans.find((s) => out.unbound.includes(s.value));
+    if (first && (!ctx.expects || ctx.expects.endsWith(".principal"))) {
+      terms.principal = first.value;
+      out.unbound.splice(out.unbound.indexOf(first.value), 1);
+    }
+  }
+  // "10000 ka loan, haath mein 9000 mile": the difference is the upfront fee.
+  if (terms.inHand !== undefined && terms.principal !== undefined && terms.fees === undefined && terms.inHand <= terms.principal) {
+    terms.fees = terms.principal - terms.inHand;
   }
 
   // Fees known to be zero: "koi fee nahi", "fee nahi thi", or a plain "nahi" after the fee question.

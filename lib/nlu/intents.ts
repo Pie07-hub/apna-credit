@@ -109,7 +109,7 @@ export function detectIntent(text: string): IntentResult {
   return { intent: nums.length ? "give_loan" : "unknown" };
 }
 
-const PURANA = ["liye the", "liya tha", "li thi", "le rakha", "chal raha", "chal rahi", "de chuka", "de chuki", "deta hun", "deti hun", "purana", "pehle se", "लिए थे", "लिया था", "ले रखा", "चल रहा", "चल रही", "दे चुका", "दे चुकी", "देता हूं", "देती हूं", "पुराना", "पहले से"];
+const PURANA = ["liye the", "liya tha", "li thi", "le rakha", "chal raha", "chal rahi", "de chuka", "de chuki", "deta hun", "deti hun", "purana", "purane", "purani", "pehle se", "loan ka hisab", "loan hai", "loan chal", "लिए थे", "लिया था", "ले रखा", "चल रहा", "चल रही", "दे चुका", "दे चुकी", "देता हूं", "देती हूं", "पुराना", "पुराने", "पुरानी", "पहले से", "लोन का हिसाब", "लोन है", "लोन चल"];
 const NAYA = ["chahiye", "chahie", "le lun", "le lu", "lena hai", "naya", "चाहिए", "चाहिये", "ले लूं", "ले लू", "लेना है", "नया"];
 const OFFER = ["de raha", "de rahi", "de rahe", "offer", "mil raha", "le lun", "le lu", "दे रहा", "दे रही", "दे रहे", "ऑफर", "मिल रहा", "ले लूं", "ले लू"];
 const OFFER_LENDER = ["app", "finance", "bank", "nbfc", "ऐप", "एप", "फाइनेंस", "बैंक"];
