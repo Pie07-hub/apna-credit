@@ -49,6 +49,13 @@ Read this first. Where it disagrees with DESIGN_V2_NOTES.md or DESIGN_V3_NOTES.m
 - The Home call button, the starters and the scheme "पूछें" button all open the call through Call start.
 - The Fallback status pill now says "आवाज़ में दिक्कत" (no vendor name for users). The laptop provider pill can still name the vendor.
 
+### E. Affordability verdict: no traffic light
+On the afford card (OfferVerdict.dc.html), the 3-light traffic signal is gone. In its place:
+- A 46px round badge: ✓ green for आराम से, ! amber for थोड़ा तंग, ✕ red for मुश्किल. Next to it, the verdict line.
+- Below that, a 3-step strip (आराम से / थोड़ा तंग / मुश्किल). The current step is filled and outlined in its colour, and the other two are grey.
+
+The same icon set is used in every verdict pill (see Components).
+
 ## 0. The one rule
 **Voice first.** The user talks to Apna Credit on a call. Typing only appears when voice fails. The transcript view is the same call written down; it is not a separate chat flow.
 
