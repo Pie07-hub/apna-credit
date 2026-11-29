@@ -196,7 +196,8 @@ export type Input =
    */
   | { type: "start"; userName?: string; door?: Door; consented?: boolean; schemeId?: string }
   | { type: "door"; door: Door }
-  | { type: "text"; text: string }
+  /** shown: what the transcript shows when text is a rewritten form of the user's words (LLM helper). */
+  | { type: "text"; text: string; shown?: string }
   | { type: "yes" }
   | { type: "no" }
   | { type: "keypad"; slot: SlotKey; value: number }
@@ -210,4 +211,6 @@ export interface StepResult {
   replies: Reply[];
   /** Set when the input was refused, for example a compute before "haan". */
   rejected?: "not_confirmed";
+  /** The question whose answer the rules could not read this turn. */
+  missed?: Ask;
 }

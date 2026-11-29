@@ -176,6 +176,13 @@ function confirmLine(s: Session): Line {
 interface Ctx {
   s: Session;
   out: Reply[];
+  /** Set when the rules could not read the answer to this question. */
+  missed?: Ask;
+}
+
+/** Marks the turn as a miss, so the voice layer may try the optional LLM helper once. */
+function miss(c: Ctx) {
+  c.missed ??= c.s.ask;
 }
 
 function say(c: Ctx, l: Line, o: { cards?: Card[]; chips?: string[]; ask?: Ask; keypadFor?: SlotKey; expects?: SlotKey } = {}) {
@@ -571,7 +578,7 @@ function onDoor(c: Ctx, text: string) {
   // A loan described with its terms and no door words is one already running.
   const described = x.loan.instalment !== undefined && x.loan.count !== undefined;
   if (!door && (described || x.loan.paid !== undefined || x.loan.lenderType === "moneylender")) door = "purana";
-  if (!door) return reask(c, T.notUnderstood());
+  if (!door) return (miss(c), reask(c, T.notUnderstood()));
   chooseDoor(s, door);
   const ack = absorb(s, x) && door === "purana" ? ackFor(s, x) : undefined;
   advance(c, ack);
@@ -606,7 +613,7 @@ function onCapture(c: Ctx, text: string) {
       const q = s.slots.loan.quotedRate!;
       if (hasPhrase(norm, ["mahina", "mahine", "monthly", "महीना", "महीने"])) q.period = "month";
       else if (hasPhrase(norm, ["saal", "sal", "salana", "yearly", "साल", "सालाना"])) q.period = "year";
-      else return reask(c, T.notUnderstood());
+      else return (miss(c), reask(c, T.notUnderstood()));
       return advance(c);
     }
     case "loan.frequency":
@@ -667,6 +674,7 @@ function onCapture(c: Ctx, text: string) {
   const slot = a ? KEYPAD_SLOT[a] : undefined;
   if (slot) {
     s.repairs[slot] = (s.repairs[slot] ?? 0) + 1;
+    miss(c);
     if ((s.repairs[slot] ?? 0) >= 2) {
       return say(c, line(`${T.notUnderstood().display} ${T.keypad().display}`, `${T.notUnderstood().en} ${T.keypad().en}`), {
         keypadFor: slot,
@@ -674,6 +682,7 @@ function onCapture(c: Ctx, text: string) {
       });
     }
   }
+  miss(c);
   reask(c, T.notUnderstood());
 }
 
@@ -690,6 +699,7 @@ function onRepair(c: Ctx, text: string) {
   const v = valueFor(x, r.slot);
   if (v === undefined) {
     s.repairs[r.slot] = (s.repairs[r.slot] ?? 0) + 1;
+    miss(c);
     return askRepair(c, T.notUnderstood());
   }
   setSlot(s, r.slot, v);
@@ -731,6 +741,7 @@ function onConfirm(c: Ctx, text: string) {
     delete s.confirmedSnapshot;
     return advance(c);
   }
+  miss(c);
   reask(c, T.notUnderstood());
 }
 
@@ -756,7 +767,7 @@ function onBridge(c: Ctx, text: string) {
   }
   const x = extractSlots(text, { door: "naya" });
   const said = x.door === "naya" || x.offer.principal !== undefined || x.need.amount !== undefined;
-  if (!said) return reask(c, T.notUnderstood());
+  if (!said) return (miss(c), reask(c, T.notUnderstood()));
   bridgeToDoor1(s);
   delete s.ask;
   absorb(s, x);
@@ -776,6 +787,7 @@ function onHowTo(c: Ctx, text: string) {
     s.phase = "CLOSE";
     return say(c, T.anythingElse(), { ask: "anythingElse" });
   }
+  miss(c);
   reask(c, T.notUnderstood());
 }
 
@@ -825,11 +837,11 @@ function callStart(c: Ctx) {
   c.out[0] = { ...first, ...l, chips: c.s.ask === "door" ? CALL_START_CHIPS : first.chips };
 }
 
-function onText(c: Ctx, raw: string) {
+function onText(c: Ctx, raw: string, shown?: string) {
   const s = c.s;
   const safety = safetyCheck(raw);
   const text = safety.redacted;
-  s.history.push({ who: "user", display: text });
+  s.history.push({ who: "user", display: shown === undefined ? text : safetyCheck(shown).redacted });
 
   if (safety.kind === "sensitive") return reask(c, T.sensitive());
   if (asksIfHuman(text)) {
@@ -962,7 +974,7 @@ export function step(prev: Session, input: Input): StepResult {
       }
       break;
     case "text":
-      onText(c, input.text);
+      onText(c, input.text, input.shown);
       break;
     case "yes":
       onText(c, "हाँ");
@@ -989,7 +1001,7 @@ export function step(prev: Session, input: Input): StepResult {
   const replies = finalize(s, c.out);
   for (const r of replies) s.history.push({ who: "app", display: r.display, en: r.en });
   if (replies.length) s.last = replies;
-  return { session: s, replies, rejected };
+  return { session: s, replies, rejected, missed: c.missed };
 }
 
 /** Run several inputs in order. Handy for demo mode and tests. */
