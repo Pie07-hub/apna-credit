@@ -83,7 +83,10 @@ export function voiceSettings(env: ServerEnv): Promise<Record<string, unknown>> 
     })
       .then((r) => r.json() as Promise<Record<string, unknown>>)
       .catch((e) => {
-        settingsCache.delete(id); // try again on a later request
+        // A key without voices_read fails every time: remember that, so no sentence waits on it again.
+        // Other failures are retried after ten minutes.
+        const permanent = e instanceof UpstreamError && (e.status === 401 || e.status === 403);
+        if (!permanent) setTimeout(() => settingsCache.delete(id), 10 * 60_000).unref?.();
         if (process.env.NODE_ENV === "development" && !settingsWarned) {
           settingsWarned = true;
           console.warn(`[elevenlabs] voice settings not read (${e instanceof Error ? e.message : "error"}); sending speed alone`);

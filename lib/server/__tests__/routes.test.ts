@@ -178,6 +178,14 @@ describe("A1: speaking pace", () => {
     }));
     await (await import("@/app/api/tts/route")).POST(json("http://x/api/tts", { text: "जी" }));
     expect(sent).toEqual({ speed: 0.9 });
+    // The failed fetch is remembered: the next line does not wait on it again.
+    let settingsCalls = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.endsWith("/settings")) settingsCalls++;
+      return new Response(new Uint8Array([1]));
+    }));
+    await (await import("@/app/api/tts/route")).POST(json("http://x/api/tts", { text: "हाँ" }));
+    expect(settingsCalls).toBe(0);
     delete process.env.ELEVENLABS_SPEED;
   });
 
