@@ -65,10 +65,9 @@ export function ReadBack({
   return (
     <section
       aria-labelledby="rb-title"
-      className={`animate-rise shadow-soft overflow-hidden rounded-[22px] border-[1.5px] bg-surface ${active ? "border-primary" : "border-line"}`}
+      className={`shadow-soft rounded-[22px] border-[1.5px] bg-surface ${active ? "pulse-once border-primary" : "animate-rise border-line"}`}
     >
-      <div className={active ? "pulse-once rounded-[20px]" : ""}>
-        <div className="flex items-center justify-between gap-2 border-b border-line-2 bg-tint-2 px-4 py-3.5">
+        <div className="flex items-center justify-between gap-2 rounded-t-[20px] border-b border-line-2 bg-tint-2 px-4 py-3">
           <div>
             <h2 id="rb-title" className="m-0 text-[19px] font-bold">
               आपकी बताई जानकारी
@@ -86,14 +85,14 @@ export function ReadBack({
             {subtitles && <span className="block text-[12px] font-normal text-ink-3">Correct? Press below or say it.</span>}
           </p>
         )}
-      </div>
-      <dl className="m-0 px-4 pb-2.5 pt-1">
+      <dl className="m-0 px-4 pb-1 pt-0.5">
         {rows.map((r) => (
           <Leader key={r.k} k={r.k} en={r.en} v={r.v} unit={r.unit} subtitles={subtitles} />
         ))}
       </dl>
       {active && (
-        <div className="flex gap-2.5 px-4 pb-4">
+        /* Sticks to the bottom of the screen while the card is in view, so the buttons are never hidden. */
+        <div className="sticky bottom-0 flex gap-2.5 rounded-b-[20px] bg-surface px-4 pb-3 pt-2">
           <button
             type="button"
             onClick={onYes}

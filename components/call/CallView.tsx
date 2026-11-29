@@ -57,15 +57,16 @@ export function CallView(p: CallProps) {
       <Stage turn={turn}>
         <MiniHeader turn={turn} since={p.since} />
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-          <p className="mx-1.5 mt-5 text-[20px] leading-normal">
-            <BoldQuestion text={last?.display ?? ""} />
-            {p.subtitles && last && <span className="mt-1 block text-[14px] text-ink-3">{last.en}</span>}
-          </p>
-          <div className="mt-4">
+          {/* The card first: what to check and the buttons stay on screen while Sakshi reads it out. */}
+          <div className="pt-3">
             {cards.map((c, i) => (
               <CardView key={i} card={c} subtitles={p.subtitles} actions={actionsFor(p, true)} />
             ))}
           </div>
+          <p className="mx-1.5 mt-4 text-[17px] leading-normal">
+            <BoldQuestion text={last?.display ?? ""} />
+            {p.subtitles && last && <span className="mt-1 block text-[14px] text-ink-3">{last.en}</span>}
+          </p>
           <p className="mx-2 mt-2.5 text-center text-[14px] text-ink-3">“हाँ” के बाद ही हिसाब होगा। गलती हो तो बोलिए, जैसे “नहीं, 250 रोज़”</p>
         </div>
         {controls}
@@ -87,8 +88,12 @@ export function CallView(p: CallProps) {
               {p.subtitles && <span className="mt-1 block text-[14px] text-ink-3">{last.en}</span>}
             </p>
           )}
-          <Chips reply={last} onPick={(t) => conv.send({ type: "text", text: t })} />
         </div>
+        {last && last.chips.length > 0 && (
+          <div className="shrink-0 px-4 pb-2 pt-1">
+            <Chips reply={last} onPick={(t) => conv.send({ type: "text", text: t })} />
+          </div>
+        )}
         {controls}
       </Stage>
     );

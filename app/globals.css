@@ -141,7 +141,7 @@ body {
   }
 }
 .pulse-once {
-  animation: pulse-once 1.2s ease-out 0.3s 1 both;
+  animation: pulse-once 1.2s ease-out 0.3s 1 backwards;
 }
 @media (prefers-reduced-motion: reduce) {
   .pulse-once {
