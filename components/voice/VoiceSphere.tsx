@@ -6,9 +6,9 @@
  *
  * <VoiceSphere state="listening" size={170} analyser={micAnalyser} />
  *
- * TODO(Phase 3): pass the mic analyser while listening and the TTS analyser while speaking
- * (lib/voice-sphere/audio.ts). Until the voice layer lands, analyser stays empty and the sphere
- * animates on its own (built-in speech rhythm while speaking).
+ * Level source (HANDOFF §5), wired in components/useConversation.ts with lib/voice-sphere/audio.ts:
+ * the mic analyser while listening, the ElevenLabs playback analyser while speaking. Browser
+ * speechSynthesis exposes no audio, so analyser is empty there and the built-in speech rhythm runs.
  */
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";

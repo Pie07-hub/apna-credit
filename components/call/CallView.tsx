@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { sttProvider } from "@/lib/voice/chain";
 import type { Reply, SlotKey } from "@/lib/dialogue";
 import { CardView, isVisible } from "../cards/CardView";
 import { BackIcon, SendIcon } from "../Icons";
@@ -8,6 +9,7 @@ import { EnToggle } from "../ui/Brand";
 import type { Conversation, TurnState } from "../useConversation";
 import { AGENT, AGENT_ROLE, AgentName, STATE_WORD } from "../voice/agent";
 import { SphereStill } from "../voice/SphereStill";
+import { useChain } from "../voice/status";
 import { VoiceSphere, type SphereState } from "../voice/VoiceSphere";
 import { CallBar, type BarState } from "./CallBar";
 import { CallControls } from "./CallControls";
@@ -32,10 +34,7 @@ export interface CallProps {
 /** Quick replies the UI handles itself instead of sending to the machine. */
 export const SCHEMES_CHIP = "सरकारी योजना";
 
-/**
- * Sphere state from the call (HANDOFF §5). While typing on Fallback with nothing pending the sphere rests.
- * TODO(Phase 3): listening comes from the open mic, speaking from TTS playback.
- */
+/** Sphere state from the call (HANDOFF §5). While typing on Fallback with nothing pending the sphere rests. */
 const sphereState = (t: TurnState, fallback = false): SphereState => (t === "idle" ? "idle" : t === "listening" && fallback ? "idle" : t);
 const STATUS_COLOR: Record<SphereState, string> = { idle: "#5B5549", listening: "#8A5200", speaking: "#6C46D6", thinking: "#6C46D6" };
 
@@ -44,7 +43,6 @@ const RESULT_CARDS = new Set(["cost", "offer", "afford", "options", "nextSteps",
 /** The in-call view (design 4, 5, 6 and 8): one stage at a time, voice first. */
 export function CallView(p: CallProps) {
   const { conv } = p;
-  const [muted, setMuted] = useState(false);
   const [captions, setCaptions] = useState(true);
   const cards = conv.lastReplies.flatMap((r) => r.reply.cards).filter(isVisible);
   const last = conv.last;
@@ -52,7 +50,8 @@ export function CallView(p: CallProps) {
 
   const controls = (
     <div className="shrink-0 pb-[18px]">
-      <CallControls muted={muted} onMute={() => setMuted((m) => !m)} onTranscript={p.onTranscript} onEnd={p.onEnd} />
+      {turn === "speaking" && <StopSpeaking onClick={conv.bargeIn} />}
+      <CallControls muted={conv.muted} onMute={() => conv.setMuted(!conv.muted)} onTranscript={p.onTranscript} onEnd={p.onEnd} />
     </div>
   );
 
@@ -117,12 +116,18 @@ export function CallView(p: CallProps) {
         </div>
       </header>
       <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto">
-        <div className="mt-[clamp(16px,7vh,92px)]">
-          <VoiceSphere size={170} state={st} background="#ECE4FB" label="" />
-        </div>
+        <button
+          type="button"
+          onClick={turn === "speaking" ? conv.bargeIn : undefined}
+          aria-label={turn === "speaking" ? "बोलना रोकें" : `${AGENT}`}
+          tabIndex={turn === "speaking" ? 0 : -1}
+          className="mt-[clamp(16px,7vh,92px)] rounded-full"
+        >
+          <VoiceSphere size={170} state={st} background="#ECE4FB" label="" analyser={conv.analyser} />
+        </button>
         <div className="mt-6 flex flex-col items-center gap-2">
           <span className="text-[16px] font-semibold" style={{ color: STATUS_COLOR[st] }} role="status">
-            {st === "idle" ? AGENT : `${AGENT} ${STATE_WORD[st]}`}
+            {st === "idle" ? (conv.muted ? `${AGENT} · म्यूट है` : AGENT) : `${AGENT} ${STATE_WORD[st]}`}
           </span>
           <Waveform active={turn === "listening" || turn === "speaking"} />
         </div>
@@ -142,6 +147,11 @@ export function CallView(p: CallProps) {
               {p.subtitles && <p className="mt-1.5 text-[14px] text-ink-3">{last.en}</p>}
             </>
           )}
+          {turn === "listening" && conv.interim && (
+            <p className="mt-3 text-[18px] leading-snug text-primary-2" aria-live="polite" data-testid="interim">
+              {conv.interim}
+            </p>
+          )}
           {callStart && last && (
             <div className="mt-3.5 flex flex-wrap justify-center gap-2" role="group" aria-label="जल्दी जवाब">
               {last.chips.map((c) => (
@@ -160,6 +170,21 @@ export function CallView(p: CallProps) {
       </div>
       {controls}
     </Stage>
+  );
+}
+
+/** Barge-in is a tap only: automatic barge-in would trigger on Sakshi's own voice from the speaker. */
+function StopSpeaking({ onClick }: { onClick: () => void }) {
+  return (
+    <div className="mb-2 flex justify-center">
+      <button
+        type="button"
+        onClick={onClick}
+        className="h-9 rounded-full border-[1.5px] border-[#CFC4F2] bg-white px-4 text-[15px] font-semibold text-primary"
+      >
+        बोलना रोकें
+      </button>
+    </div>
   );
 }
 
@@ -227,6 +252,7 @@ const barState = (t: TurnState): BarState => (t === "thinking" ? "thinking" : t 
 /** Fallback (design 8): voice is not available, so the user types, taps a reply or uses the keypad. */
 function Fallback(p: CallProps & { captions: boolean; onCaptions: () => void }) {
   const { conv } = p;
+  const canTalk = sttProvider(useChain()) !== "text";
   const last = conv.last;
   const [text, setText] = useState("");
   const slot: SlotKey | undefined = last?.keypadFor ?? last?.expects;
@@ -304,7 +330,15 @@ function Fallback(p: CallProps & { captions: boolean; onCaptions: () => void }) 
           </form>
         </main>
         <div className="px-4 py-3">
-          <CallBar state={barState(conv.turn)} captions={p.captions} onCaptions={p.onCaptions} onOpen={p.onTranscript} onEnd={p.onEnd} />
+          <CallBar
+            state={barState(conv.turn)}
+            captions={p.captions}
+            onCaptions={p.onCaptions}
+            onOpen={p.onTranscript}
+            onEnd={p.onEnd}
+            onMic={canTalk ? conv.tapMic : undefined}
+            analyser={conv.analyser}
+          />
         </div>
       </div>
       {showPad && slot && (

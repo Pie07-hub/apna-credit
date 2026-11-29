@@ -1,49 +1,151 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { newSession, step, type Input, type Reply, type Session } from "@/lib/dialogue";
+import { newSession, step, type Ask, type Input, type Reply, type Session, type StepResult } from "@/lib/dialogue";
 import { formatINR } from "@/lib/finance";
-import { speakMs } from "./voice/capabilities";
+import { createMicAnalyser } from "@/lib/voice-sphere/audio";
+import { isDegrading, llmAvailable, PROVIDER_TIMEOUT_MS, sttProvider } from "@/lib/voice/chain";
+import { canonicalText, isLlmAsk, validateUnderstood, type Understood } from "@/lib/voice/understand";
+import { listenBrowser, listenSarvam, VoiceError, type Capture } from "./voice/listen";
+import { playbackAnalyser, primeAudio, Speaker, type SpeakTiming } from "./voice/speaker";
+import { degradeProvider, getChain } from "./voice/status";
 
 export type Item =
   | { id: number; who: "user"; text: string; via: "text" | "voice" }
   | { id: number; who: "app"; reply: Reply; batch: number };
 export type AppItem = Extract<Item, { who: "app" }>;
 
-/** thinking: the machine is working (the loading state). speaking: the reply is being said. listening: waiting for the user. */
+/** thinking: working on a reply (shown only after THINK_SHOW_MS). speaking: Sakshi talks. listening: the mic is open, or typing is awaited. */
 export type TurnState = "idle" | "thinking" | "speaking" | "listening";
 
 /** Show the thinking state only when a reply takes longer than this (design v4.1 A). */
 export const THINK_SHOW_MS = 300;
 
+/** "voice": hands-free listening. "text": the Fallback screen (no mic, mic denied, no STT, or two misses in a row). */
+export type InputMode = "voice" | "text";
+
+interface Mic {
+  stream: MediaStream;
+  analyser: AnalyserNode | null;
+  stop: () => void;
+}
+
+/** Per-turn timings, logged in development only. */
+interface TurnTiming {
+  via: "voice" | "text";
+  stt?: string;
+  sttMs?: number;
+  understandMs?: number;
+  tts?: SpeakTiming["provider"];
+  ttsFirstByteMs?: number;
+  /** End of the user's turn to Sakshi's first sound. */
+  toFirstAudioMs?: number;
+}
+
+const DEV = process.env.NODE_ENV === "development";
+
 /**
- * Holds one call's session in browser memory only. Every turn goes through the pure lib/dialogue reducer;
- * the UI never computes or rewrites a number itself.
+ * One call, in browser memory only. Every turn goes through the pure lib/dialogue reducer; the UI never
+ * computes or rewrites a number. The voice loop: Sakshi speaks, then (hands-free on the call screen)
+ * listening starts by itself; 1.5 s of silence ends the user's turn. Barge-in only by a tap.
  */
 export function useConversation() {
   const [session, setSession] = useState<Session>(() => newSession());
   const sessionRef = useRef<Session>(session);
   const [items, setItems] = useState<Item[]>([]);
-  const [turn, setTurn] = useState<TurnState>("idle");
+  const [turn, setTurnState] = useState<TurnState>("idle");
+  const turnRef = useRef<TurnState>("idle");
   const [batch, setBatch] = useState(0);
-  /** The call has reached a listening turn at least once (used to decide when typing must take over). */
   const [listened, setListened] = useState(false);
+  const [interim, setInterim] = useState("");
+  const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
+  const [muted, setMutedState] = useState(false);
+  const [inputMode, setInputModeState] = useState<InputMode>("voice");
+
   const batchRef = useRef(0);
   const nextId = useRef(1);
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const token = useRef(0);
+  const live = useRef(false);
+  const handsFree = useRef(false);
+  const mutedRef = useRef(false);
+  const inputRef = useRef<InputMode>("voice");
+  const misses = useRef(0);
+  const speaker = useRef<Speaker | null>(null);
+  const capture = useRef<Capture | null>(null);
+  const mic = useRef<Promise<Mic | null> | null>(null);
+  const micNow = useRef<Mic | null>(null);
+  const listenFn = useRef<() => void>(() => {});
 
-  const clearTimers = () => {
-    for (const t of timers.current) clearTimeout(t);
-    timers.current = [];
+  const setTurn = (t: TurnState) => {
+    turnRef.current = t;
+    setTurnState(t);
   };
-  useEffect(() => clearTimers, []);
+  const setInputMode = (m: InputMode) => {
+    inputRef.current = m;
+    setInputModeState(m);
+  };
+  const say = () => (speaker.current ??= new Speaker());
 
-  const send = useCallback((input: Input, via: "text" | "voice" = "text") => {
-    clearTimers();
-    const prev = input.type === "start" ? newSession() : sessionRef.current;
-    const res = step(prev, input);
+  const stopCapture = () => {
+    if (!capture.current) return;
+    token.current++;
+    capture.current.abort();
+    capture.current = null;
+    setInterim("");
+  };
+
+  const stopMic = () => {
+    micNow.current?.stop();
+    micNow.current = null;
+    mic.current = null;
+  };
+
+  useEffect(
+    () => () => {
+      token.current++;
+      speaker.current?.stop();
+      capture.current?.abort();
+      stopMic();
+    },
+    [],
+  );
+
+  /** After Sakshi finishes: listen (hands-free), wait for typing (Fallback), or rest. */
+  const afterSpeaking = () => {
+    setAnalyser(null);
+    if (!live.current) return setTurn("idle");
+    const s = sessionRef.current;
+    if (s.phase === "CLOSE" && !s.ask) return setTurn("idle");
+    if (inputRef.current === "text") return setTurn("listening");
+    if (handsFree.current && !mutedRef.current) return listenFn.current();
+    setTurn("idle");
+  };
+
+  const speakReplies = async (replies: Reply[], my: number, t: TurnTiming, t0: number) => {
+    if (!replies.length) return afterSpeaking();
+    const think = setTimeout(() => my === token.current && setTurn("thinking"), THINK_SHOW_MS);
+    const speak = replies.map((r) => r.speak).join(" ");
+    const display = replies.map((r) => r.display).join(" ");
+    await say().say(speak, display, (st) => {
+      clearTimeout(think);
+      if (my !== token.current) return;
+      setTurn("speaking");
+      setAnalyser(st.provider === "elevenlabs" ? playbackAnalyser() : null);
+      if (DEV) {
+        Object.assign(t, { tts: st.provider, ttsFirstByteMs: st.ttsFirstByteMs, toFirstAudioMs: Math.round(performance.now() - t0) });
+        console.info("[voice turn]", t);
+        const w = window as unknown as { __apnaTimings?: TurnTiming[] };
+        (w.__apnaTimings ??= []).push(t);
+      }
+    });
+    clearTimeout(think);
+    if (my !== token.current) return;
+    setListened(true);
+    afterSpeaking();
+  };
+
+  const apply = (prev: Session, input: Input, res: StepResult, via: "text" | "voice") => {
     sessionRef.current = res.session;
-
     if (input.type === "start") {
       setListened(false);
       setItems([]);
@@ -52,42 +154,242 @@ export function useConversation() {
     }
     // Show what the machine stored for the user turn: sensitive numbers are already removed.
     const added = res.session.history.slice(input.type === "start" ? 0 : prev.history.length);
-    const userTurn = added.find((t) => t.who === "user");
-    const userText = input.type === "keypad" ? formatINR(input.value) : userTurn?.display;
-    if (userText) {
-      const userItem: Item = { id: nextId.current++, who: "user", text: userText, via };
-      setItems((xs) => [...xs, userItem]);
-    }
-
-    // The rules path is synchronous, so replies land at once and the thinking state never shows.
-    // A slower source (Phase 3 LLM or first TTS audio) would set it after THINK_SHOW_MS.
+    const userText = input.type === "keypad" ? formatINR(input.value) : added.find((x) => x.who === "user")?.display;
+    if (userText) setItems((xs) => [...xs, { id: nextId.current++, who: "user", text: userText, via }]);
     const nb = ++batchRef.current;
     const appItems = res.replies.map((reply) => ({ id: nextId.current++, who: "app" as const, reply, batch: nb }));
     setItems((xs) => [...xs, ...appItems]);
     setBatch(nb);
     setSession(res.session);
-    setTurn("speaking");
-    const said = res.replies.map((r) => r.display).join(" ");
-    timers.current.push(
-      setTimeout(() => {
-        setTurn("listening");
-        setListened(true);
-      }, speakMs(said)),
-    );
+  };
+
+  const send = useCallback(async (input: Input, via: "text" | "voice" = "text", t: TurnTiming = { via }) => {
+    const my = ++token.current;
+    const t0 = performance.now();
+    capture.current?.abort();
+    capture.current = null;
+    setInterim("");
+    say().stop();
+    const prev = input.type === "start" ? newSession() : sessionRef.current;
+    let res = step(prev, input);
+
+    // Rules first, always. Only a miss on a slot question may ask the LLM helper, once.
+    if (res.missed && input.type === "text" && input.text.trim() && isLlmAsk(res.missed) && llmAvailable(getChain())) {
+      const think = setTimeout(() => my === token.current && setTurn("thinking"), THINK_SHOW_MS);
+      const u0 = performance.now();
+      const u = await understandRemote(input.text, res.missed);
+      clearTimeout(think);
+      t.understandMs = Math.round(performance.now() - u0);
+      if (my !== token.current) return;
+      const canon = u && canonicalText(res.missed, u);
+      if (canon) {
+        const again = step(prev, { type: "text", text: canon, shown: input.text });
+        if (!again.missed) res = again;
+      }
+    }
+
+    apply(prev, input, res, via);
+    if (via === "voice") {
+      misses.current = res.missed ? misses.current + 1 : 0;
+      // A second miss in a row: show the chips and the text box (brief 5.7).
+      if (misses.current >= 2) setInputMode("text");
+    }
+    await speakReplies(res.replies, my, t, t0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const ensureMic = (): Promise<Mic | null> => {
+    mic.current ??= navigator.mediaDevices
+      .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+      .then(async (stream) => {
+        let analyser: AnalyserNode | null = null;
+        let stopA = () => {};
+        try {
+          const a = await createMicAnalyser(stream);
+          analyser = a.analyser;
+          stopA = a.stop;
+        } catch {}
+        const m: Mic = { stream, analyser, stop: () => (stopA(), stream.getTracks().forEach((x) => x.stop())) };
+        if (!live.current) {
+          m.stop();
+          return null;
+        }
+        micNow.current = m;
+        return m;
+      })
+      .catch(() => null);
+    return mic.current;
+  };
+
+  const listen = async () => {
+    const my = ++token.current;
+    const m = await ensureMic();
+    if (my !== token.current || !live.current) return;
+    const prov = sttProvider(getChain());
+    if (!m || prov === "text") {
+      setInputMode("text");
+      return setTurn("listening");
+    }
+    setTurn("listening");
+    setInterim("");
+    setAnalyser(m.analyser);
+    const cap = prov === "sarvam" ? listenSarvam(m.stream, m.analyser) : listenBrowser((x) => my === token.current && setInterim(x));
+    capture.current = cap;
+    try {
+      const heard = await cap.result;
+      if (my !== token.current) return;
+      capture.current = null;
+      setAnalyser(null);
+      void send({ type: "text", text: heard.text }, "voice", { via: "voice", stt: prov, sttMs: heard.sttMs });
+    } catch (e) {
+      if (my !== token.current) return;
+      capture.current = null;
+      setAnalyser(null);
+      setInterim("");
+      if (e instanceof VoiceError && e.kind === "denied") {
+        setInputMode("text");
+        return setTurn("listening");
+      }
+      if (prov === "sarvam") {
+        // Sarvam stopped: the pill updates and the browser listens from the next turn. Ask again.
+        degradeProvider("sarvam", e instanceof Error ? e.message : "error");
+        if (sttProvider(getChain()) === "text") setInputMode("text");
+        void send({ type: "text", text: "" }, "text");
+        return;
+      }
+      // Web Speech failed (network, no mic): typing takes over.
+      setInputMode("text");
+      setTurn("listening");
+    }
+  };
+  useEffect(() => {
+    listenFn.current = () => void listen();
+  });
+
+  /** Start a call from a tap. Primes audio inside the gesture and asks for the mic once (consent is on Welcome). */
+  const startCall = useCallback((input: Extract<Input, { type: "start" }>) => {
+    live.current = true;
+    misses.current = 0;
+    primeAudio();
+    stopMic();
+    const voiceIn = sttProvider(getChain()) !== "text" && !!navigator.mediaDevices?.getUserMedia;
+    setInputMode(voiceIn ? "voice" : "text");
+    if (voiceIn) void ensureMic();
+    void send(input);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const endCall = useCallback(() => {
+    live.current = false;
+    token.current++;
+    speaker.current?.stop();
+    capture.current?.abort();
+    capture.current = null;
+    stopMic();
+    setInterim("");
+    setAnalyser(null);
+    setTurn("idle");
+  }, []);
+
+  /** Tap on the sphere or "बोलना रोकें": stop Sakshi at once and listen. */
+  const bargeIn = useCallback(() => {
+    if (!live.current) return;
+    token.current++;
+    speaker.current?.stop();
+    setAnalyser(null);
+    if (inputRef.current === "text" || mutedRef.current) return setTurn(inputRef.current === "text" ? "listening" : "idle");
+    listenFn.current();
+  }, []);
+
+  /** The call bar mic (tap to talk): finish the turn if listening, barge in if speaking, else listen. */
+  const tapMic = useCallback(() => {
+    if (!live.current) return;
+    if (capture.current) return capture.current.finish();
+    if (turnRef.current === "speaking" || turnRef.current === "thinking") return bargeIn();
+    if (inputRef.current === "text") setInputMode("voice");
+    misses.current = 0;
+    listenFn.current();
+  }, [bargeIn]);
+
+  const setMuted = useCallback((m: boolean) => {
+    mutedRef.current = m;
+    setMutedState(m);
+    if (m) {
+      if (capture.current) {
+        stopCapture();
+        setAnalyser(null);
+        setTurn("idle");
+      }
+    } else if (live.current && handsFree.current && turnRef.current === "idle" && inputRef.current === "voice") {
+      listenFn.current();
+    }
+  }, []);
+
+  /** True on the call screen. The transcript view is tap to talk, so it turns hands-free off. */
+  const setHandsFree = useCallback((h: boolean) => {
+    if (handsFree.current === h) return;
+    handsFree.current = h;
+    if (!live.current || inputRef.current !== "voice") return;
+    if (!h && capture.current) {
+      stopCapture();
+      setAnalyser(null);
+      setTurn("idle");
+    } else if (h && turnRef.current === "idle" && !mutedRef.current && sessionRef.current.ask) {
+      listenFn.current();
+    }
   }, []);
 
   const reset = useCallback(() => {
-    clearTimers();
+    endCall();
     sessionRef.current = newSession();
     setSession(sessionRef.current);
     setItems([]);
-    setTurn("idle");
     setListened(false);
-  }, []);
+  }, [endCall]);
 
   const lastReplies = items.filter((i): i is AppItem => i.who === "app" && i.batch === batch);
   const last = lastReplies.at(-1)?.reply;
-  return { session, items, turn, batch, listened, lastReplies, last, send, reset };
+  return {
+    session,
+    items,
+    turn,
+    batch,
+    listened,
+    lastReplies,
+    last,
+    interim,
+    analyser,
+    muted,
+    inputMode,
+    send,
+    reset,
+    startCall,
+    endCall,
+    bargeIn,
+    tapMic,
+    setMuted,
+    setHandsFree,
+  };
 }
 
 export type Conversation = ReturnType<typeof useConversation>;
+
+/** /api/understand with the 6 s budget. Degrades the helper on auth, quota and server errors. */
+async function understandRemote(text: string, ask: Ask): Promise<Understood | null> {
+  try {
+    const res = await fetch("/api/understand", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, expectedSlots: [ask] }),
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      if (res.status === 503 || isDegrading(res.status)) degradeProvider("llm", String(res.status));
+      return null;
+    }
+    return validateUnderstood(((await res.json()) as { slots?: unknown }).slots);
+  } catch (e) {
+    degradeProvider("llm", e instanceof Error && e.name === "TimeoutError" ? "timeout" : "network");
+    return null;
+  }
+}

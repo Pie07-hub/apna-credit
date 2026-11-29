@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckIcon, NextIcon, PauseIcon, PlayIcon } from "../Icons";
 import { LogoTile } from "../ui/Brand";
-import { speakMs } from "../voice/capabilities";
+import { BROWSER_RATE, hindiVoice, speakMs } from "../voice/capabilities";
 import { AGENT, STATE_WORD } from "../voice/agent";
 import { VoiceSphere } from "../voice/VoiceSphere";
 import { buildDemo, DEMO_NAME, nextResult } from "./demoTimeline";
@@ -12,16 +12,6 @@ const USER_MS = 2400;
 const GAP_MS = 500;
 
 type AudioMode = "checking" | "files" | "tts" | "silent";
-
-/** Browser voices known to be female. speechSynthesis exposes no gender, so names are the only hint. */
-const FEMALE = /(female|woman|swara|kalpana|lekha|heera|aditi|kajal|neerja|google हिन्दी|google hindi)/i;
-
-/** Sakshi's browser fallback voice: an hi-IN female voice when one exists, else any Hindi voice. */
-function hindiVoice(): SpeechSynthesisVoice | undefined {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return undefined;
-  const hi = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith("hi"));
-  return hi.find((v) => FEMALE.test(v.name)) ?? hi[0];
-}
 
 /**
  * Demo (design 7): the 22-line Ramesh script plays by itself in the call style. No mic, no keys.
@@ -83,6 +73,7 @@ export function Demo({ onClose }: { onClose: (name: string) => void }) {
       const v = hindiVoice();
       if (v) u.voice = v;
       u.lang = "hi-IN";
+      u.rate = BROWSER_RATE;
       u.onend = done;
       u.onerror = done;
       window.speechSynthesis.speak(u);

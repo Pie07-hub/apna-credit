@@ -21,20 +21,26 @@ export function CallBar({
   onCaptions,
   onOpen,
   onEnd,
-  micDisabled = true,
+  onMic,
+  micDisabled = !onMic,
+  analyser = null,
 }: {
   state: BarState;
   captions: boolean;
   onCaptions: () => void;
   onOpen?: () => void;
   onEnd: () => void;
+  /** Tap to talk: listen, finish the turn, or stop Sakshi and listen. */
+  onMic?: () => void;
   micDisabled?: boolean;
+  /** Mic level while listening, TTS level while speaking. */
+  analyser?: AnalyserNode | null;
 }) {
   const v = MAP[state];
   return (
     <div className="flex h-[76px] w-full items-center gap-2 rounded-[28px] border border-line bg-white px-3 py-2 text-deep shadow-[0_10px_28px_rgba(46,10,86,.14)]">
       <button type="button" onClick={onOpen} disabled={!onOpen} aria-label="कॉल पर लौटें" className="flex min-w-0 flex-1 items-center gap-2 text-left">
-        <VoiceSphere size={48} state={v.sphere} background="#FFFFFF" label="" />
+        <VoiceSphere size={48} state={v.sphere} background="#FFFFFF" label="" analyser={analyser} />
         <span className="min-w-0 whitespace-nowrap leading-tight">
           <AgentName size={17} tone="tint" />
           <span className="block text-[14px]" style={{ color: v.c }} role="status">
@@ -53,9 +59,11 @@ export function CallBar({
       </button>
       <button
         type="button"
+        onClick={onMic}
         disabled={micDisabled}
-        aria-label="माइक दबाकर बोलिए"
-        title={micDisabled ? "आवाज़ से बात अगले चरण में जुड़ेगी" : undefined}
+        aria-label={state === "listening" ? "बोलना पूरा हुआ" : state === "speaking" ? "बोलना रोकें और बोलिए" : "माइक दबाकर बोलिए"}
+        aria-pressed={state === "listening"}
+        title={micDisabled ? "इस ब्राउज़र में आवाज़ से जवाब नहीं हो सकता" : undefined}
         className="grid size-[46px] shrink-0 place-items-center rounded-full disabled:opacity-60"
         style={{ background: v.mic, color: v.ms }}
       >

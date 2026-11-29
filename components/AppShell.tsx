@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { newSession, step } from "@/lib/dialogue";
 import type { Door } from "@/lib/nlu";
 import { CallView } from "./call/CallView";
 import { CoinIcon, GovIcon, HistoryIcon, SparkIcon, VideoIcon } from "./Icons";
@@ -12,7 +13,8 @@ import { Welcome } from "./screens/Welcome";
 import { TranscriptView } from "./transcript/TranscriptView";
 import { Brand } from "./ui/Brand";
 import { useConversation } from "./useConversation";
-import { VOICE_INPUT_READY } from "./voice/capabilities";
+import { prefetchSpeech } from "./voice/speaker";
+import { useChain } from "./voice/status";
 
 type View = "welcome" | "home" | "schemes" | "call" | "transcript" | "demo";
 
@@ -35,17 +37,35 @@ export function AppShell() {
   const [schemeFocus, setSchemeFocus] = useState<string | undefined>();
 
   const view: View | "boot" = chosen ?? (seen === null ? "boot" : seen ? "home" : "welcome");
-  const fallback = callLive && !VOICE_INPUT_READY && conv.listened;
+  // Typing takes over when voice input is not possible (no mic, mic denied, no STT, two misses in a row).
+  const fallback = callLive && conv.inputMode === "text" && conv.listened;
   const go = (v: View) => setChosen(v);
+  const chain = useChain();
+  const { setHandsFree } = conv;
+
+  // Hands-free listening only on the call screen; the transcript view is tap to talk.
+  useEffect(() => setHandsFree(view === "call" && callLive), [view, callLive, setHandsFree]);
+
+  // Cache the Call start greeting's audio once the voice provider is known, so the first word is instant.
+  useEffect(() => {
+    if (view !== "home" || !chain.health) return;
+    const greet = step(newSession(), { type: "start", consented: true, userName: name }).replies[0];
+    if (greet) prefetchSpeech(greet.speak);
+  }, [view, chain.health, name]);
 
   const startCall = (opts: { door?: Door; schemeId?: string } = {}) => {
-    conv.send({ type: "start", consented: true, userName: name, ...opts });
+    // Consent was taken on Welcome. The mic permission is asked here, on the first call tap.
+    conv.startCall({ type: "start", consented: true, userName: name, ...opts });
     setCallLive(true);
     setSince(Date.now());
     go("call");
   };
-  const endCall = () => {
+  const stopCall = () => {
+    conv.endCall();
     setCallLive(false);
+  };
+  const endCall = () => {
+    stopCall();
     go(conv.items.length ? "transcript" : "home");
   };
   const leaveWelcome = (next: View) => {
@@ -58,7 +78,7 @@ export function AppShell() {
   };
   /** "सरकारी योजना" from Call start: the call ends and the schemes screen opens. */
   const toSchemes = () => {
-    setCallLive(false);
+    stopCall();
     openSchemes();
   };
   const starter = (a: StarterAction) => {
@@ -144,7 +164,7 @@ export function AppShell() {
             onTranscript={() => go("transcript")}
             onEnd={endCall}
             onHome={() => {
-              setCallLive(false);
+              stopCall();
               go("home");
             }}
             onSchemes={toSchemes}

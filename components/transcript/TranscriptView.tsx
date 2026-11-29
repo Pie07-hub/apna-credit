@@ -10,9 +10,11 @@ import { BackIcon, MicIcon, ShieldAlertIcon } from "../Icons";
 import type { AppItem, Conversation, Item } from "../useConversation";
 import { AGENT, STATE_WORD } from "../voice/agent";
 import { SphereStill } from "../voice/SphereStill";
+import { useChain } from "../voice/status";
+import { sttProvider } from "@/lib/voice/chain";
 
 const barState = (t: Conversation["turn"], fallback: boolean): BarState =>
-  t === "thinking" ? "thinking" : t === "speaking" ? "speaking" : fallback ? "error" : "listening";
+  t === "thinking" ? "thinking" : t === "speaking" ? "speaking" : fallback ? "error" : t === "listening" ? "listening" : "idle";
 
 /**
  * The transcript view (design 9 to 12): the same call, written down, with its cards.
@@ -40,6 +42,7 @@ export function TranscriptView({
   onSchemes: () => void;
 }) {
   const end = useRef<HTMLDivElement>(null);
+  const canTalk = sttProvider(useChain()) !== "text";
   const [safety, setSafety] = useState(false);
   const [captions, setCaptions] = useState(true);
   const latest = conv.batch;
@@ -101,7 +104,15 @@ export function TranscriptView({
 
       <div className="shrink-0 px-4 pb-[18px] pt-2">
         {callLive ? (
-          <CallBar state={barState(conv.turn, fallback)} captions={captions} onCaptions={() => setCaptions((c) => !c)} onOpen={onOpenCall} onEnd={onEnd} />
+          <CallBar
+            state={barState(conv.turn, fallback)}
+            captions={captions}
+            onCaptions={() => setCaptions((c) => !c)}
+            onOpen={onOpenCall}
+            onEnd={onEnd}
+            onMic={canTalk ? conv.tapMic : undefined}
+            analyser={conv.analyser}
+          />
         ) : (
           <CallButtonCompact onClick={onCallAgain} />
         )}

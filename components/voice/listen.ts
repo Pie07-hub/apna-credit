@@ -1,0 +1,230 @@
+"use client";
+
+// One listening turn. 1.5 s of silence after speech ends it; 15 s is the maximum (brief 4.2).
+//   Sarvam: MediaRecorder on the call's mic stream, silence from an AnalyserNode RMS, then POST /api/stt.
+//   Browser: Web Speech hi-IN with interim results for live captions.
+// No audio is kept: the recording is sent once and dropped.
+
+import { isDegrading, PROVIDER_TIMEOUT_MS } from "@/lib/voice/chain";
+import { speechRecognitionCtor } from "./capabilities";
+
+export const SILENCE_MS = 1500;
+export const MAX_TURN_MS = 15_000;
+
+export interface Heard {
+  text: string;
+  /** Upload plus transcription time (Sarvam only). */
+  sttMs?: number;
+}
+
+/** A provider failure the chain should act on. */
+export class VoiceError extends Error {
+  constructor(
+    readonly kind: "degrade" | "denied" | "miss",
+    readonly reason: string,
+  ) {
+    super(reason);
+  }
+}
+
+export interface Capture {
+  result: Promise<Heard>;
+  /** End the turn now and use what was heard. */
+  finish(): void;
+  /** Drop the turn (mute, barge-in, end call). result resolves with empty text. */
+  abort(): void;
+}
+
+// ---------- Web Speech ----------
+
+export function listenBrowser(onInterim: (t: string) => void): Capture {
+  const Ctor = speechRecognitionCtor();
+  if (!Ctor) return failed(new VoiceError("degrade", "no Web Speech"));
+  let finalText = "";
+  let interim = "";
+  let heard = false;
+  let lastAt = Date.now();
+  let done = false;
+  let aborted = false;
+  const deadline = Date.now() + MAX_TURN_MS;
+  let rec: ReturnType<typeof make> | null = null;
+  let resolve!: (h: Heard) => void;
+  let reject!: (e: Error) => void;
+  const result = new Promise<Heard>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+
+  const finish = () => {
+    if (done) return;
+    done = true;
+    clearInterval(tick);
+    try {
+      rec?.abort();
+    } catch {}
+    resolve({ text: aborted ? "" : `${finalText} ${interim}`.replace(/\s+/g, " ").trim() });
+  };
+
+  function make() {
+    const r = new Ctor!();
+    r.lang = "hi-IN";
+    r.continuous = true;
+    r.interimResults = true;
+    r.maxAlternatives = 1;
+    r.onresult = (e) => {
+      let fin = "";
+      let mid = "";
+      for (let i = 0; i < e.results.length; i++) {
+        const t = e.results[i][0].transcript;
+        if (e.results[i].isFinal) fin += ` ${t}`;
+        else mid += ` ${t}`;
+      }
+      finalText = fin.trim();
+      interim = mid.trim();
+      if (finalText || interim) {
+        heard = true;
+        lastAt = Date.now();
+        onInterim(`${finalText} ${interim}`.trim());
+      }
+    };
+    r.onerror = (e) => {
+      if (done) return;
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        done = true;
+        clearInterval(tick);
+        reject(new VoiceError("denied", e.error));
+      } else if (e.error === "network" || e.error === "audio-capture" || e.error === "language-not-supported") {
+        done = true;
+        clearInterval(tick);
+        reject(new VoiceError("degrade", e.error));
+      }
+      // "no-speech" and "aborted" end the session; onend decides what next.
+    };
+    r.onend = () => {
+      if (done) return;
+      // Chrome ends a session on its own after a pause. Keep listening until speech or the 15 s cap.
+      if (!heard && Date.now() < deadline - 500) {
+        rec = make();
+        try {
+          rec.start();
+          return;
+        } catch {}
+      }
+      finish();
+    };
+    return r;
+  }
+
+  const tick = setInterval(() => {
+    if (done) return;
+    if ((heard && Date.now() - lastAt >= SILENCE_MS) || Date.now() >= deadline) finish();
+  }, 100);
+
+  rec = make();
+  try {
+    rec.start();
+  } catch (e) {
+    clearInterval(tick);
+    return failed(new VoiceError("degrade", String(e)));
+  }
+  return {
+    result,
+    finish,
+    abort: () => {
+      aborted = true;
+      finish();
+    },
+  };
+}
+
+// ---------- Sarvam (recorded) ----------
+
+const SPEECH_RMS = 0.03;
+const SILENCE_RMS = 0.015;
+const MIN_SPEECH_MS = 150;
+
+function pickMime(): string | undefined {
+  for (const m of ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"]) {
+    if (MediaRecorder.isTypeSupported?.(m)) return m;
+  }
+  return undefined;
+}
+
+export function listenSarvam(stream: MediaStream, analyser: AnalyserNode | null): Capture {
+  const mime = pickMime();
+  let rec: MediaRecorder;
+  try {
+    rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  } catch (e) {
+    return failed(new VoiceError("degrade", `MediaRecorder: ${String(e)}`));
+  }
+  const chunks: Blob[] = [];
+  let aborted = false;
+  let stopped = false;
+  let speechMs = 0;
+  let quietSince = 0;
+  const startAt = Date.now();
+  const buf = analyser ? new Float32Array(analyser.fftSize) : null;
+
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    clearInterval(tick);
+    if (rec.state !== "inactive") rec.stop();
+  };
+
+  const tick = setInterval(() => {
+    const now = Date.now();
+    if (now - startAt >= MAX_TURN_MS) return stop();
+    if (!analyser || !buf) return;
+    analyser.getFloatTimeDomainData(buf);
+    let sum = 0;
+    for (const v of buf) sum += v * v;
+    const rms = Math.sqrt(sum / buf.length);
+    if (rms > SPEECH_RMS) {
+      speechMs += 50;
+      quietSince = 0;
+    } else if (rms < SILENCE_RMS && speechMs >= MIN_SPEECH_MS) {
+      quietSince ||= now;
+      if (now - quietSince >= SILENCE_MS) stop();
+    }
+  }, 50);
+
+  const result = new Promise<Heard>((resolve, reject) => {
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.onstop = async () => {
+      if (aborted || speechMs < MIN_SPEECH_MS) return resolve({ text: "" });
+      const blob = new Blob(chunks, { type: rec.mimeType || mime || "audio/webm" });
+      const form = new FormData();
+      form.append("audio", blob, "turn.webm");
+      const t0 = performance.now();
+      let res: Response;
+      try {
+        res = await fetch("/api/stt", { method: "POST", body: form, signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) });
+      } catch (e) {
+        return reject(new VoiceError("degrade", e instanceof Error && e.name === "TimeoutError" ? "timeout" : "network"));
+      }
+      if (res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { text?: string };
+        return resolve({ text: (body.text ?? "").trim(), sttMs: Math.round(performance.now() - t0) });
+      }
+      if (res.status === 503 || isDegrading(res.status)) return reject(new VoiceError("degrade", String(res.status)));
+      resolve({ text: "", sttMs: Math.round(performance.now() - t0) });
+    };
+  });
+  rec.start(250);
+  return {
+    result,
+    finish: stop,
+    abort: () => {
+      aborted = true;
+      stop();
+    },
+  };
+}
+
+function failed(e: Error): Capture {
+  const result = Promise.reject(e);
+  result.catch(() => {});
+  return { result, finish() {}, abort() {} };
+}
