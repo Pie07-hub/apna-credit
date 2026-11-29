@@ -42,6 +42,11 @@ describe("provider chain", () => {
     expect(llmAvailable(c)).toBe(false);
     expect(pillText(c)).toBe("Sarvam रुका, ब्राउज़र सुन रहा है");
   });
+  it("both down: the pill names both", () => {
+    let c = degrade({ ...initialChain(chrome), health: keyed }, "sarvam", "403");
+    c = degrade(c, "elevenlabs", "401");
+    expect(pillText(c)).toBe("Sarvam और ElevenLabs रुके, ब्राउज़र आवाज़ चल रही है");
+  });
   it("no Web Speech and no Hindi voice: text box and captions only", () => {
     const c = { ...initialChain({ webSpeech: false, hindiVoice: false, mediaRecorder: true }), health: keyless };
     expect(sttProvider(c)).toBe("text");

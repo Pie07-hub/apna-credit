@@ -74,6 +74,9 @@ export function pillText(c: Chain, short = false): string {
   const sttName = stt === "sarvam" ? "Sarvam" : "Browser";
   const ttsName = tts === "elevenlabs" ? "ElevenLabs" : "Browser";
   const stopped = (Object.keys(c.degraded) as Remote[]).filter((r) => r !== "llm" || !c.degraded.sarvam);
+  const sttDown = stopped.includes("sarvam") && stt !== "sarvam";
+  const ttsDown = stopped.includes("elevenlabs") && tts !== "elevenlabs";
+  if (sttDown && ttsDown) return `Sarvam और ElevenLabs रुके, ${stt === "browser" && tts === "browser" ? "ब्राउज़र आवाज़ चल रही है" : "लिखकर जवाब दीजिए"}`;
   if (stopped.includes("elevenlabs") && tts !== "elevenlabs") return `${NAME.elevenlabs} रुका, ${tts === "browser" ? "ब्राउज़र आवाज़ चल रही है" : "सिर्फ़ कैप्शन"}`;
   if (stopped.includes("sarvam") && stt !== "sarvam") return `${NAME.sarvam} रुका, ${stt === "browser" ? "ब्राउज़र सुन रहा है" : "लिखकर जवाब दीजिए"}`;
   if (sttName === "Browser" && ttsName === "Browser") {
