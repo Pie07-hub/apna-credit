@@ -53,7 +53,7 @@ export function TranscriptView({
   }, [conv.items.length]);
 
   return (
-    <div className="bg-sheet flex min-h-0 flex-1 flex-col">
+    <div className="bg-sheet flex min-h-0 flex-1 flex-col" data-turn={conv.turn} data-transcript>
       <header className="flex items-center gap-2.5 border-b border-line-2 bg-[rgba(251,250,254,.85)] px-4 pb-2.5 pt-3.5">
         <button type="button" onClick={onBack} aria-label="पीछे" className="grid size-10 place-items-center text-deep">
           <BackIcon className="size-[22px]" strokeWidth={2.2} />

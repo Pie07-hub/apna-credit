@@ -45,6 +45,9 @@ interface TurnTiming {
 
 const DEV = process.env.NODE_ENV === "development";
 
+/** How long the first listen waits for an answer to the mic permission prompt. */
+const MIC_WAIT_MS = 8000;
+
 /**
  * One call, in browser memory only. Every turn goes through the pure lib/dialogue reducer; the UI never
  * computes or rewrites a number. The voice loop: Sakshi speaks, then (hands-free on the call screen)
@@ -224,8 +227,15 @@ export function useConversation() {
 
   const listen = async () => {
     const my = ++token.current;
-    const m = await ensureMic();
+    // The first listen waits on the permission prompt. Rest meanwhile; if nobody answers in 8 s, type instead
+    // (a later "allow" still works: the call bar mic switches back to voice).
+    if (!micNow.current) setTurn("idle");
+    const m = await Promise.race([ensureMic(), new Promise<"wait">((r) => setTimeout(() => r("wait"), MIC_WAIT_MS))]);
     if (my !== token.current || !live.current) return;
+    if (m === "wait") {
+      setInputMode("text");
+      return setTurn("listening");
+    }
     const prov = sttProvider(getChain());
     if (!m || prov === "text") {
       setInputMode("text");

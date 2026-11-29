@@ -57,7 +57,7 @@ export function CallView(p: CallProps) {
 
   if (turn !== "thinking" && cards.some((c) => c.type === "readBack")) {
     return (
-      <Stage>
+      <Stage turn={turn}>
         <MiniHeader turn={turn} since={p.since} />
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
           <p className="mx-1.5 mt-5 text-[20px] leading-normal">
@@ -78,7 +78,7 @@ export function CallView(p: CallProps) {
 
   if (turn !== "thinking" && cards.some((c) => RESULT_CARDS.has(c.type))) {
     return (
-      <Stage>
+      <Stage turn={turn}>
         <MiniHeader turn={turn} since={p.since} />
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-4 pt-4">
           {cards.map((c, i) => (
@@ -104,7 +104,7 @@ export function CallView(p: CallProps) {
   const st = sphereState(turn);
   const callStart = last?.chips.includes(SCHEMES_CHIP) && turn !== "thinking";
   return (
-    <Stage>
+    <Stage turn={turn}>
       <header className="flex items-start justify-between px-5 pt-[18px]">
         <div className="leading-tight">
           <AgentName size={18} />
@@ -188,8 +188,12 @@ function StopSpeaking({ onClick }: { onClick: () => void }) {
   );
 }
 
-function Stage({ children }: { children: React.ReactNode }) {
-  return <div className="bg-callview flex min-h-0 flex-1 flex-col">{children}</div>;
+function Stage({ children, turn }: { children: React.ReactNode; turn: TurnState }) {
+  return (
+    <div className="bg-callview flex min-h-0 flex-1 flex-col" data-turn={turn}>
+      {children}
+    </div>
+  );
 }
 
 function MiniHeader({ turn, since }: { turn: TurnState; since: number }) {
@@ -259,7 +263,7 @@ function Fallback(p: CallProps & { captions: boolean; onCaptions: () => void }) 
   const showPad = keypadSlot(slot);
   const send = (t: string) => conv.send({ type: "text", text: t });
   return (
-    <div className="bg-sheet flex min-h-0 flex-1 flex-col">
+    <div className="bg-sheet flex min-h-0 flex-1 flex-col" data-turn={conv.turn} data-fallback>
       <header className="flex items-center gap-2.5 border-b border-line-2 bg-[rgba(251,250,254,.85)] px-4 pb-2.5 pt-3.5">
         <button type="button" onClick={p.onHome} aria-label="होम पर जाएँ" className="grid size-10 place-items-center text-deep">
           <BackIcon className="size-[22px]" strokeWidth={2.2} />
