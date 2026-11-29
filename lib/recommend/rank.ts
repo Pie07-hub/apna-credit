@@ -20,7 +20,7 @@ import {
   type SavingVsOffer,
 } from "../finance";
 import type { BusinessType, LenderType, Purpose } from "../nlu/slots";
-import { OPTIONS, SPEED_RANK, type OptionId, type OptionRecord } from "./options";
+import { ltvFor, OPTIONS, SPEED_RANK, type OptionId, type OptionRecord } from "./options";
 
 export interface RankInput {
   amount: number;
@@ -29,6 +29,17 @@ export interface RankInput {
   /** Days until the money is needed. 7 or fewer sorts by speed first. */
   urgencyDays?: number;
   hasGold?: boolean;
+  /** Rough values the user gave; unknown when not said. */
+  goldValue?: number;
+  hasFd?: boolean;
+  fdValue?: number;
+  hasProperty?: boolean;
+  /** How earlier formal loans went. */
+  history?: "ontime" | "late" | "never";
+  /** CIBIL band, never the number. */
+  score?: "high" | "mid" | "low";
+  /** Starting a new unit (PMEGP is worth asking about). */
+  newUnit?: boolean;
   /** Needed for affordability. Without it, options are ranked by cost only. */
   profile?: { dailyEarnings: number; dailyHousehold: number };
   /** Existing daily instalments (from Door 2 or the "koi aur loan" question). */
@@ -40,7 +51,21 @@ export interface RankInput {
   informal?: LoanTerms & { lenderName?: string };
 }
 
-export type Note = "personal_no_formal" | "svanidhi_subsidy" | "gold_loss" | "app_rbi_list" | "all_risky";
+export type Note =
+  | "personal_no_formal"
+  | "svanidhi_subsidy"
+  | "gold_loss"
+  | "app_rbi_list"
+  | "all_risky"
+  | "build_history"
+  | "secured_first"
+  | "unsecured_ok"
+  | "property_option"
+  | "property_not_needed"
+  | "pmegp";
+
+/** Property is worth mortgaging only for a large need. */
+export const PROPERTY_FLOOR = 500000;
 
 export interface RankedOption {
   id: OptionId;
@@ -92,6 +117,14 @@ function eligibility(o: OptionRecord, input: RankInput): { ok: true; months: num
   if (!e.purposes.includes(input.purpose)) return no();
   if (e.business_types && !(input.businessType && e.business_types.includes(input.businessType))) return no();
   if (e.requires_gold && !input.hasGold) return no();
+  if (e.requires_fd && !input.hasFd) return no();
+  if (e.requires_good_record && !(input.score !== "low" && input.history !== "late" && (input.history === "ontime" || input.score === "high"))) return no();
+  const value = o.collateral === "gold" ? input.goldValue : o.collateral === "fd" ? input.fdValue : undefined;
+  const ltv = ltvFor(o, input.amount);
+  if (value !== undefined && ltv && value * ltv < input.amount) {
+    const what = o.collateral === "fd" ? "FD" : "सोने";
+    return no(`आपकी ${what} से इतनी रकम नहीं बनेगी`, `Your ${o.collateral === "fd" ? "FD" : "gold"} doesn't cover this amount`);
+  }
   if (input.amount < o.min_amt || input.amount > o.max_amt) {
     return no(
       `ये ₹${formatINR(o.min_amt)} से ₹${formatINR(o.max_amt)} तक के लिए है`,
@@ -143,16 +176,17 @@ function price(o: OptionRecord, months: number[], input: RankInput): RankedOptio
     ladder,
     warnings: [],
   };
-  if (o.collateral === "gold" && o.ltv) {
-    r.goldNeeded = goldNeeded(input.amount, o.ltv);
+  const ltv = ltvFor(o, input.amount);
+  if (o.collateral === "gold" && ltv) {
+    r.goldNeeded = goldNeeded(input.amount, ltv);
     r.goldNeededDisplay = roundUpThousand(r.goldNeeded);
     r.warnings.push("gold_loss");
   }
   return r;
 }
 
-/** Collateral costs the user something too: prefer collateral-free when within 3 points. */
-const COLLATERAL_PENALTY = 3;
+/** Unlisted when the user simply does not have the thing: an "FD चाहिए" row would only be noise. */
+const QUIET = new Set<OptionId>(["fd_loan_bank", "bank_unsecured"]);
 
 export function rank(input: RankInput): RankResult {
   const notes: Note[] = [];
@@ -162,7 +196,7 @@ export function rank(input: RankInput): RankResult {
   for (const o of OPTIONS) {
     const e = eligibility(o, input);
     if (e.ok) priced.push(price(o, e.months, input));
-    else ineligible.push(e.reason);
+    else if (!QUIET.has(o.id)) ineligible.push(e.reason);
   }
 
   // Drop risky options unless nothing else is left.
@@ -170,23 +204,29 @@ export function rank(input: RankInput): RankResult {
   if (notRisky.length) priced = notRisky;
   else if (priced.length) notes.push("all_risky");
 
+  // Cheapest safe option first (yearly cost after any subsidy); on a tie, the pledged one first.
+  // After a late repayment, the secured options lead: they are the ones likely to be given.
   const urgent = input.urgencyDays !== undefined && input.urgencyDays <= 7;
-  const score = (p: RankedOption) => p.effectiveRatePct + (p.record.collateral === "none" ? 0 : COLLATERAL_PENALTY);
+  const secured = (p: RankedOption) => (p.record.collateral === "none" ? 1 : 0);
   priced.sort((a, b) => {
+    if (input.history === "late" && secured(a) !== secured(b)) return secured(a) - secured(b);
     if (urgent) {
       const s = SPEED_RANK[a.record.speed] - SPEED_RANK[b.record.speed];
       if (s !== 0) return s;
-      return a.effectiveRatePct - b.effectiveRatePct;
     }
-    const d = score(a) - score(b);
-    if (d !== 0) return d;
-    return (a.record.collateral === "none" ? 0 : 1) - (b.record.collateral === "none" ? 0 : 1);
+    return a.effectiveRatePct - b.effectiveRatePct || secured(a) - secured(b);
   });
   const options = priced.slice(0, 3);
 
   if (input.purpose === "personal" && !options.length) notes.push("personal_no_formal");
   if (options.some((o) => o.subsidyPct > 0)) notes.push("svanidhi_subsidy");
   if (options.some((o) => o.warnings.includes("gold_loss"))) notes.push("gold_loss");
+  // Credit history changes the advice in words only; there are no invented cut-offs.
+  if (input.history === "never" && options.some((o) => o.id === "mudra_shishu" || o.id === "pm_svanidhi")) notes.push("build_history");
+  if (input.history === "late" && options.some((o) => o.record.collateral !== "none")) notes.push("secured_first");
+  if (input.score === "high" && priced.some((o) => o.id === "bank_unsecured")) notes.push("unsecured_ok");
+  if (input.hasProperty) notes.push(input.amount > PROPERTY_FLOOR ? "property_option" : "property_not_needed");
+  if (input.newUnit && input.purpose === "business") notes.push("pmegp");
 
   const comparison: ComparisonRow[] = [];
   const affordFor = (daily: number) =>

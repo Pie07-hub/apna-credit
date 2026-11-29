@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { OPTIONS, rank, type RankInput } from "@/lib/recommend";
+import { ltvFor, OPTIONS, rank, refinance, type RankInput } from "@/lib/recommend";
+import { balance } from "@/lib/finance";
 import { detectPurpose } from "@/lib/nlu";
 import type { LoanTerms } from "@/lib/finance";
 
@@ -34,7 +35,7 @@ describe("options.json", () => {
         expect(o, `${o.id}.${k}`).toHaveProperty(k);
       }
       expect(["sample", "official-limit"]).toContain(o.source_status);
-      expect(o.last_checked).toBe("2026-11-28");
+      expect(o.last_checked).toMatch(/^2026-11-2[89]$/);
     }
   });
 });
@@ -116,10 +117,11 @@ describe("rank (brief 5.3)", () => {
     between(top.loan.instalment, 4395.7, 4395.9);
   });
 
-  it("without urgency, collateral-free Mudra beats gold within 3 points", () => {
+  it("a cheaper gold loan ranks above Mudra (secured first when cheaper), with the auction warning", () => {
     const r = rank({ amount: 50000, purpose: "business", businessType: "shop", hasGold: true });
-    expect(r.options[0].id).toBe("mudra_shishu");
-    expect(r.options[1].id).toBe("gold_loan_bank");
+    expect(r.options[0].id).toBe("gold_loan_bank");
+    expect(r.options[1].id).toBe("mudra_shishu");
+    expect(r.notes).toContain("gold_loss");
   });
 
   it("personal purpose with gold offers only the gold loan", () => {
@@ -145,5 +147,68 @@ describe("rank (brief 5.3)", () => {
     const r = rank({ amount: 50000, purpose: "business", businessType: "shop", profile: { dailyEarnings: 300, dailyHousehold: 280 } });
     expect(r.options[0].afford!.verdict).toBe("risky");
     expect(r.notes).toContain("all_risky");
+  });
+});
+
+describe("A5: assets and credit history", () => {
+  const base = { amount: 50000, purpose: "business" as const, businessType: "shop" as const, profile: { dailyEarnings: 1500, dailyHousehold: 600 } };
+
+  it("gold and an FD for ₹50,000: the FD loan first, then gold", () => {
+    const r = rank({ ...base, hasGold: true, hasFd: true, fdValue: 100000 });
+    expect(r.options.map((o) => o.id).slice(0, 2)).toEqual(["fd_loan_bank", "gold_loan_bank"]);
+    expect(r.options[0].ratePct).toBe(7.25);
+  });
+
+  it("an FD too small for the amount is listed as not enough, not offered", () => {
+    const r = rank({ ...base, hasFd: true, fdValue: 40000 });
+    expect(r.options.map((o) => o.id)).not.toContain("fd_loan_bank");
+  });
+
+  it("a vendor who has never borrowed gets SVANidhi or Mudra Shishu, to build a history", () => {
+    const r = rank({ amount: 15000, purpose: "business", businessType: "street_vendor", history: "never", profile: { dailyEarnings: 800, dailyHousehold: 400 } });
+    expect(["pm_svanidhi", "mudra_shishu"]).toContain(r.options[0].id);
+    expect(r.options.map((o) => o.id)).not.toContain("bank_unsecured");
+    expect(r.notes).toContain("build_history");
+  });
+
+  it("after a late repayment the secured option leads", () => {
+    const r = rank({ amount: 15000, purpose: "business", businessType: "street_vendor", history: "late", hasGold: true });
+    expect(r.options[0].record.collateral).toBe("gold");
+    expect(r.notes).toContain("secured_first");
+  });
+
+  it("a high score opens the unsecured bank loan; a low one does not", () => {
+    expect(rank({ ...base, amount: 200000, history: "ontime", score: "high" }).options.map((o) => o.id)).toContain("bank_unsecured");
+    expect(rank({ ...base, amount: 200000, history: "ontime", score: "low" }).options.map((o) => o.id)).not.toContain("bank_unsecured");
+    expect(rank({ ...base, amount: 200000 }).options.map((o) => o.id)).not.toContain("bank_unsecured");
+  });
+
+  it("property is mentioned only above ₹5 lakh", () => {
+    expect(rank({ ...base, hasProperty: true }).notes).toContain("property_not_needed");
+    expect(rank({ ...base, amount: 600000, hasProperty: true }).notes).toContain("property_option");
+  });
+
+  it("gold loan-to-value follows the RBI tiers", () => {
+    const o = OPTIONS.find((x) => x.id === "gold_loan_bank")!;
+    expect([ltvFor(o, 250000), ltvFor(o, 300000), ltvFor(o, 600000)]).toEqual([0.85, 0.8, 0.75]);
+  });
+});
+
+describe("A5: refinancing a running loan", () => {
+  const pappuTerms = { principal: 20000, fees: 0, instalment: 220, frequency: "daily" as const, count: 100, paid: 62 };
+  const bal = balance(pappuTerms)!;
+
+  it("prices the cheapest switch and what it saves, in rupees", () => {
+    const r = refinance(pappuTerms, bal, {}, true)!;
+    expect(r.optionId).toBe("mudra_shishu");
+    expect(r.payoff).toBeGreaterThan(7900);
+    expect(r.payoff).toBeLessThan(bal.remainingAmount);
+    expect(r.saving).toBeGreaterThan(100);
+    expect(r.saving).toBeLessThan(400);
+  });
+
+  it("uses the FD first when there is one, and nothing when there is no option", () => {
+    expect(refinance(pappuTerms, bal, { hasFd: true, hasGold: true }, true)!.optionId).toBe("fd_loan_bank");
+    expect(refinance(pappuTerms, bal, {}, false)).toBeNull();
   });
 });

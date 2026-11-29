@@ -52,6 +52,10 @@ export function Options({ card, subtitles }: { card: OptionsCard; subtitles: boo
               <span>{COLLATERAL_HI[top.record.collateral]}</span>
               <span>{SPEED_HI[top.record.speed]}</span>
             </div>
+            <p className="mt-1.5 text-[14px] text-ink-2" data-testid="why">
+              {top.record.why_hi}
+              {subtitles && <span className="block text-[12px] text-ink-3">{top.record.why_en}</span>}
+            </p>
             {top.goldNeededDisplay !== undefined && (
               <p className="mt-1.5 text-[14px] text-tight">
                 लगभग <span className="num">{amt(top.goldNeededDisplay)}</span> के गहने गिरवी रखने होंगे
@@ -62,11 +66,14 @@ export function Options({ card, subtitles }: { card: OptionsCard; subtitles: boo
         )}
 
         {rest.map((o) => (
-          <div key={o.id} className="mt-2.5 flex items-center justify-between gap-2 rounded-[14px] border border-line px-3 py-2.5 text-[14px]">
-            <span>
-              <b>{o.record.name_hi}</b> · <span className="num">≈{rate(o.effectiveRatePct)}</span> हर ₹100 / साल
-            </span>
-            <span className="num">रोज़ ≈{inst(o.loan.dailyEquivalent)}</span>
+          <div key={o.id} className="mt-2.5 rounded-[14px] border border-line px-3 py-2.5 text-[14px]">
+            <div className="flex items-center justify-between gap-2">
+              <span>
+                <b>{o.record.name_hi}</b> · <span className="num">≈{rate(o.effectiveRatePct)}</span> हर ₹100 / साल
+              </span>
+              <span className="num shrink-0">रोज़ ≈{inst(o.loan.dailyEquivalent)}</span>
+            </div>
+            <p className="mt-0.5 text-[13px] text-ink-2">{subtitles ? o.record.why_en : o.record.why_hi}</p>
           </div>
         ))}
 
@@ -82,7 +89,8 @@ export function Options({ card, subtitles }: { card: OptionsCard; subtitles: boo
         {rank.comparison.length > 0 && (
           <>
             <div className="mt-3 text-[12px] font-semibold tracking-wide text-ink-4">
-              सिर्फ़ तुलना के लिए{subtitles && " · comparison only"}
+              {rank.comparison.every((c) => c.lenderType === "bank" || c.lenderType === "nbfc") ? "सिर्फ़ तुलना के लिए" : "इनसे बचिए, असली सालाना लागत"}
+              {subtitles && " · avoid: their real yearly cost"}
             </div>
             <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 text-[15px] text-ink-2">
               {rank.comparison.map((c, i) => {

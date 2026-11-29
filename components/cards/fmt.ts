@@ -67,7 +67,7 @@ export const SPEED_HI: Record<Speed, string> = {
   days_to_weeks: "कुछ दिन से कुछ हफ़्ते",
   weeks: "कुछ हफ़्ते",
 };
-export const COLLATERAL_HI = { none: "बिना गारंटी", gold: "सोना गिरवी" } as const;
+export const COLLATERAL_HI = { none: "बिना गारंटी", gold: "सोना गिरवी", fd: "FD के बदले" } as const;
 export const SPEED_EN: Record<Speed, string> = {
   same_day: "Same day",
   days_to_weeks: "A few days to weeks",

@@ -3,7 +3,7 @@
 import raw from "../../data/options.json";
 import type { BusinessType, Purpose } from "../nlu/slots";
 
-export type OptionId = "mudra_shishu" | "mudra_kishore" | "pm_svanidhi" | "gold_loan_bank";
+export type OptionId = "fd_loan_bank" | "mudra_shishu" | "mudra_kishore" | "pm_svanidhi" | "gold_loan_bank" | "bank_unsecured";
 export type Speed = "same_day" | "days_to_weeks" | "weeks";
 
 export interface OptionRecord {
@@ -21,13 +21,17 @@ export interface OptionRecord {
   tranches?: { max_amt: number; months: number }[];
   first_time_max?: number;
   ltv?: number;
-  collateral: "none" | "gold";
+  collateral: "none" | "gold" | "fd";
+  /** Loan-to-value by loan size (RBI gold directions, 2025). The last tier has no max. */
+  ltv_tiers?: { max_amt?: number; ltv: number }[];
+  why_hi: string;
+  why_en: string;
   speed: Speed;
   docs: string[];
   docs_en: string[];
   where_hi: string;
   where_en: string;
-  eligibility: { purposes: Purpose[]; business_types?: BusinessType[]; requires_gold?: boolean };
+  eligibility: { purposes: Purpose[]; business_types?: BusinessType[]; requires_gold?: boolean; requires_fd?: boolean; requires_good_record?: boolean };
   ineligible_hi: string;
   ineligible_en: string;
   source_url: string;
@@ -45,3 +49,8 @@ export function getOption(id: OptionId): OptionRecord {
 }
 
 export const SPEED_RANK: Record<Speed, number> = { same_day: 0, days_to_weeks: 1, weeks: 2 };
+
+/** Share of the asset's value a lender may give for a loan of this size. */
+export function ltvFor(o: OptionRecord, amount: number): number | undefined {
+  return o.ltv_tiers?.find((t) => t.max_amt === undefined || amount <= t.max_amt)?.ltv ?? o.ltv;
+}

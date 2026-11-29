@@ -2,6 +2,53 @@
   "_comment": "Formal options Apna Credit can point to. Every rate here is a SAMPLE for comparison, not a bank quote: 'Sample rate, bank se pakka karein'. Amount limits marked official-limit come from the scheme pages; re-verify everything listed in notes before launch.",
   "options": [
     {
+      "id": "fd_loan_bank",
+      "name_hi": "FD पर लोन",
+      "name_en": "Loan against your FD",
+      "min_amt": 1,
+      "max_amt": 10000000,
+      "rate_min": 7.25,
+      "rate_max": 7.25,
+      "subsidy_pct": 0,
+      "fee_pct_sample": 0,
+      "tenure_months": [
+        12
+      ],
+      "ltv": 0.9,
+      "collateral": "fd",
+      "speed": "same_day",
+      "docs": [
+        "आधार कार्ड",
+        "पैन कार्ड",
+        "FD की रसीद या जानकारी"
+      ],
+      "docs_en": [
+        "Aadhaar card",
+        "PAN card",
+        "FD receipt or details"
+      ],
+      "where_hi": "जिस बैंक में FD है, वहीं FD पर लोन या ओवरड्राफ़्ट पूछिए",
+      "where_en": "Ask your FD's bank for a loan or overdraft against it",
+      "eligibility": {
+        "purposes": [
+          "business",
+          "personal"
+        ],
+        "requires_fd": true
+      },
+      "ineligible_hi": "इसके लिए बैंक में FD चाहिए",
+      "ineligible_en": "This needs a fixed deposit",
+      "why_hi": "FD टूटती नहीं, और ब्याज सबसे कम",
+      "why_en": "Your FD stays, and the interest is lowest",
+      "source_url": "https://sbi.co.in/web/yono/loan-against-fixed-deposit",
+      "source_status": "sample",
+      "last_checked": "2026-11-29",
+      "notes": [
+        "SBI: overdraft against FD at 1% above the deposit rate, up to 90% of the FD value.",
+        "Sample rate = SBI 1 to 2 year retail deposit rate 6.25% (w.e.f. 15-12-2025, https://sbi.co.in/web/interest-rates/deposit-rates/retail-domestic-term-deposits) plus 1%."
+      ]
+    },
+    {
       "id": "mudra_shishu",
       "name_hi": "मुद्रा शिशु लोन",
       "name_en": "Mudra Shishu loan",
@@ -11,20 +58,43 @@
       "rate_max": 12,
       "subsidy_pct": 0,
       "fee_pct_sample": 0,
-      "tenure_months": [12, 18, 24],
+      "tenure_months": [
+        12,
+        18,
+        24
+      ],
       "collateral": "none",
       "speed": "days_to_weeks",
-      "docs": ["आधार कार्ड", "पैन कार्ड", "बैंक पासबुक", "दुकान का कोई सबूत, जैसे उद्यम रजिस्ट्रेशन"],
-      "docs_en": ["Aadhaar card", "PAN card", "bank passbook", "proof of your shop such as Udyam registration"],
+      "docs": [
+        "आधार कार्ड",
+        "पैन कार्ड",
+        "बैंक पासबुक",
+        "दुकान का कोई सबूत, जैसे उद्यम रजिस्ट्रेशन"
+      ],
+      "docs_en": [
+        "Aadhaar card",
+        "PAN card",
+        "bank passbook",
+        "proof of your shop such as Udyam registration"
+      ],
       "where_hi": "अपने बैंक की ब्रांच में मुद्रा शिशु लोन माँगिए",
       "where_en": "Ask for a Mudra Shishu loan at your bank branch",
-      "eligibility": { "purposes": ["business"] },
+      "eligibility": {
+        "purposes": [
+          "business"
+        ]
+      },
       "ineligible_hi": "मुद्रा सिर्फ़ दुकान या काम के लिए है",
       "ineligible_en": "Mudra is only for a shop or business",
       "source_url": "https://www.mudra.org.in/",
       "source_status": "official-limit",
       "last_checked": "2026-11-28",
-      "notes": ["VERIFY: sample rate range 9 to 12 percent", "VERIFY: Shishu limit up to 50,000 under PMMY"]
+      "notes": [
+        "VERIFY: sample rate range 9 to 12 percent",
+        "VERIFY: Shishu limit up to 50,000 under PMMY"
+      ],
+      "why_hi": "बिना गारंटी, सरकारी योजना",
+      "why_en": "No collateral, government scheme"
     },
     {
       "id": "mudra_kishore",
@@ -36,20 +106,45 @@
       "rate_max": 12,
       "subsidy_pct": 0,
       "fee_pct_sample": 0,
-      "tenure_months": [12, 18, 24],
+      "tenure_months": [
+        12,
+        18,
+        24
+      ],
       "collateral": "none",
       "speed": "weeks",
-      "docs": ["आधार कार्ड", "पैन कार्ड", "बैंक पासबुक", "दुकान का कोई सबूत, जैसे उद्यम रजिस्ट्रेशन", "पिछले 6 महीने का बैंक स्टेटमेंट"],
-      "docs_en": ["Aadhaar card", "PAN card", "bank passbook", "proof of your shop such as Udyam registration", "bank statement for the last 6 months"],
+      "docs": [
+        "आधार कार्ड",
+        "पैन कार्ड",
+        "बैंक पासबुक",
+        "दुकान का कोई सबूत, जैसे उद्यम रजिस्ट्रेशन",
+        "पिछले 6 महीने का बैंक स्टेटमेंट"
+      ],
+      "docs_en": [
+        "Aadhaar card",
+        "PAN card",
+        "bank passbook",
+        "proof of your shop such as Udyam registration",
+        "bank statement for the last 6 months"
+      ],
       "where_hi": "अपने बैंक की ब्रांच में मुद्रा किशोर लोन माँगिए",
       "where_en": "Ask for a Mudra Kishore loan at your bank branch",
-      "eligibility": { "purposes": ["business"] },
+      "eligibility": {
+        "purposes": [
+          "business"
+        ]
+      },
       "ineligible_hi": "मुद्रा सिर्फ़ दुकान या काम के लिए है",
       "ineligible_en": "Mudra is only for a shop or business",
       "source_url": "https://www.mudra.org.in/",
       "source_status": "official-limit",
       "last_checked": "2026-11-28",
-      "notes": ["VERIFY: sample rate 12 percent", "VERIFY: Kishore range 50,001 to 5,00,000 under PMMY"]
+      "notes": [
+        "VERIFY: sample rate 12 percent",
+        "VERIFY: Kishore range 50,001 to 5,00,000 under PMMY"
+      ],
+      "why_hi": "बिना गारंटी, सरकारी योजना",
+      "why_en": "No collateral, government scheme"
     },
     {
       "id": "pm_svanidhi",
@@ -61,20 +156,48 @@
       "rate_max": 12,
       "subsidy_pct": 7,
       "fee_pct_sample": 0,
-      "tenure_months": [12],
+      "tenure_months": [
+        12
+      ],
       "tranches": [
-        { "max_amt": 15000, "months": 12 },
-        { "max_amt": 25000, "months": 18 },
-        { "max_amt": 50000, "months": 36 }
+        {
+          "max_amt": 15000,
+          "months": 12
+        },
+        {
+          "max_amt": 25000,
+          "months": 18
+        },
+        {
+          "max_amt": 50000,
+          "months": 36
+        }
       ],
       "first_time_max": 15000,
       "collateral": "none",
       "speed": "days_to_weeks",
-      "docs": ["आधार कार्ड", "वेंडिंग सर्टिफ़िकेट या नगर निगम की सिफ़ारिश का पत्र", "बैंक पासबुक", "आधार से जुड़ा मोबाइल नंबर"],
-      "docs_en": ["Aadhaar card", "vending certificate or a letter of recommendation from the municipal body", "bank passbook", "mobile number linked to Aadhaar"],
+      "docs": [
+        "आधार कार्ड",
+        "वेंडिंग सर्टिफ़िकेट या नगर निगम की सिफ़ारिश का पत्र",
+        "बैंक पासबुक",
+        "आधार से जुड़ा मोबाइल नंबर"
+      ],
+      "docs_en": [
+        "Aadhaar card",
+        "vending certificate or a letter of recommendation from the municipal body",
+        "bank passbook",
+        "mobile number linked to Aadhaar"
+      ],
       "where_hi": "अपने बैंक की ब्रांच या नगर निगम के दफ़्तर में पीएम स्वनिधि के बारे में पूछिए",
       "where_en": "Ask about PM SVANidhi at your bank branch or the municipal office",
-      "eligibility": { "purposes": ["business"], "business_types": ["street_vendor"] },
+      "eligibility": {
+        "purposes": [
+          "business"
+        ],
+        "business_types": [
+          "street_vendor"
+        ]
+      },
       "ineligible_hi": "ये ठेला या रेहड़ी वालों के लिए है",
       "ineligible_en": "This is for street vendors (thela, rehri)",
       "source_url": "https://pmsvanidhi.mohua.gov.in/",
@@ -85,33 +208,120 @@
         "7 percent a year interest subsidy on timely repayment",
         "VERIFY: tranche 3 tenure (36 months used as a sample)",
         "Later tranches open only after repaying the earlier one on time"
-      ]
+      ],
+      "why_hi": "ठेले-रेहड़ी के लिए, समय पर भरने पर ब्याज वापस",
+      "why_en": "For vendors; interest back on timely repayment"
     },
     {
       "id": "gold_loan_bank",
       "name_hi": "बैंक का गोल्ड लोन",
       "name_en": "Bank gold loan",
       "min_amt": 1,
-      "max_amt": 250000,
+      "max_amt": 1000000,
       "rate_min": 9,
       "rate_max": 10,
       "subsidy_pct": 0,
       "fee_pct_sample": 0,
-      "tenure_months": [12],
+      "tenure_months": [
+        12
+      ],
       "ltv": 0.85,
       "collateral": "gold",
       "speed": "same_day",
-      "docs": ["आधार कार्ड", "पैन कार्ड", "सोने के गहने", "बैंक पासबुक"],
-      "docs_en": ["Aadhaar card", "PAN card", "gold jewellery", "bank passbook"],
+      "docs": [
+        "आधार कार्ड",
+        "पैन कार्ड",
+        "सोने के गहने",
+        "बैंक पासबुक"
+      ],
+      "docs_en": [
+        "Aadhaar card",
+        "PAN card",
+        "gold jewellery",
+        "bank passbook"
+      ],
       "where_hi": "अपने बैंक की ब्रांच में गोल्ड लोन के बारे में पूछिए",
       "where_en": "Ask about a gold loan at your bank branch",
-      "eligibility": { "purposes": ["business", "personal"], "requires_gold": true },
+      "eligibility": {
+        "purposes": [
+          "business",
+          "personal"
+        ],
+        "requires_gold": true
+      },
       "ineligible_hi": "इसके लिए सोने के गहने चाहिए",
       "ineligible_en": "This needs gold jewellery",
-      "source_url": "https://www.rbi.org.in/",
+      "source_url": "https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12859",
       "source_status": "sample",
-      "last_checked": "2026-11-28",
-      "notes": ["VERIFY: 85 percent loan-to-value for loans up to 2.5 lakh", "VERIFY: sample rate 10 percent"]
+      "last_checked": "2026-11-29",
+      "notes": [
+        "RBI (Lending Against Gold and Silver Collateral) Directions, 2025, para 19: loan-to-value up to 85% for total consumption loans up to 2.5 lakh, 80% above 2.5 to 5 lakh, 75% above 5 lakh. The table covers consumption loans; income-generating loans have no tier there.",
+        "Gold can be auctioned on default after notice (paras 37 to 43).",
+        "VERIFY: sample rate 10 percent; 10 lakh ceiling is our sample cap"
+      ],
+      "why_hi": "जल्दी मिलता है, पर किस्त न भरी तो सोना नीलाम हो सकता है",
+      "why_en": "Quick, but the gold can be auctioned if unpaid",
+      "ltv_tiers": [
+        {
+          "max_amt": 250000,
+          "ltv": 0.85
+        },
+        {
+          "max_amt": 500000,
+          "ltv": 0.8
+        },
+        {
+          "ltv": 0.75
+        }
+      ]
+    },
+    {
+      "id": "bank_unsecured",
+      "name_hi": "बैंक का बिना गारंटी लोन",
+      "name_en": "Bank or NBFC unsecured loan",
+      "min_amt": 10000,
+      "max_amt": 1000000,
+      "rate_min": 10,
+      "rate_max": 15,
+      "subsidy_pct": 0,
+      "fee_pct_sample": 0,
+      "tenure_months": [
+        12,
+        24
+      ],
+      "collateral": "none",
+      "speed": "days_to_weeks",
+      "docs": [
+        "आधार कार्ड",
+        "पैन कार्ड",
+        "बैंक स्टेटमेंट",
+        "कमाई का सबूत"
+      ],
+      "docs_en": [
+        "Aadhaar card",
+        "PAN card",
+        "bank statement",
+        "proof of income"
+      ],
+      "where_hi": "अपने बैंक में पर्सनल या बिज़नेस लोन की दर पूछिए",
+      "where_en": "Ask your bank for its personal or business loan rate",
+      "eligibility": {
+        "purposes": [
+          "business",
+          "personal"
+        ],
+        "requires_good_record": true
+      },
+      "ineligible_hi": "इसके लिए समय पर चुकाने का अच्छा record चाहिए",
+      "ineligible_en": "This needs a good repayment record",
+      "why_hi": "कुछ गिरवी नहीं, पर ब्याज ज़्यादा; अच्छे record पर मिलता है",
+      "why_en": "No collateral, higher rate; needs a good record",
+      "source_url": "https://sbi.co.in/web/interest-rates/interest-rates/loan-schemes-interest-rates/personal-loans-schemes",
+      "source_status": "sample",
+      "last_checked": "2026-11-29",
+      "notes": [
+        "SBI personal loans: 10.00% to 15.00% effective rate (w.e.f. 15-12-2025). The sample uses the top of the range."
+      ]
     }
   ]
 }
