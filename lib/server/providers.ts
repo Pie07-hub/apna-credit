@@ -67,7 +67,9 @@ export async function sarvamStt(env: ServerEnv, audio: Blob, filename: string): 
   return typeof body.transcript === "string" ? body.transcript : "";
 }
 
-const settingsCache = new Map<string, Promise<Record<string, unknown>>>();
+// On globalThis: Next may give /api/health and /api/tts separate copies of this module.
+const g = globalThis as { __apnaVoiceSettings?: Map<string, Promise<Record<string, unknown>>> };
+const settingsCache = (g.__apnaVoiceSettings ??= new Map<string, Promise<Record<string, unknown>>>());
 let settingsWarned = false;
 
 /**
