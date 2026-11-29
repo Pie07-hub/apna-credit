@@ -26,8 +26,14 @@ async function call(provider: string, url: string, init: RequestInit): Promise<R
     throw new UpstreamError(timeout ? 504 : 502, provider);
   }
   if (!res.ok) {
-    // Drain the body so the connection is reused; never pass upstream text on.
-    await res.body?.cancel().catch(() => {});
+    // Never pass upstream text to the browser. In development, log the reason to the server console
+    // (provider error bodies carry a status and message, not the key) so a bad key or voice is easy to spot.
+    if (process.env.NODE_ENV === "development") {
+      const why = await res.text().catch(() => "");
+      console.warn(`[${provider}] upstream ${res.status}: ${why.replace(/\s+/g, " ").slice(0, 300)}`);
+    } else {
+      await res.body?.cancel().catch(() => {});
+    }
     throw new UpstreamError(res.status, provider);
   }
   return res;
