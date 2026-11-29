@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { transcriptText } from "@/lib/voice/transcript";
 import { CardView, isVisible } from "../cards/CardView";
 import { Safety } from "../cards/Safety";
 import { CallBar, type BarState } from "../call/CallBar";
 import { CallButtonCompact } from "../call/CallButton";
-import { Pills, SCHEMES_CHIP } from "../call/CallView";
+import { Chips } from "../call/Chips";
 import { BackIcon, MicIcon, ShieldAlertIcon } from "../Icons";
 import type { AppItem, Conversation, Item } from "../useConversation";
 import { AGENT, STATE_WORD } from "../voice/agent";
@@ -29,7 +30,6 @@ export function TranscriptView({
   onOpenCall,
   onEnd,
   onCallAgain,
-  onSchemes,
 }: {
   conv: Conversation;
   callLive: boolean;
@@ -39,7 +39,6 @@ export function TranscriptView({
   onOpenCall: () => void;
   onEnd: () => void;
   onCallAgain: () => void;
-  onSchemes: () => void;
 }) {
   const end = useRef<HTMLDivElement>(null);
   const canTalk = sttProvider(useChain()) !== "text";
@@ -63,6 +62,7 @@ export function TranscriptView({
           <span className="block text-[18px] font-bold text-deep">कॉल की बातचीत</span>
           <span className="text-[13px] text-ink-3">जो बोला गया, वही यहाँ लिखा है</span>
         </span>
+        {process.env.NODE_ENV === "development" && <CopyTranscript items={conv.items} />}
         <button
           type="button"
           onClick={() => setSafety((s) => !s)}
@@ -97,7 +97,7 @@ export function TranscriptView({
             {AGENT} {STATE_WORD.thinking}
           </p>}
         {callLive && conv.turn !== "thinking" && !conv.last?.cards.some((c) => c.type === "readBack") && (
-          <Pills reply={conv.last} align="start" onPick={(t) => (t === SCHEMES_CHIP ? onSchemes() : conv.send({ type: "text", text: t }))} />
+          <Chips reply={conv.last} align="start" onPick={(t) => conv.send({ type: "text", text: t })} />
         )}
         <div ref={end} />
       </main>
@@ -156,5 +156,24 @@ function AgentLine({ item, subtitles, actions }: { item: AppItem; subtitles: boo
         <CardView key={i} card={c} subtitles={subtitles} actions={actions} />
       ))}
     </div>
+  );
+}
+
+/**
+ * Development only: copy the call (already redacted) and per-turn timings to the clipboard, so a test
+ * call can be reviewed. Nothing is written to disk or the server. Not in production builds.
+ */
+function CopyTranscript({ items }: { items: Item[] }) {
+  const [done, setDone] = useState(false);
+  const copy = async () => {
+    const timings = (window as unknown as { __apnaTimings?: Record<string, unknown>[] }).__apnaTimings ?? [];
+    await navigator.clipboard.writeText(transcriptText(items, timings));
+    setDone(true);
+    setTimeout(() => setDone(false), 2000);
+  };
+  return (
+    <button type="button" onClick={copy} className="h-11 rounded-full border border-dashed border-ink-3 bg-white px-3 text-[13px] text-ink-2">
+      {done ? "Copied" : "Copy transcript"}
+    </button>
   );
 }

@@ -150,3 +150,14 @@ describe("live captions are redacted", async () => {
     expect(safeCaption("बीस हज़ार, रोज़ 220, ₹1,50,000")).toBe("बीस हज़ार, रोज़ 220, ₹1,50,000");
   });
 });
+
+describe("A6: copy transcript text", () => {
+  it("lists turns and timings", async () => {
+    const { transcriptText } = await import("../transcript");
+    const t = transcriptText(
+      [{ who: "user", via: "voice", text: "पुराना लोन" }, { who: "app", reply: { display: "कितने पैसे लिए थे?" } }],
+      [{ stt: "sarvam", sttMs: 300, tts: "elevenlabs", toFirstAudioMs: 420, understandMs: undefined }],
+    );
+    expect(t).toBe("आप (voice): पुराना लोन\nसाक्षी: कितने पैसे लिए थे?\n\nTimings (ms) per turn:\n1. stt=sarvam sttMs=300 tts=elevenlabs toFirstAudioMs=420");
+  });
+});

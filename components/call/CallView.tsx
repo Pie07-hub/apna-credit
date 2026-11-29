@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { sttProvider } from "@/lib/voice/chain";
-import type { Reply, SlotKey } from "@/lib/dialogue";
+import type { SlotKey } from "@/lib/dialogue";
 import { CardView, isVisible } from "../cards/CardView";
 import { BackIcon, SendIcon } from "../Icons";
 import { EnToggle } from "../ui/Brand";
@@ -13,6 +13,7 @@ import { useChain } from "../voice/status";
 import { VoiceSphere, type SphereState } from "../voice/VoiceSphere";
 import { CallBar, type BarState } from "./CallBar";
 import { CallControls } from "./CallControls";
+import { Chips } from "./Chips";
 import { CallTimer } from "./CallTimer";
 import { KeypadSheet, keypadSlot } from "./KeypadSheet";
 import { Waveform } from "./Waveform";
@@ -27,12 +28,8 @@ export interface CallProps {
   onTranscript: () => void;
   onEnd: () => void;
   onHome: () => void;
-  /** The "सरकारी योजना" quick reply opens the schemes screen. */
-  onSchemes: () => void;
 }
 
-/** Quick replies the UI handles itself instead of sending to the machine. */
-export const SCHEMES_CHIP = "सरकारी योजना";
 
 /** Sphere state from the call (HANDOFF §5). While typing on Fallback with nothing pending the sphere rests. */
 const sphereState = (t: TurnState, fallback = false): SphereState => (t === "idle" ? "idle" : t === "listening" && fallback ? "idle" : t);
@@ -90,7 +87,7 @@ export function CallView(p: CallProps) {
               {p.subtitles && <span className="mt-1 block text-[14px] text-ink-3">{last.en}</span>}
             </p>
           )}
-          <Pills reply={last} onPick={(t) => (t === SCHEMES_CHIP ? p.onSchemes() : conv.send({ type: "text", text: t }))} />
+          <Chips reply={last} onPick={(t) => conv.send({ type: "text", text: t })} />
         </div>
         {controls}
       </Stage>
@@ -99,10 +96,9 @@ export function CallView(p: CallProps) {
 
   if (p.fallback && turn !== "thinking") return <Fallback {...p} captions={captions} onCaptions={() => setCaptions((c) => !c)} />;
 
-  // Listening and Call start (design 4.1, screens 4 and 5): sphere, status, waveform, captions, controls.
-  // Call start adds its 3 quick replies under the caption.
+  // Listening and Call start (design 4.1, screens 4 and 5): sphere, status, waveform, captions, controls,
+  // and the quick replies for the question just asked.
   const st = sphereState(turn);
-  const callStart = last?.chips.includes(SCHEMES_CHIP) && turn !== "thinking";
   return (
     <Stage turn={turn}>
       <header className="flex items-start justify-between px-5 pt-[18px]">
@@ -152,18 +148,9 @@ export function CallView(p: CallProps) {
               {conv.interim}
             </p>
           )}
-          {callStart && last && (
-            <div className="mt-3.5 flex flex-wrap justify-center gap-2" role="group" aria-label="जल्दी जवाब">
-              {last.chips.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => (c === SCHEMES_CHIP ? p.onSchemes() : conv.send({ type: "text", text: c }))}
-                  className="h-10 rounded-full border-[1.5px] border-[#CFC4F2] bg-white px-3.5 text-[16px] font-semibold text-primary-2"
-                >
-                  {c}
-                </button>
-              ))}
+          {turn !== "thinking" && last && (
+            <div className="mt-3.5">
+              <Chips reply={last} onPick={(t) => conv.send({ type: "text", text: t })} />
             </div>
           )}
         </div>
@@ -224,24 +211,6 @@ function BoldQuestion({ text }: { text: string }) {
   );
 }
 
-export function Pills({ reply, onPick, align = "center" }: { reply?: Reply; onPick: (t: string) => void; align?: "center" | "start" }) {
-  if (!reply?.chips.length) return null;
-  return (
-    <div className={`flex flex-wrap gap-2 ${align === "center" ? "justify-center" : ""}`} role="group" aria-label="जल्दी जवाब">
-      {reply.chips.map((c, i) => (
-        <button
-          key={c}
-          type="button"
-          onClick={() => onPick(c)}
-          className={`h-11 rounded-full bg-white px-4 text-[15px] ${i === 0 ? "border-[1.5px] border-primary font-semibold text-primary" : "border border-line text-ink"}`}
-        >
-          {c}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function actionsFor(p: CallProps, active: boolean) {
   return {
     active,
@@ -292,20 +261,7 @@ function Fallback(p: CallProps & { captions: boolean; onCaptions: () => void }) 
               </div>
             </div>
           )}
-          {last && last.chips.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {last.chips.map((c, i) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => (c === SCHEMES_CHIP ? p.onSchemes() : send(c))}
-                  className={`h-[42px] rounded-full bg-white px-3.5 text-[16px] ${i === 0 ? "border-[1.5px] border-primary font-semibold text-primary" : "border border-warm-line"}`}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
-          )}
+          <Chips reply={last} onPick={send} align="start" />
           <form
             className="flex items-center gap-2"
             onSubmit={(e) => {

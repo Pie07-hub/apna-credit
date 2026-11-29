@@ -79,6 +79,7 @@ export function useConversation() {
   const mic = useRef<Promise<Mic | null> | null>(null);
   const micNow = useRef<Mic | null>(null);
   const listenFn = useRef<() => void>(() => {});
+  const farewell = useRef<(() => void) | null>(null);
 
   const setTurn = (t: TurnState) => {
     turnRef.current = t;
@@ -145,6 +146,11 @@ export function useConversation() {
     clearTimeout(think);
     if (my !== token.current) return;
     setListened(true);
+    // After the goodbye the call ends; the mic is not reopened.
+    if (replies.some((r) => r.endCall)) {
+      setAnalyser(null);
+      return farewell.current?.();
+    }
     afterSpeaking();
   };
 
@@ -350,6 +356,11 @@ export function useConversation() {
     }
   }, []);
 
+  /** Called once Sakshi has finished saying goodbye. */
+  const onFarewell = useCallback((fn: () => void) => {
+    farewell.current = fn;
+  }, []);
+
   const reset = useCallback(() => {
     endCall();
     sessionRef.current = newSession();
@@ -380,6 +391,7 @@ export function useConversation() {
     tapMic,
     setMuted,
     setHandsFree,
+    onFarewell,
   };
 }
 

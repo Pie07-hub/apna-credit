@@ -12,7 +12,7 @@ interface RowData {
   unit?: string;
 }
 
-/** Every money number read back before anything is computed. "हाँ" here is the only way to compute. */
+/** Every money number read back before anything is computed; the card invites a check and pulses once. "हाँ" here is the only way to compute. */
 export function ReadBack({
   card,
   subtitles,
@@ -63,18 +63,29 @@ export function ReadBack({
       rows.push({ k: e.lenderName ?? "पुराना लोन", en: `Existing loan, ${FREQ_EN[e.frequency]}`, v: amt(e.instalment), unit: FREQ_HI[e.frequency] });
   }
   return (
-    <section aria-labelledby="rb-title" className="animate-rise shadow-soft overflow-hidden rounded-[22px] border border-line bg-surface">
-      <div className="flex items-center justify-between gap-2 border-b border-line-2 bg-tint-2 px-4 py-3.5">
-        <div>
-          <h2 id="rb-title" className="m-0 text-[19px] font-bold">
-            {title}
-          </h2>
-          <div className="text-[14px] text-ink-2">
-            एक बार मिला लीजिए
-            {subtitles && <span className="block text-[12px] text-ink-3">Please check once</span>}
+    <section
+      aria-labelledby="rb-title"
+      className={`animate-rise shadow-soft overflow-hidden rounded-[22px] border-[1.5px] bg-surface ${active ? "border-primary" : "border-line"}`}
+    >
+      <div className={active ? "pulse-once rounded-[20px]" : ""}>
+        <div className="flex items-center justify-between gap-2 border-b border-line-2 bg-tint-2 px-4 py-3.5">
+          <div>
+            <h2 id="rb-title" className="m-0 text-[19px] font-bold">
+              आपकी बताई जानकारी
+            </h2>
+            <div className="text-[14px] text-ink-2">
+              {title}
+              {subtitles && <span className="block text-[12px] text-ink-3">What you told me</span>}
+            </div>
           </div>
+          <span className="shrink-0 rounded-full border border-brand-border bg-tint px-2.5 py-1 text-[13px] font-semibold text-primary">हिसाब से पहले</span>
         </div>
-        <span className="shrink-0 rounded-full border border-brand-border bg-tint px-2.5 py-1 text-[13px] font-semibold text-primary">हिसाब से पहले</span>
+        {active && (
+          <p className="px-4 pt-2.5 text-[15px] font-semibold text-primary">
+            सही है? नीचे बटन दबाइए या बोलिए।
+            {subtitles && <span className="block text-[12px] font-normal text-ink-3">Correct? Press below or say it.</span>}
+          </p>
+        )}
       </div>
       <dl className="m-0 px-4 pb-2.5 pt-1">
         {rows.map((r) => (

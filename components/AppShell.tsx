@@ -68,6 +68,9 @@ export function AppShell() {
     stopCall();
     go(conv.items.length ? "transcript" : "home");
   };
+  // Sakshi's goodbye ends the call and shows it written down.
+  const { onFarewell } = conv;
+  useEffect(() => onFarewell(endCall));
   const leaveWelcome = (next: View) => {
     sessionStorage.setItem(WELCOME_KEY, "1");
     go(next);
@@ -75,11 +78,6 @@ export function AppShell() {
   const openSchemes = (id?: string) => {
     setSchemeFocus(id);
     go("schemes");
-  };
-  /** "सरकारी योजना" from Call start: the call ends and the schemes screen opens. */
-  const toSchemes = () => {
-    stopCall();
-    openSchemes();
   };
   const starter = (a: StarterAction) => {
     if (a === "naya" || a === "purana") startCall({ door: a });
@@ -167,7 +165,6 @@ export function AppShell() {
               stopCall();
               go("home");
             }}
-            onSchemes={toSchemes}
           />
         )}
         {view === "transcript" && (
@@ -180,7 +177,6 @@ export function AppShell() {
             onOpenCall={() => go("call")}
             onEnd={endCall}
             onCallAgain={() => startCall()}
-            onSchemes={toSchemes}
           />
         )}
       </div>
