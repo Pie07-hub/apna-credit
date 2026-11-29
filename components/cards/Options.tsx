@@ -1,4 +1,5 @@
 import type { Card } from "@/lib/dialogue";
+import { VerdictBadge } from "./Verdict";
 import { getOption, type OptionId } from "@/lib/recommend";
 import { StarIcon, RupeeIcon } from "../Icons";
 import { about, amt, COLLATERAL_HI, inst, lenderLabel, per100, rate, SPEED_HI, VERDICT } from "./fmt";
@@ -122,9 +123,7 @@ function VerdictLine({ verdict, per }: { verdict: "safe" | "tight" | "risky"; pe
   const v = VERDICT[verdict];
   return (
     <div className={`mt-2.5 flex items-center gap-2 rounded-xl px-2.5 py-2 text-[15px] font-semibold ${v.bg} ${v.fg}`}>
-      <span aria-hidden className="grid size-[18px] place-items-center rounded-full border-2 border-current text-[11px]">
-        {v.icon}
-      </span>
+      <VerdictBadge verdict={verdict} size={22} />
       {v.hi}: हर ₹100 कमाई में से <span className="num">{per100(per)}</span>
     </div>
   );
