@@ -30,7 +30,7 @@ async function call(provider: string, url: string, init: RequestInit): Promise<R
     // (provider error bodies carry a status and message, not the key) so a bad key or voice is easy to spot.
     if (process.env.NODE_ENV === "development") {
       const why = await res.text().catch(() => "");
-      console.warn(`[${provider}] upstream ${res.status}: ${why.replace(/\s+/g, " ").slice(0, 300)}`);
+      console.warn(`[${provider}] upstream ${res.status}: ${why.replace(/\s+/g, " ").slice(0, 600)}`);
     } else {
       await res.body?.cancel().catch(() => {});
     }
@@ -39,13 +39,25 @@ async function call(provider: string, url: string, init: RequestInit): Promise<R
   return res;
 }
 
+/**
+ * Loan words to bias Saaras v4 (keyterms, at most 50). Short number answers are the easiest to mishear:
+ * a synthetic "सौ दिन" came back as "सुदिन" without these.
+ */
+export const STT_KEYTERMS = [
+  "सौ", "सौ दिन", "हज़ार", "लाख", "रोज़", "हफ़्ते", "महीने", "किस्त", "फ़ीस", "ब्याज", "सैकड़ा",
+  "लोन", "नया लोन", "पुराना लोन", "मुद्रा", "दुकान", "कमाई", "खर्च", "हाँ", "नहीं",
+];
+
 /** Sarvam Saaras v4, codemix, hi-IN. Returns the transcript. */
 export async function sarvamStt(env: ServerEnv, audio: Blob, filename: string): Promise<string> {
   const form = new FormData();
-  form.append("file", audio, filename);
+  // Sarvam checks the content type literally: "audio/webm;codecs=opus" is refused, "audio/webm" is fine.
+  const type = audio.type.split(";")[0].trim() || "application/octet-stream";
+  form.append("file", new Blob([await audio.arrayBuffer()], { type }), filename);
   form.append("model", "saaras:v4");
   form.append("mode", "codemix");
   form.append("language_code", "hi-IN");
+  form.append("keyterms", JSON.stringify(STT_KEYTERMS));
   const res = await call("sarvam", "https://api.sarvam.ai/speech-to-text", {
     method: "POST",
     headers: { "api-subscription-key": env.sarvamKey! },

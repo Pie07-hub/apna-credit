@@ -125,3 +125,19 @@ describe("with keys (upstream mocked)", () => {
     expect((await POST(json("http://x/api/tts", { text: "जी" }, "8.8.8.8"))).status).toBe(200);
   });
 });
+
+describe("stt content type", () => {
+  it("forwards audio/webm without codec parameters", async () => {
+    process.env.SARVAM_API_KEY = "sk-test-not-real";
+    let sent = "";
+    vi.stubGlobal("fetch", vi.fn(async (_u: string, init: RequestInit) => {
+      sent = ((init.body as FormData).get("file") as Blob).type;
+      return Response.json({ transcript: "हाँ" });
+    }));
+    const f = new FormData();
+    f.append("audio", new Blob([new Uint8Array(500)], { type: "audio/webm;codecs=opus" }), "a.webm");
+    const r = await (await import("@/app/api/stt/route")).POST(new Request("http://x/api/stt", { method: "POST", body: f }));
+    expect(r.status).toBe(200);
+    expect(sent).toBe("audio/webm");
+  });
+});
