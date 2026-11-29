@@ -14,9 +14,22 @@ export interface ServerEnv {
   elevenLabsKey?: string;
   elevenLabsVoiceId?: string;
   elevenLabsModelId: string;
+  /** ElevenLabs speaking speed, clamped to SPEED_MIN..SPEED_MAX. */
+  elevenLabsSpeed: number;
   llmProvider: "none" | "sarvam";
   sarvamLlmModel: string;
   logTranscripts: boolean;
+}
+
+export const SPEED_DEFAULT = 0.94;
+export const SPEED_MIN = 0.88;
+export const SPEED_MAX = 1.0;
+
+/** ELEVENLABS_SPEED, kept gentle: a little slower than normal, never sluggish. */
+export function clampSpeed(raw: string | undefined): number {
+  const n = Number(raw);
+  if (!raw || !Number.isFinite(n)) return SPEED_DEFAULT;
+  return Math.min(SPEED_MAX, Math.max(SPEED_MIN, n));
 }
 
 export function readEnv(): ServerEnv {
@@ -26,6 +39,7 @@ export function readEnv(): ServerEnv {
     elevenLabsKey: val("ELEVENLABS_API_KEY"),
     elevenLabsVoiceId: val("ELEVENLABS_VOICE_ID"),
     elevenLabsModelId: val("ELEVENLABS_MODEL_ID") ?? "eleven_flash_v2_5",
+    elevenLabsSpeed: clampSpeed(val("ELEVENLABS_SPEED")),
     llmProvider: val("LLM_PROVIDER")?.toLowerCase() === "sarvam" ? "sarvam" : "none",
     sarvamLlmModel: val("SARVAM_LLM_MODEL") ?? "sarvam-105b-conversations",
     logTranscripts: val("LOG_TRANSCRIPTS")?.toLowerCase() === "true",

@@ -141,3 +141,48 @@ describe("stt content type", () => {
     expect(sent).toBe("audio/webm");
   });
 });
+
+describe("A1: speaking pace", () => {
+  it("clamps ELEVENLABS_SPEED to 0.88..1.0, default 0.94", async () => {
+    const { clampSpeed } = await import("../env");
+    expect([clampSpeed(undefined), clampSpeed("abc"), clampSpeed("0.7"), clampSpeed("1.2"), clampSpeed("0.92")]).toEqual([0.94, 0.94, 0.88, 1.0, 0.92]);
+  });
+
+  it("merges speed into the voice's stored settings, fetched once", async () => {
+    process.env.ELEVENLABS_API_KEY = "el-test-not-real";
+    process.env.ELEVENLABS_VOICE_ID = "voice1";
+    (await import("../providers")).resetVoiceSettings();
+    const calls: { url: string; body?: unknown }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url, body: init.body ? JSON.parse(init.body as string) : undefined });
+      if (url.endsWith("/settings")) return Response.json({ stability: 0.5, similarity_boost: 0.75, style: 0, use_speaker_boost: true, speed: 1 });
+      return new Response(new Uint8Array([1]));
+    }));
+    const { POST } = await import("@/app/api/tts/route");
+    await POST(json("http://x/api/tts", { text: "जी" }));
+    await POST(json("http://x/api/tts", { text: "हाँ" }));
+    expect(calls.filter((c) => c.url === "https://api.elevenlabs.io/v1/voices/voice1/settings")).toHaveLength(1);
+    expect((calls[1].body as { voice_settings: unknown }).voice_settings).toEqual({ stability: 0.5, similarity_boost: 0.75, style: 0, use_speaker_boost: true, speed: 0.94 });
+  });
+
+  it("sends speed alone if the settings cannot be read", async () => {
+    process.env.ELEVENLABS_API_KEY = "el-test-not-real";
+    process.env.ELEVENLABS_VOICE_ID = "voice2";
+    process.env.ELEVENLABS_SPEED = "0.9";
+    (await import("../providers")).resetVoiceSettings();
+    let sent: unknown;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      if (url.endsWith("/settings")) return new Response("no", { status: 401 });
+      sent = JSON.parse(init.body as string).voice_settings;
+      return new Response(new Uint8Array([1]));
+    }));
+    await (await import("@/app/api/tts/route")).POST(json("http://x/api/tts", { text: "जी" }));
+    expect(sent).toEqual({ speed: 0.9 });
+    delete process.env.ELEVENLABS_SPEED;
+  });
+
+  it("browser fallback speaks at 0.95", async () => {
+    const { BROWSER_RATE } = await import("@/components/voice/capabilities");
+    expect(BROWSER_RATE).toBe(0.95);
+  });
+});

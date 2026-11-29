@@ -67,13 +67,48 @@ export async function sarvamStt(env: ServerEnv, audio: Blob, filename: string): 
   return typeof body.transcript === "string" ? body.transcript : "";
 }
 
+const settingsCache = new Map<string, Promise<Record<string, unknown>>>();
+let settingsWarned = false;
+
+/**
+ * The voice's own stored settings, fetched once and kept in memory. A partial voice_settings would reset
+ * the others, so speed is merged into these. If the fetch fails, speed goes alone (logged once in dev).
+ */
+export function voiceSettings(env: ServerEnv): Promise<Record<string, unknown>> {
+  const id = env.elevenLabsVoiceId!;
+  let p = settingsCache.get(id);
+  if (!p) {
+    p = call("elevenlabs", `https://api.elevenlabs.io/v1/voices/${encodeURIComponent(id)}/settings`, {
+      headers: { "xi-api-key": env.elevenLabsKey!, Accept: "application/json" },
+    })
+      .then((r) => r.json() as Promise<Record<string, unknown>>)
+      .catch((e) => {
+        settingsCache.delete(id); // try again on a later request
+        if (process.env.NODE_ENV === "development" && !settingsWarned) {
+          settingsWarned = true;
+          console.warn(`[elevenlabs] voice settings not read (${e instanceof Error ? e.message : "error"}); sending speed alone`);
+        }
+        return {};
+      });
+    settingsCache.set(id, p);
+  }
+  return p;
+}
+
+/** For tests. */
+export function resetVoiceSettings() {
+  settingsCache.clear();
+  settingsWarned = false;
+}
+
 /** ElevenLabs streaming TTS. Returns the upstream response so its audio streams straight through. */
 export async function elevenTts(env: ServerEnv, text: string): Promise<Response> {
+  const voice_settings = { ...(await voiceSettings(env)), speed: env.elevenLabsSpeed };
   const url = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(env.elevenLabsVoiceId!)}/stream?output_format=mp3_44100_128`;
   return call("elevenlabs", url, {
     method: "POST",
     headers: { "xi-api-key": env.elevenLabsKey!, "Content-Type": "application/json", Accept: "audio/mpeg" },
-    body: JSON.stringify({ text, model_id: env.elevenLabsModelId, language_code: "hi" }),
+    body: JSON.stringify({ text, model_id: env.elevenLabsModelId, language_code: "hi", voice_settings }),
   });
 }
 

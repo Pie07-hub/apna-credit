@@ -1,8 +1,12 @@
 import { connection } from "next/server";
-import { health } from "@/lib/server/env";
+import { health, readEnv } from "@/lib/server/env";
+import { voiceSettings } from "@/lib/server/providers";
 
 export async function GET() {
   // Read env at request time, never at build time, so keys added later are picked up.
   await connection();
+  // Warm the voice settings now, so the first spoken line does not wait for an extra round trip.
+  const env = readEnv();
+  if (env.elevenLabsKey && env.elevenLabsVoiceId) void voiceSettings(env);
   return Response.json(health(), { headers: { "Cache-Control": "no-store" } });
 }

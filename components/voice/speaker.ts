@@ -21,6 +21,8 @@ export interface SpeakTiming {
   startMs: number;
 }
 
+/** A short breath between sentences (Phase 4 A1). Never before the first, so first audio is not delayed. */
+export const SENTENCE_GAP_MS = 200;
 const CACHE_MAX = 40;
 const cache = new Map<string, Promise<Blob>>();
 
@@ -136,6 +138,8 @@ export class Speaker {
         for (; i < pending.length; i++) {
           const blob = await pending[i];
           if (!live()) return timing;
+          if (i > 0) await this.sleep(SENTENCE_GAP_MS, my);
+          if (!live()) return timing;
           start("elevenlabs");
           await this.playBlob(blob, my);
           if (!live()) return timing;
@@ -151,7 +155,8 @@ export class Speaker {
 
     const voice = ttsProvider(getChain()) === "browser" ? hindiVoice() : undefined;
     if (voice) {
-      for (const s of chunks.flatMap(sentences)) {
+      for (const [i, s] of chunks.flatMap(sentences).entries()) {
+        if (i > 0) await this.sleep(SENTENCE_GAP_MS, my);
         if (!live()) return timing;
         start("browser");
         await this.utter(s, voice, my);
