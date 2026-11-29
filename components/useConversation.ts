@@ -5,6 +5,7 @@ import { newSession, step, type Ask, type Input, type Reply, type Session, type 
 import { formatINR } from "@/lib/finance";
 import { createMicAnalyser } from "@/lib/voice-sphere/audio";
 import { isDegrading, llmAvailable, PROVIDER_TIMEOUT_MS, sttProvider } from "@/lib/voice/chain";
+import { safeCaption } from "@/lib/voice/caption";
 import { canonicalText, isLlmAsk, validateUnderstood, type Understood } from "@/lib/voice/understand";
 import { listenBrowser, listenSarvam, VoiceError, type Capture } from "./voice/listen";
 import { playbackAnalyser, primeAudio, Speaker, type SpeakTiming } from "./voice/speaker";
@@ -233,7 +234,7 @@ export function useConversation() {
     setTurn("listening");
     setInterim("");
     setAnalyser(m.analyser);
-    const cap = prov === "sarvam" ? listenSarvam(m.stream, m.analyser) : listenBrowser((x) => my === token.current && setInterim(x));
+    const cap = prov === "sarvam" ? listenSarvam(m.stream, m.analyser) : listenBrowser((x) => my === token.current && setInterim(safeCaption(x)));
     capture.current = cap;
     try {
       const heard = await cap.result;

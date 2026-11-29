@@ -135,3 +135,13 @@ describe("the canonical phrase goes back through the rules", () => {
     expect(canonicalText("consent", { answer: "yes" })).toBeUndefined();
   });
 });
+
+describe("live captions are redacted", async () => {
+  const { safeCaption } = await import("../caption");
+  it("masks Aadhaar, half-heard long numbers and OTPs, keeps money", () => {
+    expect(safeCaption("mera aadhaar 1234 5678 9012 hai")).toBe("mera aadhaar [नंबर हटाया] hai");
+    expect(safeCaption("number 9876 5432 1")).toBe("number [नंबर हटाया]");
+    expect(safeCaption("otp 482913")).toBe("otp [नंबर हटाया]");
+    expect(safeCaption("बीस हज़ार, रोज़ 220, ₹1,50,000")).toBe("बीस हज़ार, रोज़ 220, ₹1,50,000");
+  });
+});
