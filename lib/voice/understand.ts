@@ -42,7 +42,6 @@ export const LLM_ASKS: Ask[] = [
   "profile.earningsAndHousehold",
   "profile.dailyEarnings",
   "profile.dailyHouseholdSpend",
-  "hasGold",
 ];
 
 export const isLlmAsk = (a: string): a is Ask => (LLM_ASKS as string[]).includes(a);
@@ -145,7 +144,6 @@ export function canonicalText(ask: Ask, u: Understood): string | undefined {
       return a ? `${rs(a)} fees` : undefined;
     case "existing.has":
     case "offer.has":
-    case "hasGold":
       return u.answer === "yes" ? "haan" : u.answer === "no" ? "nahi" : undefined;
     case "profile.earningsAndHousehold":
       if (!a) return undefined;

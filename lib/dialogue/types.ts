@@ -3,7 +3,8 @@
 
 import type { AffordResult, BalanceResult, BenchmarkResult, CostResult, Frequency, LoanTerms } from "../finance";
 import type { Door, LoanSlots, NeedSlots, ProfileSlots, SlotKey as NluSlotKey } from "../nlu";
-import type { ComparisonRow, RankedOption, RankInput, RankResult } from "../recommend";
+import type { ComparisonRow, RankedOption, RankInput, RankResult, RefinanceResult } from "../recommend";
+import type { History, ScoreBand } from "./answers";
 
 export type MainPhase =
   | "HOME"
@@ -55,18 +56,24 @@ export type Ask =
   | "profile.earningsAndHousehold"
   | "profile.dailyEarnings"
   | "profile.dailyHouseholdSpend"
-  | "hasGold"
+  /** One multi-choice question: gold, FD, land or house. Replaces the gold-only one. */
+  | "assets"
+  | "assets.value"
+  | "credit.history"
+  | "credit.ontime"
+  | "credit.score"
   | "confirm"
   | "confirm.what"
-  | "bridge"
   | "howTo"
-  | "anythingElse"
+  /** "और क्या मदद कर सकती हूँ?": the closing offer. */
+  | "openOffer"
   | "resume";
 
 export interface ExistingLoan {
   instalment: number;
   frequency: Frequency;
   lenderName?: string;
+  lenderType?: LoanSlots["lenderType"];
   /** "door2" when it is the loan just checked in Door 2. */
   source: "door2" | "asked";
 }
@@ -80,9 +87,14 @@ export interface Slots {
   profile: ProfileSlots;
   existing: ExistingLoan[];
   /** An existing loan being described in Door 1, before it has both instalment and frequency. */
-  existingDraft?: { instalment?: number; frequency?: Frequency; lenderName?: string };
+  existingDraft?: { instalment?: number; frequency?: Frequency; lenderName?: string; lenderType?: LoanSlots["lenderType"] };
   urgencyDays?: number;
   hasGold?: boolean;
+  /** Answers to the short profile questions. Session memory only; never logged. */
+  assets?: { gold: boolean; fd: boolean; property: boolean; goldValue?: number; fdValue?: number };
+  history?: History;
+  score?: ScoreBand;
+  newUnit?: boolean;
 }
 
 export interface Flags {
@@ -95,8 +107,15 @@ export interface Flags {
   loanFeesAsked?: boolean;
   offerFeesAsked?: boolean;
   businessTypeAsked?: boolean;
-  goldAsked?: boolean;
+  /** Profile questions asked this call (at most 5), and the ones the user skipped. */
+  asked?: ProfileKey[];
+  skipped?: ProfileKey[];
+  preambleSaid?: boolean;
+  /** The first read-back explains the screen; later ones do not. */
+  readBackHelped?: boolean;
 }
+
+export type ProfileKey = "existing" | "earnings" | "assets" | "assetValue" | "history" | "score";
 
 export interface Turn {
   who: "user" | "app";
@@ -110,7 +129,9 @@ export interface Door2Result {
   cost: CostResult;
   benchmark: BenchmarkResult;
   balance: BalanceResult | null;
-  coaching: "finish" | "ask_refinance";
+  coaching: "finish" | "refinance";
+  /** The cheapest switch, priced after the assets question. */
+  refinance?: RefinanceResult | null;
   lenderName?: string;
 }
 
@@ -159,6 +180,8 @@ export interface Session {
   pendingDoor?: Door;
   /** The last app reply, for "phir se boliye". */
   last?: Reply[];
+  /** The last short acknowledgement, so the same one never comes twice in a row. */
+  lastAck?: string;
   /** Set when the call started from a scheme's "पूछें" button (data/schemes.json id). */
   schemeId?: string;
 }
@@ -187,6 +210,8 @@ export interface Reply {
   keypadFor?: SlotKey;
   /** The state this reply was produced in, for the call bar and tests. */
   state: Phase;
+  /** Goodbye: the call ends after this is said, and the mic does not reopen. */
+  endCall?: boolean;
 }
 
 export type Input =

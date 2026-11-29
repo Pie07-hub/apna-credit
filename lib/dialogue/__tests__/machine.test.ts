@@ -96,8 +96,8 @@ describe("M1: full continuous Ramesh demo (brief 2.5)", () => {
   });
 
   it("the history keeps captions only, in order", () => {
-    expect(s.history.filter((t) => t.who === "app")).toHaveLength(13);
-    expect(s.history.filter((t) => t.who === "user")).toHaveLength(9);
+    expect(s.history.filter((t) => t.who === "app")).toHaveLength(script.lines.filter((l) => l.speaker === "app").length);
+    expect(s.history.filter((t) => t.who === "user")).toHaveLength(script.lines.filter((l) => l.speaker === "user").length);
   });
 });
 
@@ -109,36 +109,43 @@ describe("M2: Door 2 only, typed", () => {
     "koi fee nahi",
     "haan",
   ]);
-  it("computes E3 and asks about new money", () => {
+  it("computes E3 and offers more help without starting anything new", () => {
     const d2 = session.results!.door2!;
     between(d2.cost.nominalAnnualPct, 91.5, 92.7);
     expect(d2.balance).toBeNull();
-    expect(last.at(-1)!.display.endsWith("क्या नया पैसा भी चाहिए?")).toBe(true);
-    expect(session.ask).toBe("bridge");
-    expect(session.phase).toBe("RESULT");
+    expect(last.at(-1)!.display).toContain("बताइए, मैं आपकी और क्या मदद कर सकती हूँ?");
+    expect(session.ask).toBe("openOffer");
+    expect(session.phase).toBe("CLOSE");
   });
   it("a no closes politely", () => {
     const r = say(session, "nahi");
     expect(r.session.phase).toBe("CLOSE");
-    expect(r.replies[0].display).toBe("और कुछ पूछना है? शेयर करना हो तो नीचे बटन है।");
+    expect(r.replies[0].display).toBe("धन्यवाद! अगली बार loan लेने से पहले एक बार पूछ लीजिएगा। अपना ख़्याल रखिए।");
+    expect(r.replies[0].endCall).toBe(true);
+    expect(r.session.ask).toBeUndefined();
   });
 });
 
 describe("M3: Door 1 cold start", () => {
-  it("asks for existing loans, then the offer, then the profile, and computes", () => {
+  it("asks about the offer, then the profile questions, and computes", () => {
     let r = step(newSession(), { type: "start" });
     r = say(r.session, "haan");
     r = say(r.session, "naya loan chahiye");
     expect(r.session.ask).toBe("need.amountPurpose");
     r = say(r.session, "dukaan ke maal ke liye bees hazaar chahiye");
-    expect(r.session.ask).toBe("existing.has");
-    r = say(r.session, "nahi");
     expect(r.session.ask).toBe("offer.has");
+    r = say(r.session, "nahi");
+    expect(r.session.ask).toBe("existing.has");
+    expect(r.replies[0].display).toContain("छोटे सवाल पूछूँगी");
     r = say(r.session, "nahi");
     expect(r.session.ask).toBe("profile.earningsAndHousehold");
     r = say(r.session, "kamaai hazaar, ghar ka kharcha paanch sau");
+    expect(r.session.ask).toBe("assets");
+    r = say(r.session, "kuch nahi");
+    expect(r.session.ask).toBe("credit.history");
+    r = say(r.session, "kabhi nahi");
     expect(r.session.phase).toBe("CONFIRM");
-    expect(r.replies[0].display).toBe("तो: ₹20,000 चाहिए, काम के लिए। रोज़ की कमाई ₹1,000, घर का खर्च ₹500। सही है?");
+    expect(r.replies[0].display.startsWith("तो आपको काम के लिए ₹20,000 चाहिए। रोज़ की कमाई ₹1,000, और घर का रोज़ खर्च ₹500।")).toBe(true);
     r = say(r.session, "haan ji");
     const d1 = r.session.results!.door1!;
     expect(d1.top!.id).toBe("mudra_shishu");
@@ -156,7 +163,8 @@ describe("M4: one-slot correction at read-back", () => {
     expect(r.session.slots.loan).toEqual({ ...before, instalment: 250 });
     expect(r.session.phase).toBe("CONFIRM");
     expect(r.replies).toHaveLength(1);
-    expect(r.replies[0].display).toBe("तो: Pappu bhai से ₹20,000 लिए, रोज़ ₹250, 100 दिन, कोई फ़ीस नहीं। सही है?");
+    // The screen instruction came with the first read-back; this second one is short.
+    expect(r.replies[0].display).toBe("तो आपने Pappu bhai से ₹20,000 लिए, रोज़ ₹250, 100 दिन के लिए, कोई फ़ीस नहीं। सही है?");
     expect(r.session.results).toBeUndefined();
   });
 });
@@ -205,7 +213,7 @@ describe("M6: sensitive numbers never reach the session", () => {
 });
 
 describe("M7: implausible numbers trigger REPAIR, then the keypad", () => {
-  const { session } = talk(["haan", "naya loan chahiye", "dukaan ke maal ke liye bees hazaar chahiye", "haan, roz 2000 deta hoon", "nahi"]);
+  const { session } = talk(["haan", "naya loan chahiye", "dukaan ke maal ke liye bees hazaar chahiye", "nahi", "haan, roz 2000 deta hoon"]);
   it("repairs with the actual digits", () => {
     const r = say(session, "kamaai barah sau, ghar ka kharcha chhah sau");
     expect(r.session.phase).toBe("REPAIR");
@@ -218,12 +226,12 @@ describe("M7: implausible numbers trigger REPAIR, then the keypad", () => {
 
     const fixed = step(again.session, { type: "keypad", slot: "existing.instalment", value: 200 });
     expect(fixed.session.slots.existing[0].instalment).toBe(200);
-    expect(fixed.session.phase).toBe("CONFIRM");
+    expect(fixed.session.ask).toBe("assets");
   });
   it("a corrected number moves on", () => {
     const r = say(say(session, "kamaai barah sau, ghar ka kharcha chhah sau").session, "do sau");
     expect(r.session.slots.existing[0].instalment).toBe(200);
-    expect(r.session.phase).toBe("CONFIRM");
+    expect(r.session.ask).toBe("assets");
   });
   it("two misses on a question also show the keypad", () => {
     const { session: s } = talk(["haan", "purana loan"]);
@@ -277,10 +285,10 @@ describe("other machine rules", () => {
   });
   it("feminine speech changes verbs", () => {
     const { last } = talk(["haan", "Sunita ji se das hazaar liye the, roz 120 deti hoon, sau din", "nahi"]);
-    expect(last[0].display).toContain("सही है?");
+    expect(last[0].display).toContain("सही है");
     const { session } = talk(["haan", "das hazaar liye the, roz 120 deti hoon, sau din, 40 din de chuki hoon", "nahi"]);
     expect(session.speaksAs).toBe("f");
-    expect(session.history.at(-1)!.display).toContain("दे चुकीं");
+    expect(session.history.at(-1)!.display).toContain("दे चुकी हैं");
   });
   it("typing before consent waits for haan, then carries on", () => {
     let r = step(newSession(), { type: "text", text: "purane loan ka hisaab" });
@@ -301,7 +309,7 @@ describe("other machine rules", () => {
     expect(r.session.flags.consent).toBe(false);
   });
   it("personal need with no gold: no formal row, no private lender", () => {
-    const { session } = talk(["haan", "naya loan chahiye", "shaadi ke kharche ke liye pachaas hazaar chahiye", "nahi", "nahi", "kamaai 1200, ghar ka kharcha 600", "nahi", "haan"]);
+    const { session } = talk(["haan", "naya loan chahiye", "shaadi ke kharche ke liye pachaas hazaar chahiye", "nahi", "nahi", "kamaai 1200, ghar ka kharcha 600", "kuch nahi", "kabhi nahi", "haan"]);
     const d1 = session.results!.door1!;
     expect(d1.rank.options).toEqual([]);
     expect(session.history.some((t) => t.display.startsWith("मुद्रा सिर्फ़ दुकान या काम के लिए है।"))).toBe(true);

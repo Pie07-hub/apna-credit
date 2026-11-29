@@ -14,7 +14,7 @@ const GAP_MS = 500;
 type AudioMode = "checking" | "files" | "tts" | "silent";
 
 /**
- * Demo (design 7): the 22-line Ramesh script plays by itself in the call style. No mic, no keys.
+ * Demo (design 7): the Ramesh script (data/demo-script.json) plays by itself in the call style. No mic, no keys.
  * Audio: pre-generated files if present, else browser Hindi TTS, else silent captions.
  */
 export function Demo({ onClose }: { onClose: (name: string) => void }) {

@@ -17,8 +17,22 @@ import {
   type LoanSlots,
   type SlotKey as NluSlotKey,
 } from "../nlu";
-import { rank, type RankInput } from "../recommend";
+import { ltvFor, getOption, rank, refinance, type RankInput } from "../recommend";
 import { getScheme, isBusinessScheme } from "../schemes";
+import {
+  asksNewUnit,
+  asksSchemes,
+  isBareAck,
+  isDone,
+  isGoodbyeOnly,
+  isSkip,
+  parseAssets,
+  parseHistory,
+  parseOnTime,
+  parseScore,
+  parseValue,
+  saidMonthly,
+} from "./answers";
 import { allowedNumbers, digitCheck } from "./digit-check";
 import { asksIfHuman, hasBannedPhrase, implausible, safetyCheck } from "./guardrails";
 import {
@@ -29,12 +43,14 @@ import {
   door1Top,
   door2Coach,
   door2Cost,
+  door2Refinance,
+  heardParts,
   explainDoor2,
   line,
   nextSteps,
   type Line,
 } from "./templates.hi";
-import type { Ask, Card, Door1Result, Door2Result, Input, Phase, Reply, Session, SlotKey, StepResult } from "./types";
+import type { Ask, Card, Door1Result, Door2Result, Input, Phase, ProfileKey, Reply, Session, SlotKey, StepResult } from "./types";
 
 // ---------- session ----------
 
@@ -95,24 +111,35 @@ const KEYPAD_SLOT: Partial<Record<Ask, SlotKey>> = {
 
 const YES_NO = ["हाँ", "नहीं"];
 const FREQ_CHIPS = ["रोज़", "हर हफ़्ते", "हर महीने"];
+const SKIP_CHIP = "छोड़िए";
+const OPEN_CHIPS = ["नया लोन चाहिए", "सरकारी योजनाएँ", "बस, धन्यवाद"];
+/** At most this many profile questions in one call (Phase 4 A5). */
+export const PROFILE_CAP = 5;
 const CHIPS: Partial<Record<Ask, string[]>> = {
   consent: ["हाँ, शुरू करें", "नहीं"],
   door: ["नया लोन चाहिए", "पुराने लोन का हिसाब"],
   "loan.fees": ["कोई फ़ीस नहीं", "पता नहीं"],
   "offer.fees": ["कोई फ़ीस नहीं", "पता नहीं"],
   "loan.frequency": FREQ_CHIPS,
-  "existing.frequency": FREQ_CHIPS,
+  "existing.frequency": [...FREQ_CHIPS, SKIP_CHIP],
   "offer.frequency": FREQ_CHIPS,
   "loan.quotedPeriod": ["महीने का", "साल का"],
   "need.purpose": ["दुकान या धंधे के लिए", "घर के काम के लिए"],
-  "profile.businessType": ["दुकान है", "ठेला-रेहड़ी है"],
-  "existing.has": YES_NO,
+  "profile.businessType": ["दुकान है", "ठेला-रेहड़ी है", "कुछ और"],
+  "existing.has": [...YES_NO, SKIP_CHIP],
+  "existing.instalment": [SKIP_CHIP],
   "offer.has": YES_NO,
-  hasGold: YES_NO,
-  bridge: ["हाँ, नया पैसा भी चाहिए", "बस, धन्यवाद"],
+  "profile.earningsAndHousehold": [SKIP_CHIP],
+  "profile.dailyEarnings": [SKIP_CHIP],
+  "profile.dailyHouseholdSpend": [SKIP_CHIP],
+  assets: ["सोना", "FD", "ज़मीन/मकान", "कुछ नहीं", SKIP_CHIP],
+  "assets.value": ["पता नहीं", SKIP_CHIP],
+  "credit.history": ["हाँ, समय पर चुकाया", "हाँ, देर हुई थी", "कभी नहीं", SKIP_CHIP],
+  "credit.ontime": ["हाँ, समय पर", "कभी देर हुई", SKIP_CHIP],
+  "credit.score": ["750 से ऊपर", "650 से 750", "650 से कम", "पता नहीं"],
   howTo: ["हाँ, बताइए", "नहीं"],
   confirm: ["हाँ, सही है", "बदलो"],
-  anythingElse: ["शेयर करें", "नया हिसाब", "बस, धन्यवाद"],
+  openOffer: OPEN_CHIPS,
   resume: ["हाँ, जारी रखें"],
 };
 
@@ -121,7 +148,7 @@ function phaseFor(a: Ask): Phase | undefined {
   if (a.startsWith("need.")) return "CAPTURE_NEED";
   if (a.startsWith("existing.")) return "CAPTURE_EXISTING";
   if (a.startsWith("offer.")) return "CAPTURE_OFFER";
-  if (a.startsWith("profile.") || a === "hasGold") return "CAPTURE_PROFILE";
+  if (a.startsWith("profile.") || a.startsWith("assets") || a.startsWith("credit.")) return "CAPTURE_PROFILE";
   return undefined;
 }
 
@@ -157,18 +184,22 @@ function askLine(s: Session, a: Ask): Line {
     case "profile.earningsAndHousehold": return T.askProfile();
     case "profile.dailyEarnings": return T.askEarnings();
     case "profile.dailyHouseholdSpend": return T.askHousehold();
-    case "hasGold": return T.askGold();
+    case "assets": return T.askAssets();
+    case "assets.value": return T.askAssetValue(s.slots.assets?.fd ? "fd" : "gold");
+    case "credit.history": return T.askHistory();
+    case "credit.ontime": return T.askOnTime();
+    case "credit.score": return T.askScore();
     case "confirm": return confirmLine(s);
     case "confirm.what": return T.confirmWhat();
-    case "bridge": return T.bridge();
     case "howTo": return T.howTo();
-    case "anythingElse": return T.anythingElse();
+    case "openOffer": return T.whatAbout();
     case "resume": return T.redFlagResume();
   }
 }
 
 function confirmLine(s: Session): Line {
-  return s.door === "purana" ? confirmDoor2(s.slots.loan, s.speaksAs) : confirmDoor1(s.slots, amountNeeded(s) ?? 0);
+  const first = !s.flags.readBackHelped;
+  return s.door === "purana" ? confirmDoor2(s.slots.loan, s.speaksAs, first) : confirmDoor1(s.slots, amountNeeded(s) ?? 0, first);
 }
 
 // ---------- replies ----------
@@ -178,6 +209,10 @@ interface Ctx {
   out: Reply[];
   /** Set when the rules could not read the answer to this question. */
   missed?: Ask;
+  /** This turn answered a question, so a short acknowledgement may lead the next one. */
+  answered?: boolean;
+  /** A path was just picked: the acknowledgement for whatever is asked first. */
+  lead?: (a: Ask) => Line;
 }
 
 /** Marks the turn as a miss, so the voice layer may try the optional LLM helper once. */
@@ -211,7 +246,10 @@ function ask(c: Ctx, a: Ask, prefix?: Line) {
   const l = prefix ? line(`${prefix.display} ${q.display}`, `${prefix.en} ${q.en}`) : q;
   const cards: Card[] = [];
   if (p && c.s.door) cards.push(slotChips(c.s));
-  if (a === "confirm") cards.push({ type: "readBack", door: c.s.door!, slots: structuredClone(c.s.slots) });
+  if (a === "confirm") {
+    cards.push({ type: "readBack", door: c.s.door!, slots: structuredClone(c.s.slots) });
+    c.s.flags.readBackHelped = true;
+  }
   if (a === "consent") cards.push({ type: "consent" });
   say(c, l, { ask: a, cards });
 }
@@ -266,6 +304,7 @@ function absorb(s: Session, x: Extraction): boolean {
       if (x.loan.instalment !== undefined) d.instalment = x.loan.instalment;
       if (x.loan.frequency) d.frequency = x.loan.frequency;
       if (x.loan.lenderName) d.lenderName = x.loan.lenderName;
+      if (x.loan.lenderType) d.lenderType = x.loan.lenderType;
     } else {
       mergeTerms(sl.offer, x.offer);
       // Offer terms said without an offer cue ("roz 300, sau din") still describe the offer in Door 1.
@@ -276,11 +315,12 @@ function absorb(s: Session, x: Extraction): boolean {
     if (x.profile.dailyHouseholdSpend !== undefined) sl.profile.dailyHouseholdSpend = x.profile.dailyHouseholdSpend;
     if (x.urgencyDays !== undefined) sl.urgencyDays = x.urgencyDays;
     if (x.hasGold !== undefined) sl.hasGold = x.hasGold;
+    if (asksNewUnit(x.text)) sl.newUnit = true;
   }
   // A finished draft becomes an existing loan.
   const d = sl.existingDraft;
   if (d?.instalment !== undefined && d.frequency) {
-    sl.existing.push({ instalment: d.instalment, frequency: d.frequency, lenderName: d.lenderName, source: "asked" });
+    sl.existing.push({ instalment: d.instalment, frequency: d.frequency, lenderName: d.lenderName, lenderType: d.lenderType, source: "asked" });
     delete sl.existingDraft;
   }
   return JSON.stringify(sl) !== before;
@@ -336,11 +376,97 @@ function nluSlot(slot: SlotKey): NluSlotKey {
 
 // ---------- the flow ----------
 
-/** Brief 2.7: gold and urgency matter only for personal needs, urgent needs, or no collateral-free option. */
-function needsGold(s: Session): boolean {
+const ACKS = ["जी।", "अच्छा।", "समझ गई।", "ठीक है।"];
+
+/** A short "जी / अच्छा" on every other answer, picked from the turn number; never the same twice running. */
+function autoAck(s: Session): Line | undefined {
+  const turns = s.history.filter((t) => t.who === "user").length;
+  if (turns % 2 !== 0) return undefined;
+  let i = Math.floor(turns / 2) % ACKS.length;
+  if (ACKS[i] === s.lastAck) i = (i + 1) % ACKS.length;
+  s.lastAck = ACKS[i];
+  return T.ackWord(ACKS[i]);
+}
+
+/** Asks the next question with the right lead-in. */
+function next(c: Ctx, a: Ask, ack?: Line) {
+  const prefix = ack ?? c.lead?.(a) ?? (c.answered && a !== "confirm" ? autoAck(c.s) : undefined);
+  ask(c, a, prefix);
+}
+
+// ---------- the profile block (Phase 4 A5) ----------
+
+function mayAsk(s: Session, key: ProfileKey): boolean {
+  if (s.flags.skipped?.includes(key)) return false;
+  const asked = s.flags.asked ?? [];
+  return asked.includes(key) || asked.length < PROFILE_CAP;
+}
+
+/** Ask one profile question: counts toward the cap, and the first one carries the preamble. */
+function askProfileQ(c: Ctx, key: ProfileKey, a: Ask, ack?: Line) {
+  const f = c.s.flags;
+  f.asked ??= [];
+  if (!f.asked.includes(key)) f.asked.push(key);
+  if (!f.preambleSaid) {
+    f.preambleSaid = true;
+    const lead = ack ?? c.lead?.(a);
+    const p = T.preamble();
+    return ask(c, a, lead ? line(`${lead.display} ${p.display}`, `${lead.en} ${p.en}`) : p);
+  }
+  next(c, a, ack);
+}
+
+/** Gold or an FD that is known to cover the whole need: no reason to ask about the credit score. */
+function securedCovers(s: Session): boolean {
   const amt = amountNeeded(s) ?? 0;
-  const urgent = s.slots.urgencyDays !== undefined && s.slots.urgencyDays <= 7;
-  return s.slots.need.purpose === "personal" || urgent || amt > 500000;
+  const a = s.slots.assets;
+  if (!a || !amt) return false;
+  const fd = a.fdValue !== undefined && a.fdValue * (getOption("fd_loan_bank").ltv ?? 0) >= amt;
+  const gold = a.goldValue !== undefined && a.goldValue * (ltvFor(getOption("gold_loan_bank"), amt) ?? 0) >= amt;
+  return fd || gold;
+}
+
+const FORMAL = new Set(["bank", "nbfc"]);
+
+/** The next profile question, or false when there is nothing (more) to ask. */
+function profileBlock(c: Ctx, ack?: Line): boolean {
+  const s = c.s;
+  const sl = s.slots;
+  if (!sl.existing.length && !s.flags.existingNone && mayAsk(s, "existing")) {
+    const d = sl.existingDraft;
+    const a: Ask = !d ? "existing.has" : d.instalment === undefined ? "existing.instalment" : "existing.frequency";
+    if (!d || d.instalment === undefined || !d.frequency) return askProfileQ(c, "existing", a, ack), true;
+  }
+  const p = sl.profile;
+  if ((p.dailyEarnings === undefined || p.dailyHouseholdSpend === undefined) && mayAsk(s, "earnings")) {
+    const a: Ask =
+      p.dailyEarnings === undefined && p.dailyHouseholdSpend === undefined
+        ? "profile.earningsAndHousehold"
+        : p.dailyEarnings === undefined
+          ? "profile.dailyEarnings"
+          : "profile.dailyHouseholdSpend";
+    return askProfileQ(c, "earnings", a, ack), true;
+  }
+  // Check a number that looks wrong as soon as earnings are known, not after more questions.
+  const odd = implausible(s);
+  if (odd) {
+    s.repairs[odd.slot] = (s.repairs[odd.slot] ?? 0) + 1;
+    s.repair = odd;
+    return askRepair(c), true;
+  }
+  if (!sl.assets && mayAsk(s, "assets")) return askProfileQ(c, "assets", "assets", ack), true;
+  const as = sl.assets;
+  if (as && (as.fd ? as.fdValue === undefined : as.gold && as.goldValue === undefined) && mayAsk(s, "assetValue") && !s.flags.asked?.includes("assetValue")) {
+    return askProfileQ(c, "assetValue", "assets.value", ack), true;
+  }
+  const formalRunning = sl.existing.some((e) => e.lenderType && FORMAL.has(e.lenderType));
+  if (sl.history === undefined && mayAsk(s, "history")) {
+    return askProfileQ(c, "history", formalRunning ? "credit.ontime" : "credit.history", ack), true;
+  }
+  if ((sl.history === "ontime" || sl.history === "late") && sl.score === undefined && !securedCovers(s) && mayAsk(s, "score")) {
+    return askProfileQ(c, "score", "credit.score", ack), true;
+  }
+  return false;
 }
 
 /** "X rupaye saikda" with a period, plus principal and tenure: the flat instalment it implies. */
@@ -361,16 +487,16 @@ function advance(c: Ctx, ack?: Line) {
 
   if (s.door === "purana") {
     const l = sl.loan;
-    if (l.principal === undefined) return ask(c, "loan.principal", ack);
-    if (l.instalment === undefined && !l.quotedRate) return ask(c, "loan.instalment", ack);
-    if (l.quotedRate && !l.quotedRate.period) return ask(c, "loan.quotedPeriod", ack);
-    if (!l.frequency) return ask(c, "loan.frequency", ack);
-    if (l.count === undefined) return ask(c, "loan.count", ack);
+    if (l.principal === undefined) return next(c, "loan.principal", ack);
+    if (l.instalment === undefined && !l.quotedRate) return next(c, "loan.instalment", ack);
+    if (l.quotedRate && !l.quotedRate.period) return next(c, "loan.quotedPeriod", ack);
+    if (!l.frequency) return next(c, "loan.frequency", ack);
+    if (l.count === undefined) return next(c, "loan.count", ack);
     if (l.instalment === undefined) l.instalment = instalmentFromRate(l);
     if (l.fees === undefined && !l.feesUnknown) {
       if (!flags.loanFeesAsked) {
         flags.loanFeesAsked = true;
-        return ask(c, "loan.fees", ack);
+        return next(c, "loan.fees", ack);
       }
       l.feesUnknown = true;
     }
@@ -378,42 +504,29 @@ function advance(c: Ctx, ack?: Line) {
     const n = sl.need;
     const o = sl.offer;
     const amt = amountNeeded(s);
-    if (amt === undefined && !n.purpose) return ask(c, "need.amountPurpose", ack);
-    if (amt === undefined) return ask(c, "need.amount", ack);
-    if (!n.purpose) return ask(c, "need.purpose", ack);
+    if (amt === undefined && !n.purpose) return next(c, "need.amountPurpose", ack);
+    if (amt === undefined) return next(c, "need.amount", ack);
+    if (!n.purpose) return next(c, "need.purpose", ack);
     if (n.purpose === "business" && !sl.profile.businessType && amt <= 50000 && !flags.businessTypeAsked) {
       flags.businessTypeAsked = true;
-      return ask(c, "profile.businessType", ack);
-    }
-    if (!sl.existing.length && !flags.existingNone) {
-      const d = sl.existingDraft;
-      if (!d) return ask(c, "existing.has", ack);
-      if (d.instalment === undefined) return ask(c, "existing.instalment", ack);
-      if (!d.frequency) return ask(c, "existing.frequency", ack);
+      return next(c, "profile.businessType", ack);
     }
     const hasOffer = o.principal !== undefined || o.instalment !== undefined;
-    if (!hasOffer && !flags.offerNone) return ask(c, "offer.has", ack);
+    if (!hasOffer && !flags.offerNone) return next(c, "offer.has", ack);
     if (hasOffer) {
-      if (o.principal === undefined) return ask(c, "offer.principal", ack);
-      if (o.instalment === undefined) return ask(c, "offer.instalment", ack);
-      if (!o.frequency) return ask(c, "offer.frequency", ack);
-      if (o.count === undefined) return ask(c, "offer.count", ack);
+      if (o.principal === undefined) return next(c, "offer.principal", ack);
+      if (o.instalment === undefined) return next(c, "offer.instalment", ack);
+      if (!o.frequency) return next(c, "offer.frequency", ack);
+      if (o.count === undefined) return next(c, "offer.count", ack);
       if (o.fees === undefined && !o.feesUnknown) {
         if (!flags.offerFeesAsked) {
           flags.offerFeesAsked = true;
-          return ask(c, "offer.fees", ack);
+          return next(c, "offer.fees", ack);
         }
         o.feesUnknown = true;
       }
     }
-    const p = sl.profile;
-    if (p.dailyEarnings === undefined && p.dailyHouseholdSpend === undefined) return ask(c, "profile.earningsAndHousehold", ack);
-    if (p.dailyEarnings === undefined) return ask(c, "profile.dailyEarnings", ack);
-    if (p.dailyHouseholdSpend === undefined) return ask(c, "profile.dailyHouseholdSpend", ack);
-    if (sl.hasGold === undefined && !flags.goldAsked && needsGold(s)) {
-      flags.goldAsked = true;
-      return ask(c, "hasGold", ack);
-    }
+    if (profileBlock(c, ack)) return;
   }
 
   const r = implausible(s);
@@ -424,7 +537,23 @@ function advance(c: Ctx, ack?: Line) {
   }
   delete s.repair;
   s.phase = "CONFIRM";
-  ask(c, "confirm");
+  next(c, "confirm", ack);
+}
+
+/** "और क्या मदद कर सकती हूँ?" Nothing new starts until the user clearly asks for it. */
+function offerHelp(c: Ctx, before?: Line) {
+  const s = c.s;
+  s.phase = "CLOSE";
+  delete s.repair;
+  const o = T.openOffer();
+  say(c, before ? line(`${before.display} ${o.display}`, `${before.en} ${o.en}`) : o, { ask: "openOffer" });
+}
+
+function farewell(c: Ctx) {
+  c.s.phase = "CLOSE";
+  delete c.s.ask;
+  say(c, T.goodbye());
+  c.out[c.out.length - 1].endCall = true;
 }
 
 // ---------- compute (engine only) ----------
@@ -457,13 +586,37 @@ function computeDoor2(c: Ctx) {
     return say(c, T.negativeCost(), { ask: "loan.instalment" });
   }
   const b = a.balance;
-  const longLeft = !!b && b.remainingDays > 60 && b.remainingAmount >= 10000;
-  const coaching = longLeft && s.slots.need.purpose === "business" ? "ask_refinance" : "finish";
+  // A cheaper switch is only worth looking at while money is still owed on an expensive loan.
+  const coaching = b && b.remainingCount > 0 && !a.benchmark.isFair ? "refinance" : "finish";
   const result: Door2Result = { terms, cost: a.cost, benchmark: a.benchmark, balance: b, coaching, lenderName: l.lenderName };
   s.results = { ...s.results, door2: result };
   s.phase = "RESULT";
   say(c, door2Cost(result, s.speaksAs, s.userName), { cards: [{ type: "cost", result }] });
-  say(c, door2Coach(result, s.speaksAs, s.slots.profile.businessType === "street_vendor"), { ask: "bridge" });
+  const coach = door2Coach(result, s.speaksAs, s.slots.profile.businessType === "street_vendor");
+  if (coaching === "finish") return offerHelp(c, coach);
+  if (!s.slots.assets && mayAsk(s, "assets")) {
+    // Old-loan path: only the assets question, then the cheapest switch.
+    say(c, coach);
+    s.flags.asked = [...new Set([...(s.flags.asked ?? []), "assets" as const])];
+    return ask(c, "assets");
+  }
+  say(c, coach);
+  switchAdvice(c);
+}
+
+/** Prices the cheapest switch with what the user has, then the closing offer. */
+function switchAdvice(c: Ctx) {
+  const s = c.s;
+  const d2 = s.results!.door2!;
+  const as = s.slots.assets;
+  const business = s.slots.need.purpose !== "personal";
+  d2.refinance = d2.balance
+    ? refinance(d2.terms, d2.balance, { hasFd: as?.fd, fdValue: as?.fdValue, hasGold: as?.gold ?? s.slots.hasGold, goldValue: as?.goldValue }, business)
+    : null;
+  s.phase = "RESULT";
+  const r = door2Refinance(d2);
+  const gold = d2.refinance?.optionId === "gold_loan_bank" ? T.goldLoss() : undefined;
+  offerHelp(c, gold ? line(`${r.display} ${gold.display}`, `${r.en} ${gold.en}`) : r);
 }
 
 function computeDoor1(c: Ctx) {
@@ -476,8 +629,19 @@ function computeDoor1(c: Ctx) {
     purpose: sl.need.purpose ?? "business",
     businessType: sl.profile.businessType,
     urgencyDays: sl.urgencyDays,
-    hasGold: sl.hasGold,
-    profile: { dailyEarnings: sl.profile.dailyEarnings!, dailyHousehold: sl.profile.dailyHouseholdSpend! },
+    hasGold: sl.assets ? sl.assets.gold || !!sl.hasGold : sl.hasGold,
+    goldValue: sl.assets?.goldValue,
+    hasFd: sl.assets?.fd,
+    fdValue: sl.assets?.fdValue,
+    hasProperty: sl.assets?.property,
+    history: sl.history,
+    score: sl.score,
+    newUnit: sl.newUnit,
+    // Without both numbers there is no affordability check, only cost.
+    profile:
+      sl.profile.dailyEarnings !== undefined && sl.profile.dailyHouseholdSpend !== undefined
+        ? { dailyEarnings: sl.profile.dailyEarnings, dailyHousehold: sl.profile.dailyHouseholdSpend }
+        : undefined,
     existingDaily,
   };
   if (o.principal !== undefined && o.instalment !== undefined && o.frequency && o.count !== undefined) {
@@ -516,13 +680,21 @@ function computeDoor1(c: Ctx) {
   const top = result.top;
   if (!top) {
     say(c, T.personalNoFormal(), { cards: [{ type: "note", kind: "personal_no_formal" }, { type: "options", rank: r, input }] });
-    s.phase = "CLOSE";
-    return say(c, T.anythingElse(), { ask: "anythingElse" });
+    return offerHelp(c);
   }
   s.phase = "OPTIONS";
   const notes: Line[] = [];
   if (top.warnings.includes("gold_loss")) notes.push(T.goldLoss());
   if (top.subsidyPct > 0) notes.push(T.svanidhiSubsidy(top.subsidyPct));
+  const extra: [(typeof r.notes)[number], () => Line][] = [
+    ["build_history", T.buildHistory],
+    ["secured_first", T.securedFirst],
+    ["unsecured_ok", T.unsecuredOk],
+    ["property_option", T.propertyOption],
+    ["property_not_needed", T.propertyNotNeeded],
+    ["pmegp", T.pmegp],
+  ];
+  for (const [n, t] of extra) if (r.notes.includes(n) && notes.length < 2) notes.push(t());
   if (!notes.length) return say(c, door1Top(result, true), { cards: [{ type: "options", rank: r, input }], ask: "howTo" });
   say(c, door1Top(result, false), { cards: [{ type: "options", rank: r, input }] });
   const howTo = T.howTo();
@@ -544,6 +716,33 @@ function chooseDoor(s: Session, door: Door) {
   s.phase = door === "purana" ? "CAPTURE_LOAN" : "CAPTURE_NEED";
 }
 
+/** Phase 4 A2: acknowledge the path; if the sentence already had numbers, acknowledge those instead. */
+function pickPath(c: Ctx, door: Door) {
+  const s = c.s;
+  const [hi, en] = heardParts(door, s.slots);
+  if (hi.length) {
+    const heard = T.ackHeard(door === "purana" ? "जी हाँ, ज़रूर।" : "जी, ज़रूर।", hi, en);
+    c.lead = () => heard;
+  } else {
+    const opening = door === "purana" ? T.ackPurana() : T.ackNaya();
+    const first: Ask = door === "purana" ? "loan.principal" : "need.amountPurpose";
+    const lead = door === "purana" ? T.leadPurana() : T.leadNaya();
+    c.lead = (a) => (a === first ? line(`${opening.display} ${lead.display}`, `${opening.en} ${lead.en}`) : opening);
+  }
+  advance(c);
+}
+
+/** The schemes path: acknowledge, then ask what work they do. */
+function schemesPath(c: Ctx) {
+  const s = c.s;
+  chooseDoor(s, "naya");
+  s.slots.need.purpose = "business";
+  s.flags.businessTypeAsked = true;
+  const a = T.ackSchemes();
+  const q = T.askWork();
+  say(c, line(`${a.display} ${q.display}`, `${a.en} ${q.en}`), { ask: "profile.businessType", cards: [slotChips(s)] });
+}
+
 function onConsent(c: Ctx, text: string) {
   const s = c.s;
   if (isYes(text)) {
@@ -557,7 +756,7 @@ function onConsent(c: Ctx, text: string) {
     if (s.pendingDoor) {
       chooseDoor(s, s.pendingDoor);
       delete s.pendingDoor;
-      return advance(c);
+      return pickPath(c, s.door!);
     }
     s.phase = "DOOR";
     return ask(c, "door");
@@ -578,19 +777,43 @@ function onDoor(c: Ctx, text: string) {
   // A loan described with its terms and no door words is one already running.
   const described = x.loan.instalment !== undefined && x.loan.count !== undefined;
   if (!door && (described || x.loan.paid !== undefined || x.loan.lenderType === "moneylender")) door = "purana";
+  const numbers = x.loan.principal ?? x.loan.instalment ?? x.offer.principal ?? x.need.amount;
+  if (numbers === undefined && door !== "purana" && asksSchemes(text)) return schemesPath(c);
   if (!door) return (miss(c), reask(c, T.notUnderstood()));
   chooseDoor(s, door);
-  const ack = absorb(s, x) && door === "purana" ? ackFor(s, x) : undefined;
-  advance(c, ack);
+  absorb(s, x);
+  pickPath(c, door);
 }
 
 /** Demo line 5: acknowledge an instalment heard in this sentence. */
 function ackFor(s: Session, x: Extraction): Line | undefined {
   const l = s.slots.loan;
-  if (s.door === "purana" && x.loan.instalment !== undefined && l.frequency && l.count === undefined) {
+  if (s.door === "purana" && x.loan.instalment !== undefined && l.frequency && l.count === undefined && s.lastAck !== "ठीक है।") {
+    s.lastAck = "ठीक है।";
     return T.ackInstalment(l.instalment!, l.frequency);
   }
   return undefined;
+}
+
+const PROFILE_KEY: Partial<Record<Ask, ProfileKey>> = {
+  "existing.has": "existing",
+  "existing.instalment": "existing",
+  "existing.frequency": "existing",
+  "profile.earningsAndHousehold": "earnings",
+  "profile.dailyEarnings": "earnings",
+  "profile.dailyHouseholdSpend": "earnings",
+  assets: "assets",
+  "assets.value": "assetValue",
+  "credit.history": "history",
+  "credit.ontime": "history",
+  "credit.score": "score",
+};
+
+/** After a profile answer: on the old-loan path the one assets question leads straight to the advice. */
+function afterProfile(c: Ctx) {
+  const s = c.s;
+  if (s.door === "purana" && s.results?.door2?.coaching === "refinance") return switchAdvice(c);
+  advance(c);
 }
 
 function onCapture(c: Ctx, text: string) {
@@ -599,6 +822,16 @@ function onCapture(c: Ctx, text: string) {
   const norm = normalise(text);
   const yes = isYes(text);
   const no = isNo(text);
+  c.answered = true;
+
+  // "छोड़िए / पता नहीं" on any profile question.
+  const key = a ? PROFILE_KEY[a] : undefined;
+  if (key && isSkip(text)) {
+    s.flags.skipped = [...(s.flags.skipped ?? []), key];
+    if (key === "existing") delete s.slots.existingDraft;
+    if (key === "assets") s.slots.assets = { gold: !!s.slots.hasGold, fd: false, property: false };
+    return afterProfile(c);
+  }
 
   // Answers that are not numbers.
   switch (a) {
@@ -646,12 +879,47 @@ function onCapture(c: Ctx, text: string) {
       }
       if (yes) return ask(c, "offer.principal");
       break;
-    case "hasGold":
-      if (yes || no) {
-        s.slots.hasGold = yes;
-        return advance(c);
+    case "assets": {
+      const found = parseAssets(text);
+      if (found) {
+        s.slots.assets = found;
+        const v = parseValue(text);
+        if (v !== undefined && found.fd) s.slots.assets.fdValue = v;
+        else if (v !== undefined && found.gold) s.slots.assets.goldValue = v;
+        return afterProfile(c);
       }
-      break;
+      c.answered = false;
+      return (miss(c), reask(c, T.notUnderstood()));
+    }
+    case "assets.value": {
+      const v = parseValue(text);
+      const as = s.slots.assets!;
+      if (v !== undefined) {
+        if (as.fd) as.fdValue = v;
+        else as.goldValue = v;
+      }
+      // Optional: a rough value or nothing, never asked twice.
+      return afterProfile(c);
+    }
+    case "credit.history":
+    case "credit.ontime": {
+      const h = a === "credit.ontime" ? parseOnTime(text) : parseHistory(text);
+      if (h) {
+        s.slots.history = h;
+        return afterProfile(c);
+      }
+      c.answered = false;
+      return (miss(c), reask(c, T.notUnderstood()));
+    }
+    case "credit.score": {
+      const band = parseScore(text);
+      if (band) {
+        s.slots.score = band;
+        return afterProfile(c);
+      }
+      c.answered = false;
+      return (miss(c), reask(c, T.notUnderstood()));
+    }
     case "need.purpose": {
       const p = detectPurpose(text) ?? (hasPhrase(norm, ["ghar", "घर"]) ? "personal" : undefined);
       if (p) {
@@ -668,8 +936,14 @@ function onCapture(c: Ctx, text: string) {
   }
 
   const x = extractSlots(text, { expects: a ? NLU_EXPECTS[a] : undefined, door: s.door });
+  // Earnings said per month are turned into a day.
+  if (a?.startsWith("profile.") && saidMonthly(text)) {
+    if (x.profile.dailyEarnings !== undefined) x.profile.dailyEarnings = Math.round(x.profile.dailyEarnings / 30);
+    if (x.profile.dailyHouseholdSpend !== undefined) x.profile.dailyHouseholdSpend = Math.round(x.profile.dailyHouseholdSpend / 30);
+  }
   if (absorb(s, x)) return advance(c, ackFor(s, x));
 
+  c.answered = false;
   // Nothing usable heard. Two misses on a numeric question show the keypad.
   const slot = a ? KEYPAD_SLOT[a] : undefined;
   if (slot) {
@@ -745,33 +1019,18 @@ function onConfirm(c: Ctx, text: string) {
   reask(c, T.notUnderstood());
 }
 
-function bridgeToDoor1(s: Session) {
-  s.door = "naya";
-  s.phase = "CAPTURE_NEED";
-  delete s.confirmedSnapshot;
+/** The old loan just checked counts as a running loan for the new one. */
+function carryOldLoan(s: Session) {
   const d2 = s.results?.door2;
   if (d2 && (!d2.balance || d2.balance.remainingCount > 0) && !s.slots.existing.some((e) => e.source === "door2")) {
-    s.slots.existing.push({ instalment: d2.terms.instalment, frequency: d2.terms.frequency, lenderName: d2.lenderName, source: "door2" });
+    s.slots.existing.push({
+      instalment: d2.terms.instalment,
+      frequency: d2.terms.frequency,
+      lenderName: d2.lenderName,
+      lenderType: s.slots.loan.lenderType,
+      source: "door2",
+    });
   }
-}
-
-function onBridge(c: Ctx, text: string) {
-  const s = c.s;
-  if (isYes(text)) {
-    bridgeToDoor1(s);
-    return advance(c);
-  }
-  if (isNo(text)) {
-    s.phase = "CLOSE";
-    return say(c, T.anythingElse(), { ask: "anythingElse" });
-  }
-  const x = extractSlots(text, { door: "naya" });
-  const said = x.door === "naya" || x.offer.principal !== undefined || x.need.amount !== undefined;
-  if (!said) return (miss(c), reask(c, T.notUnderstood()));
-  bridgeToDoor1(s);
-  delete s.ask;
-  absorb(s, x);
-  advance(c);
 }
 
 function onHowTo(c: Ctx, text: string) {
@@ -780,22 +1039,23 @@ function onHowTo(c: Ctx, text: string) {
   if (isYes(text) && top) {
     s.phase = "NEXT_STEPS";
     say(c, nextSteps(top), { cards: [{ type: "nextSteps", option: top, schemeId: s.schemeId }] });
-    s.phase = "CLOSE";
-    return say(c, T.anythingElse(), { ask: "anythingElse" });
+    return offerHelp(c);
   }
-  if (isNo(text)) {
-    s.phase = "CLOSE";
-    return say(c, T.anythingElse(), { ask: "anythingElse" });
-  }
+  if (isNo(text)) return offerHelp(c);
   miss(c);
   reask(c, T.notUnderstood());
 }
 
-/** A new question after CLOSE: keep consent, earnings and loans already known; clear the rest. */
+/**
+ * A new topic after a result: keep consent, earnings, loans, assets and history already known; clear the
+ * rest. The profile-question count carries over, so the cap holds for the whole call.
+ */
 function restart(s: Session) {
-  const keep = { profile: s.slots.profile, existing: s.slots.existing };
-  s.slots = { loan: {}, need: {}, offer: {}, profile: keep.profile, existing: keep.existing };
-  s.flags = { consent: true, existingNone: s.flags.existingNone };
+  carryOldLoan(s);
+  const old = s.slots;
+  s.slots = { loan: {}, need: {}, offer: {}, profile: old.profile, existing: old.existing, assets: old.assets, history: old.history, score: old.score };
+  const f = s.flags;
+  s.flags = { consent: true, existingNone: f.existingNone, asked: f.asked, skipped: f.skipped, preambleSaid: f.preambleSaid, readBackHelped: f.readBackHelped };
   delete s.door;
   delete s.schemeId;
   delete s.confirmedSnapshot;
@@ -804,15 +1064,34 @@ function restart(s: Session) {
   s.phase = "DOOR";
 }
 
-function onClose(c: Ctx, text: string) {
+/** The closing offer. A new loan starts only when clearly asked for; "ठीक है" is not asking. */
+function onOpenOffer(c: Ctx, text: string) {
   const s = c.s;
-  if (isNo(text)) {
-    delete s.ask;
-    return say(c, T.goodbye());
+  if (isDone(text)) return farewell(c);
+  if (isBareAck(text)) return say(c, T.whatAbout(), { ask: "openOffer" });
+  const x = extractSlots(text);
+  const intent = detectIntent(text).intent;
+  const door = x.door ?? detectIntent(text).door;
+  const numbers = x.loan.principal ?? x.loan.instalment ?? x.offer.principal ?? x.need.amount;
+  if (numbers === undefined && door !== "purana" && asksSchemes(text)) {
+    restart(s);
+    return schemesPath(c);
+  }
+  const bankLoan = hasPhrase(normalise(text), [normalise("bank loan"), normalise("बैंक लोन"), normalise("bank लोन"), normalise("बैंक loan")]);
+  const target: Door | undefined = door ?? (bankLoan || intent === "check_offer" || x.offer.principal !== undefined || x.need.amount !== undefined ? "naya" : undefined);
+  if (!target) {
+    miss(c);
+    return say(c, line(`${T.notUnderstood().display} ${T.whatAbout().display}`, `${T.notUnderstood().en} ${T.whatAbout().en}`), { ask: "openOffer" });
   }
   restart(s);
-  if (isYes(text) || hasPhrase(normalise(text), ["naya hisab", "नया हिसाब"])) return ask(c, "door");
-  onDoor(c, text);
+  onDoorPicked(c, target, x);
+}
+
+function onDoorPicked(c: Ctx, door: Door, x: Extraction) {
+  chooseDoor(c.s, door);
+  delete c.s.ask;
+  absorb(c.s, x);
+  pickPath(c, door);
 }
 
 const CALL_START_CHIPS = ["नया लोन", "पुराना लोन", "सरकारी योजना"];
@@ -879,14 +1158,10 @@ function onText(c: Ctx, raw: string, shown?: string) {
   }
 
   const intent = detectIntent(text).intent;
+  if (isGoodbyeOnly(text) && s.ask !== "openOffer") return farewell(c);
   if (intent === "repeat" && s.last?.length) {
     c.out.push(...s.last);
     return;
-  }
-  if (intent === "goodbye") {
-    s.phase = "CLOSE";
-    delete s.ask;
-    return say(c, T.goodbye());
   }
   if (intent === "share") return reask(c, T.share());
   if (intent === "explain_calc" && s.results) {
@@ -907,9 +1182,8 @@ function onText(c: Ctx, raw: string, shown?: string) {
     case "CAPTURE_EXISTING":
     case "CAPTURE_OFFER": return onCapture(c, text);
     case "CONFIRM": return onConfirm(c, text);
-    case "RESULT": return onBridge(c, text);
     case "OPTIONS": return onHowTo(c, text);
-    default: return onClose(c, text);
+    default: return onOpenOffer(c, text);
   }
 }
 

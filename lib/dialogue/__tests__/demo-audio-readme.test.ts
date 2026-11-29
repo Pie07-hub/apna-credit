@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import script from "@/data/demo-script.json";
 import { buildDemo, DEMO_NAME } from "@/components/screens/demoTimeline";
 
 // public/audio/README.md lists the optional demo MP3s and the exact words in each.
@@ -18,7 +19,7 @@ function readme(): string {
   return [
     "# Demo audio (optional)",
     "",
-    "The keyless demo (\"डेमो वीडियो देखें\") plays these MP3s when all 22 are present in this folder.",
+    `The keyless demo ("डेमो वीडियो देखें") plays these MP3s when all ${script.lines.length} are present in this folder.`,
     "If any is missing it uses the browser's Hindi voice for Sakshi's lines and captions for Ramesh's lines.",
     "The demo never calls a provider API, and the app never generates or downloads these files.",
     "",
@@ -38,10 +39,10 @@ function readme(): string {
 }
 
 describe("public/audio/README.md", () => {
-  it("lists all 22 demo lines with the engine's exact words", () => {
+  it("lists every demo line with the engine's exact words", () => {
     const want = readme();
     if (process.env.UPDATE_DEMO_README) writeFileSync(FILE, want);
-    expect(buildDemo()).toHaveLength(22);
+    expect(buildDemo()).toHaveLength(script.lines.length);
     expect(readFileSync(FILE, "utf8")).toBe(want);
   });
 });

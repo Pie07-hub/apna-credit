@@ -129,6 +129,8 @@ const PERSONAL_WORD = lexicon(
 );
 const SCHOOL_FEE = lexicon("fees", "fis", "फीस");
 const SHOP_WORD = lexicon("dukan", "dukaan", "shop", "store", "kirana", "दुकान", "किराना");
+/** "के" before "लिए" makes it "for". */
+const FOR_BEFORE = lexicon("ke", "k", "के");
 const VENDOR_WORD = lexicon("thela", "thele", "rehri", "rehdi", "redi", "patri", "pheri", "feri", "ठेला", "ठेले", "रेहड़ी", "रेहडी", "पटरी", "फेरी");
 const GOLD_WORD = lexicon("sona", "gold", "gehne", "gahne", "gehna", "jevar", "zevar", "jewellery", "सोना", "गहने", "गहना", "जेवर", "ज़ेवर");
 
@@ -387,7 +389,9 @@ export function extractSlots(input: string, ctx: ExtractContext = {}): Extractio
     const fd = near(tokens, span, (i) => !!freqCueAt(tokens, i), 2, 2);
     const pd = near(tokens, span, (i) => PAY_VERB.has(tokens[i].norm) || KIST.has(tokens[i].norm), 1, 2);
     add("instalment", Math.min(fd, pd), 3);
-    add("principal", near(tokens, span, (i) => PRINCIPAL_AFTER.has(tokens[i].norm), 0, 3), 4);
+    // "dukaan ke liye" is "for the shop", not "borrowed" (liye the).
+    const borrowed = (i: number) => PRINCIPAL_AFTER.has(tokens[i].norm) && !(i > 0 && FOR_BEFORE.has(tokens[i - 1].norm));
+    add("principal", near(tokens, span, borrowed, 0, 3), 4);
     add("principal", near(tokens, span, (i) => LOAN_WORD.has(tokens[i].norm), 2, 2), 5);
     add("offer", near(tokens, span, (i) => OFFER_AFTER.has(tokens[i].norm), 0, 2), 4);
     add("offer", near(tokens, span, (i) => OFFER_BEFORE.has(tokens[i].norm), 2, 0), 5);

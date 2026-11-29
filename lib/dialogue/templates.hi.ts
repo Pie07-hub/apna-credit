@@ -70,10 +70,17 @@ const VERDICT_EN: Record<Verdict, string> = {
   tight: "money will be tight",
   risky: "the instalments will be too heavy",
 };
-const VERDICT_EN_TAIL: Record<Verdict, string> = {
-  safe: "leaving room to breathe",
-  tight: "but money will be tight",
-  risky: "but the instalments will be too heavy",
+
+/** The affordability check, said in rupees (Phase 4 A5). */
+const AFFORD_HI: Record<Verdict, string> = {
+  safe: "आपकी बचत से आराम से निकल जाएगी",
+  tight: "आपकी बचत से थोड़ी मुश्किल होगी",
+  risky: "जो आपकी बचत पर भारी पड़ेगी",
+};
+const AFFORD_EN: Record<Verdict, string> = {
+  safe: "comfortably within what you have spare",
+  tight: "a bit of a stretch on what you have spare",
+  risky: "too heavy for what you have spare",
 };
 
 const LENDER_FROM_HI: Partial<Record<LenderType, string>> = {
@@ -133,6 +140,23 @@ export const T = {
       "नहीं, मैं साक्षी हूँ, अपना क्रेडिट की AI लोन एक्सपर्ट। हिसाब पक्का है, और फ़ैसला आपका।",
       "No, I'm Sakshi, Apna Credit's AI loan expert. The maths is sound, and the decision is yours.",
     ),
+  // Path picks (Phase 4 A2): acknowledge, say what she will do, invite a full sentence, then ask.
+  ackPurana: () =>
+    line(
+      "जी हाँ, ज़रूर। पुराने loan का असली खर्च मिलकर निकालते हैं। आप चाहें तो पूरा एक साथ बता दीजिए, किससे कितना लिया और किस्त कितनी है।",
+      "Yes, of course. Let's work out what your old loan really costs. You can say it all at once: who from, how much, and the instalment.",
+    ),
+  ackNaya: () =>
+    line("जी, ज़रूर। आपके लिए सबसे सस्ता और सुरक्षित रास्ता ढूँढते हैं।", "Sure. Let's find the cheapest and safest way for you."),
+  ackSchemes: () =>
+    line("जी हाँ। सरकारी योजनाओं में अक्सर सबसे सस्ता loan मिलता है।", "Yes. Government schemes often have the cheapest loans."),
+  /** The numbers heard in the opening sentence, read back as an acknowledgement instead of the invitation. */
+  ackHeard: (yes: string, parts: string[], partsEn: string[]) => line(`${yes} ${parts.join(", ")}, समझ गई।`, `Sure. ${partsEn.join(", ")}: got it.`),
+  leadPurana: () => line("पहले बताइए,", "First, tell me:"),
+  leadNaya: () => line("बताइए,", "Tell me:"),
+  askWork: () => line("बताइए, आप क्या काम करते हैं?", "Tell me, what work do you do?"),
+  /** Short acknowledgement between answers; the word is picked by the machine, never twice in a row. */
+  ackWord: (word: string) => line(word, { "जी।": "Okay.", "अच्छा।": "I see.", "समझ गई।": "Got it.", "ठीक है।": "All right." }[word] ?? "Okay."),
   consentDeclined: () => line("कोई बात नहीं। जब मन हो, शुरू करें दबाइए।", "No problem. Tap start whenever you're ready."),
   // Demo line 3
   door: () =>
@@ -173,25 +197,47 @@ export const T = {
   askOfferHas: () =>
     line("क्या किसी ने लोन ऑफ़र किया है, जैसे कोई ऐप या फ़ाइनेंस वाला?", "Has anyone offered you a loan, like an app or a finance company?"),
   askOfferPrincipal: () => line("ऑफ़र कितने का है?", "How much is the offer for?"),
-  // Demo line 14
+  // Before the profile block (Phase 4 A5).
+  preamble: () =>
+    line(
+      "सही सलाह के लिए चार-पाँच छोटे सवाल पूछूँगी। किसी का जवाब नहीं देना हो तो 'छोड़िए' बोल दीजिए।",
+      "For the right advice I'll ask four or five short questions. Say 'skip' for any you'd rather not answer.",
+    ),
   askProfile: () =>
     line(
-      "सही सलाह के लिए, रोज़ की कमाई (माल का खर्च निकालकर) और घर का रोज़ का खर्च बताइए?",
-      "For the right advice, tell me your daily earnings after stock costs, and your daily household spend?",
+      "कमाई कितनी है, माल का खर्च निकालकर, और घर का खर्च कितना? रोज़ का या महीने का, जो याद हो।",
+      "What do you earn after stock costs, and what does your household spend? Per day or per month, whichever you know.",
     ),
-  askEarnings: () => line("रोज़ की कमाई कितनी है, माल का खर्च निकालकर?", "How much do you earn a day, after stock costs?"),
-  askHousehold: () => line("घर का रोज़ का खर्च कितना है?", "How much does your household spend a day?"),
-  askGold: () => line("क्या आपके पास सोना या गहने हैं?", "Do you have any gold or jewellery?"),
+  askEarnings: () => line("कमाई कितनी है, माल का खर्च निकालकर? रोज़ की या महीने की।", "How much do you earn after stock costs? Per day or per month."),
+  askHousehold: () => line("घर का खर्च कितना है? रोज़ का या महीने का।", "How much does your household spend? Per day or per month."),
+  askAssets: () =>
+    line(
+      "क्या आपके पास इनमें से कुछ है: सोना या गहने, बैंक में FD, या अपनी ज़मीन-मकान?",
+      "Do you have any of these: gold or jewellery, a bank FD, or your own land or house?",
+    ),
+  askAssetValue: (kind: "fd" | "gold") =>
+    kind === "fd" ? line("FD लगभग कितने की होगी?", "Roughly how much is the FD?") : line("सोना लगभग कितने का होगा?", "Roughly what is the gold worth?"),
+  askHistory: () =>
+    line("पहले कभी bank, NBFC या सरकारी योजना से loan लिया है?", "Have you ever borrowed from a bank, an NBFC or a government scheme?"),
+  askOnTime: () => line("वो किस्त समय पर भर रहे हैं?", "Are you paying those instalments on time?"),
+  askScore: () => line("अपना CIBIL score पता है?", "Do you know your CIBIL score?"),
 
   // ----- confirm -----
   confirmWhat: () => line("क्या बदलना है? सही नंबर बोलिए।", "What should I change? Say the right number."),
 
   // ----- close -----
-  bridge: () => line("क्या नया पैसा भी चाहिए?", "Do you need new money too?"),
   howTo: () => line("बताऊँ, कैसे मिलेगा?", "Shall I tell you how to get it?"),
-  // Demo line 22
-  anythingElse: () => line("और कुछ पूछना है? शेयर करना हो तो नीचे बटन है।", "Anything else? The share button is below."),
-  goodbye: () => line("धन्यवाद! अपना ख़्याल रखिए।", "Thank you! Take care."),
+  openOffer: () =>
+    line(
+      "बताइए, मैं आपकी और क्या मदद कर सकती हूँ? नया loan, मुद्रा जैसी सरकारी योजनाएँ, या bank loan, किसी के बारे में भी पूछ सकते हैं।",
+      "How else can I help? You can ask about a new loan, government schemes like Mudra, or a bank loan.",
+    ),
+  whatAbout: () => line("जी, किस बारे में जानना है?", "Sure, what would you like to know about?"),
+  goodbye: () =>
+    line(
+      "धन्यवाद! अगली बार loan लेने से पहले एक बार पूछ लीजिएगा। अपना ख़्याल रखिए।",
+      "Thank you! Do ask me before you take your next loan. Take care.",
+    ),
   share: () => line("शेयर करने के लिए नीचे बटन है।", "The share button is below."),
   explainGeneric: () => line("पूरा हिसाब कार्ड में हिसाब देखिए पर दबाकर देखिए।", "Tap 'Hisaab dekhiye' on the card to see the full calculation."),
 
@@ -240,7 +286,17 @@ export const T = {
       "मुद्रा सिर्फ़ दुकान या काम के लिए है। घर के काम के लिए अपने बैंक से बात कीजिए। ये सलाह है, फ़ैसला आपका।",
       "Mudra is only for a shop or business. For a household need, talk to your own bank. This is advice; the decision is yours.",
     ),
-  goldLoss: () => line("ध्यान रहे, किस्त न भरी तो गहने जा सकते हैं।", "Remember, if instalments are missed, the jewellery can be lost."),
+  goldLoss: () => line("ध्यान रहे, किस्त न भरी तो सोना नीलाम हो सकता है।", "Remember, if the loan isn't repaid, the gold can be auctioned."),
+  buildHistory: () =>
+    line("पहली बार है, तो छोटी रकम से शुरू करके अपना record बनाइए।", "As it's your first time, start small and build a repayment record."),
+  securedFirst: () =>
+    line("पिछली बार देर हुई थी, इसलिए गिरवी वाले रास्ते पहले रखे हैं।", "Because a payment was late before, I've put the secured options first."),
+  unsecuredOk: () => line("आपका score अच्छा है, तो bank का बिना गारंटी loan भी पूछ सकते हैं।", "Your score is good, so you can also ask a bank for an unsecured loan."),
+  propertyOption: () =>
+    line("ज़मीन-मकान के बदले loan भी पूछ सकते हैं, पर उसमें घर दाँव पर लगता है।", "You could ask about a loan against property, but your home is at stake."),
+  propertyNotNeeded: () => line("इतनी रकम के लिए ज़मीन-मकान गिरवी रखने की ज़रूरत नहीं।", "For this amount there's no need to mortgage land or a house."),
+  pmegp: () => line("नया काम शुरू कर रहे हैं, तो PMEGP योजना के बारे में भी पूछिए।", "Since you're starting a new unit, ask about the PMEGP scheme too."),
+  askedRefinance: () => line("इसे पूरा करना ही ठीक है।", "It's best to finish this one."),
   svanidhiSubsidy: (subsidyPct: number) =>
     line(
       `समय पर किस्त भरने पर सरकार हर सौ पे साल का लगभग ${rupees(subsidyPct)} ब्याज वापस देती है।`,
@@ -250,17 +306,25 @@ export const T = {
 
 // ---------- read-backs ----------
 
-/** Demo line 9. */
-export function confirmDoor2(loan: Slots["loan"], speaksAs: G): Line {
+/** The screen instruction, said only with the first read-back of a call (Phase 4 A3). */
+const SCREEN_HI =
+  "आपने जो बताया, उसके हिसाब से यही जानकारी screen पर लिखी है। एक बार देख लीजिए। सही है तो 'हाँ, सही है' दबाइए या बोल दीजिए, कुछ बदलना हो तो 'बदलो' बोलिए।";
+const SCREEN_EN = "What you told me is written on the screen. Please check it. If it's right, press or say 'Yes, correct'; to change anything, say 'badlo'.";
+
+const confirmTail = (hi: string, en: string, first: boolean) =>
+  first ? line(`${hi}। ${SCREEN_HI}`, `${en}. ${SCREEN_EN}`) : line(`${hi}। सही है?`, `${en}. Correct?`);
+
+export function confirmDoor2(loan: Slots["loan"], speaksAs: G, first = false): Line {
   const f = loan.frequency!;
   const [fromHi, fromEn] = loan.lenderName ? [`${loan.lenderName} से `, ` from ${romanName(loan.lenderName)}`] : ["", ""];
   const feeHi = loan.feesUnknown ? "फ़ीस पता नहीं" : loan.fees ? `${rupees(loan.fees)} फ़ीस` : "कोई फ़ीस नहीं";
   const feeEn = loan.feesUnknown ? "fee not known" : loan.fees ? `${rupees(loan.fees)} fee` : "no fee";
-  const paidHi = loan.paid !== undefined ? `, ${loan.paid} ${UNIT_HI[f]} दे ${g(speaksAs, "चुके", "चुकीं")}` : "";
-  const paidEn = loan.paid !== undefined ? `, ${loan.paid} ${unitEn(f, loan.paid)} paid` : "";
-  return line(
-    `तो: ${fromHi}${rupees(loan.principal!)} लिए, ${FREQ_HI[f]} ${rupees(loan.instalment!)}, ${loan.count} ${UNIT_HI[f]}, ${feeHi}${paidHi}। सही है?`,
-    `So: ${rupees(loan.principal!)}${fromEn}, ${rupees(loan.instalment!)} ${FREQ_EN[f]} for ${loan.count} ${unitEn(f, loan.count!)}, ${feeEn}${paidEn}. Correct?`,
+  const paidHi = loan.paid !== undefined ? `, और ${loan.paid} ${UNIT_HI[f]} दे ${g(speaksAs, "चुके", "चुकी")} हैं` : "";
+  const paidEn = loan.paid !== undefined ? `, ${loan.paid} ${unitEn(f, loan.paid)} already paid` : "";
+  return confirmTail(
+    `तो आपने ${fromHi}${rupees(loan.principal!)} लिए, ${FREQ_HI[f]} ${rupees(loan.instalment!)}, ${loan.count} ${UNIT_HI[f]} के लिए, ${feeHi}${paidHi}`,
+    `So you borrowed ${rupees(loan.principal!)}${fromEn}, ${rupees(loan.instalment!)} ${FREQ_EN[f]} for ${loan.count} ${unitEn(f, loan.count!)}, ${feeEn}${paidEn}`,
+    first,
   );
 }
 
@@ -272,38 +336,58 @@ function existingEn(e: ExistingLoan): string {
   return `${rupees(e.instalment)} ${FREQ_EN[e.frequency]} to ${e.lenderName ? romanName(e.lenderName) : "your other loan"}`;
 }
 
-/** Demo line 16. */
-export function confirmDoor1(slots: Slots, amount: number): Line {
+export function confirmDoor1(slots: Slots, amount: number, first = false): Line {
   const o = slots.offer;
   let hi: string;
   let en: string;
   if (o.principal !== undefined && o.instalment !== undefined && o.frequency && o.count !== undefined) {
     const [fromHi, fromEn] = lenderFrom(o);
     const f = o.frequency;
-    const tail = `फिर ${o.count} ${UNIT_HI[f]} तक ${FREQ_HI[f]} ${rupees(o.instalment)}।`;
-    const tailEn = `then ${rupees(o.instalment)} ${FREQ_EN[f]} for ${o.count} ${unitEn(f, o.count)}.`;
+    const tail = `फिर ${o.count} ${UNIT_HI[f]} तक ${FREQ_HI[f]} ${rupees(o.instalment)}`;
+    const tailEn = `then ${rupees(o.instalment)} ${FREQ_EN[f]} for ${o.count} ${unitEn(f, o.count)}`;
     if (o.fees) {
-      hi = `तो: ${fromHi}${rupees(o.principal)}, ${rupees(o.fees)} फ़ीस कटकर हाथ में ${rupees(o.principal - o.fees)}, ${tail}`;
-      en = `So: ${rupees(o.principal)}${fromEn}, ${rupees(o.principal - o.fees)} in hand after the ${rupees(o.fees)} fee, ${tailEn}`;
+      hi = `तो ${fromHi}${rupees(o.principal)} का ऑफ़र, ${rupees(o.fees)} फ़ीस कटकर हाथ में ${rupees(o.principal - o.fees)}, ${tail}`;
+      en = `So an offer of ${rupees(o.principal)}${fromEn}, ${rupees(o.principal - o.fees)} in hand after the ${rupees(o.fees)} fee, ${tailEn}`;
     } else {
       const feeHi = o.feesUnknown ? "फ़ीस पता नहीं" : "कोई फ़ीस नहीं";
       const feeEn = o.feesUnknown ? "fee not known" : "no fee";
-      hi = `तो: ${fromHi}${rupees(o.principal)}, ${feeHi}, ${tail}`;
-      en = `So: ${rupees(o.principal)}${fromEn}, ${feeEn}, ${tailEn}`;
+      hi = `तो ${fromHi}${rupees(o.principal)} का ऑफ़र, ${feeHi}, ${tail}`;
+      en = `So an offer of ${rupees(o.principal)}${fromEn}, ${feeEn}, ${tailEn}`;
     }
   } else {
     const business = slots.need.purpose !== "personal";
-    hi = `तो: ${rupees(amount)} चाहिए, ${business ? "काम" : "घर के काम"} के लिए।`;
-    en = `So: you need ${rupees(amount)} for ${business ? "your business" : "a household need"}.`;
+    hi = `तो आपको ${business ? "काम" : "घर के काम"} के लिए ${rupees(amount)} चाहिए`;
+    en = `So you need ${rupees(amount)} for ${business ? "your business" : "a household need"}`;
   }
   const p = slots.profile;
-  hi += ` रोज़ की कमाई ${rupees(p.dailyEarnings!)}, घर का खर्च ${rupees(p.dailyHouseholdSpend!)}`;
-  en += ` Earnings ${rupees(p.dailyEarnings!)} a day, household ${rupees(p.dailyHouseholdSpend!)}`;
-  if (slots.existing.length) {
-    hi += `, और ${slots.existing.map(existingHi).join(" और ")}`;
-    en += `, plus ${slots.existing.map(existingEn).join(" and ")}`;
+  const money: string[] = [];
+  const moneyEn: string[] = [];
+  if (p.dailyEarnings !== undefined) {
+    money.push(`रोज़ की कमाई ${rupees(p.dailyEarnings)}`);
+    moneyEn.push(`earnings ${rupees(p.dailyEarnings)} a day`);
   }
-  return line(`${hi}। सही है?`, `${en}. Correct?`);
+  if (p.dailyHouseholdSpend !== undefined) {
+    money.push(`घर का रोज़ खर्च ${rupees(p.dailyHouseholdSpend)}`);
+    moneyEn.push(`household ${rupees(p.dailyHouseholdSpend)} a day`);
+  }
+  for (const e of slots.existing) {
+    money.push(`${existingHi(e)}`);
+    moneyEn.push(existingEn(e));
+  }
+  const a = slots.assets;
+  if (a?.fdValue) {
+    money.push(`FD लगभग ${rupees(a.fdValue)}`);
+    moneyEn.push(`FD about ${rupees(a.fdValue)}`);
+  }
+  if (a?.goldValue) {
+    money.push(`सोना लगभग ${rupees(a.goldValue)}`);
+    moneyEn.push(`gold about ${rupees(a.goldValue)}`);
+  }
+  if (money.length) {
+    hi += `। ${listHi(money)}`;
+    en += `. ${listEn(moneyEn)}`;
+  }
+  return confirmTail(hi, en, first);
 }
 
 // ---------- results ----------
@@ -326,7 +410,7 @@ export function door2Cost(r: Door2Result, speaksAs: G, userName?: string): Line 
   );
 }
 
-/** Demo line 12: overpay, what is left, the better path, and the bridge to Door 1. */
+/** Overpay and what is left. The cheaper switch and the closing offer come after it. */
 export function door2Coach(r: Door2Result, speaksAs: G, vendor: boolean): Line {
   const first = r.benchmark.isFair
     ? line("आपका लोन ठीक-ठाक है।", "Your loan is fair.")
@@ -334,23 +418,39 @@ export function door2Coach(r: Door2Result, speaksAs: G, vendor: boolean): Line {
         `आप लगभग ${rupees(roundDerivedTotal(r.benchmark.overpay))} ज़्यादा दे ${g(speaksAs, "रहे", "रही")} हैं।`,
         `You're paying about ${rupees(roundDerivedTotal(r.benchmark.overpay))} extra.`,
       );
-  const coachHi =
-    r.coaching === "ask_refinance"
-      ? "बैंक का मुद्रा लोन लेकर इसे जल्दी ख़त्म करने के बारे में बैंक से पूछिए।"
-      : `इसे पूरा कीजिए, और अगली बार ${vendor ? "बैंक से पीएम स्वनिधि लोन पूछिए" : "माल के लिए बैंक का मुद्रा लोन पूछिए"}।`;
-  const coachEn =
-    r.coaching === "ask_refinance"
-      ? "ask a bank whether a Mudra loan could help you close it early."
-      : `finish this loan, and next time ask a bank about ${vendor ? "a PM SVANidhi loan" : "a Mudra loan for stock"}.`;
   const b = r.balance;
-  const middle =
+  const left =
     b && b.remainingCount > 0
       ? line(
-          `इस लोन के ${b.remainingCount} ${UNIT_HI[b.frequency]} और ${rupees(b.remainingAmount)} बाकी हैं: ${coachHi}`,
-          `${b.remainingCount} ${unitEn(b.frequency, b.remainingCount)} and ${rupees(b.remainingAmount)} are left: ${coachEn}`,
+          `इस लोन के ${b.remainingCount} ${UNIT_HI[b.frequency]} और ${rupees(b.remainingAmount)} बाकी हैं।`,
+          `${b.remainingCount} ${unitEn(b.frequency, b.remainingCount)} and ${rupees(b.remainingAmount)} are left.`,
         )
-      : line(coachHi, coachEn.charAt(0).toUpperCase() + coachEn.slice(1));
-  return join(first, middle, T.bridge());
+      : undefined;
+  if (r.coaching === "refinance") return left ? join(first, left) : first;
+  const next = line(
+    `अगली बार ${vendor ? "बैंक से पीएम स्वनिधि लोन पूछिए" : "माल के लिए बैंक का मुद्रा लोन पूछिए"}।`,
+    `Next time ask a bank about ${vendor ? "a PM SVANidhi loan" : "a Mudra loan for stock"}.`,
+  );
+  return left ? join(first, left, next) : join(first, next);
+}
+
+/** The cheapest switch for the loan that is still running, and what it saves (Phase 4 A5). */
+export function door2Refinance(r: Door2Result): Line {
+  const x = r.refinance;
+  if (!x || x.saving < 1) return line("अभी इसे बदलने से बचत नहीं होगी, इसे पूरा कीजिए।", "Switching won't save money now; finish this loan.");
+  const who = r.lenderName ?? "लेंडर";
+  const whoEn = r.lenderName ? romanName(r.lenderName) : "your lender";
+  const thing: Record<string, [string, string]> = {
+    fd_loan_bank: ["FD पर लोन", "a loan against your FD"],
+    gold_loan_bank: ["बैंक का गोल्ड लोन", "a bank gold loan"],
+    mudra_shishu: ["बैंक का मुद्रा शिशु लोन", "a Mudra Shishu loan"],
+    mudra_kishore: ["बैंक का मुद्रा किशोर लोन", "a Mudra Kishore loan"],
+  };
+  const [hi, en] = thing[x.optionId] ?? [x.name_hi, x.name_en];
+  return line(
+    `सबसे सस्ता रास्ता ${hi} है। अगर ${who} बाकी असल ${rupees(roundDerivedTotal(x.payoff))} लेकर लोन बंद करें, तो लगभग ${rupees(roundDerivedTotal(x.saving))} बचेंगे।`,
+    `The cheapest switch is ${en}. If ${whoEn} closes the loan for the ${rupees(roundDerivedTotal(x.payoff))} still owed, you'd save about ${rupees(roundDerivedTotal(x.saving))}.`,
+  );
 }
 
 /** Demo line 18: the offer's real cost and the affordability verdict. */
@@ -389,13 +489,14 @@ export function door1Top(d: Door1Result, ask: boolean): Line {
   );
   const daily = rupees(roundInstalment(top.loan.dailyEquivalent));
   const saving = d.offerRow?.savingVsTop;
-  const saveHi = saving && saving.saving > 0 ? `, और इन्हीं ${saving.months} महीनों में भी लगभग ${rupees(roundDerivedTotal(saving.saving))} बचेंगे` : "";
-  const saveEn = saving && saving.saving > 0 ? `, and even over the same ${saving.months} months you'd save about ${rupees(roundDerivedTotal(saving.saving))}` : "";
-  const vHi = top.afford ? `, ${VERDICT_HI[top.afford.verdict]}` : "";
-  const vEn = top.afford ? `, ${VERDICT_EN_TAIL[top.afford.verdict]}` : "";
+  const saveHi = saving && saving.saving > 0 ? ` और इन्हीं ${saving.months} महीनों में भी लगभग ${rupees(roundDerivedTotal(saving.saving))} बचेंगे।` : "";
+  const saveEn = saving && saving.saving > 0 ? ` Even over the same ${saving.months} months you'd save about ${rupees(roundDerivedTotal(saving.saving))}.` : "";
+  const v = top.afford?.verdict;
+  const vHi = v ? `, ${AFFORD_HI[v]}` : "";
+  const vEn = v ? `, ${AFFORD_EN[v]}` : "";
   const s2 = line(
-    `${top.months} महीने की किस्त रखें तो रोज़ लगभग ${daily}${vHi}${saveHi}।`,
-    `Over ${top.months} monthly instalments it's about ${daily} a day${vEn}${saveEn}.`,
+    `${top.months} महीने रखें तो नई किस्त लगभग ${daily} रोज़ होगी${vHi}।${saveHi}`,
+    `Over ${top.months} months the new instalment is about ${daily} a day${vEn}.${saveEn}`,
   );
   return ask ? join(s1, s2, T.howTo()) : join(s1, s2);
 }
@@ -416,4 +517,32 @@ export function explainDoor2(r: Door2Result, speaksAs: G): Line {
     `आपको ${rupees(c.cashReceived)} मिले और आप ${rupees(c.totalRepay)} ${g(speaksAs, "लौटाएँगे", "लौटाएँगी")}। बीच का ${rupees(roundDerivedTotal(c.totalInterest))} ब्याज है, और इसे साल के हिसाब से देखें तो हर सौ पे लगभग ${rupees(wholeRate(c.nominalAnnualPct))} बनता है। पूरा हिसाब कार्ड में है।`,
     `You received ${rupees(c.cashReceived)} and will repay ${rupees(c.totalRepay)}. The ${rupees(roundDerivedTotal(c.totalInterest))} in between is interest, which works out to about ${rupees(wholeRate(c.nominalAnnualPct))} per ₹100 a year. The full working is on the card.`,
   );
+}
+
+/** The numbers in an opening sentence ("पप्पू भाई से ₹20,000, रोज़ ₹220"). */
+export function heardParts(door: "naya" | "purana", slots: Slots): [string[], string[]] {
+  const hi: string[] = [];
+  const en: string[] = [];
+  if (door === "purana") {
+    const l = slots.loan;
+    if (l.principal !== undefined) {
+      hi.push(`${l.lenderName ? `${l.lenderName} से ` : ""}${rupees(l.principal)}`);
+      en.push(`${rupees(l.principal)}${l.lenderName ? ` from ${romanName(l.lenderName)}` : ""}`);
+    }
+    if (l.instalment !== undefined && l.frequency) {
+      hi.push(`${FREQ_HI[l.frequency]} ${rupees(l.instalment)}`);
+      en.push(`${rupees(l.instalment)} ${FREQ_EN[l.frequency]}`);
+    }
+  } else {
+    const o = slots.offer;
+    if (o.principal !== undefined) {
+      const [fromHi, fromEn] = lenderFrom(o);
+      hi.push(`${fromHi}${rupees(o.principal)} का ऑफ़र`);
+      en.push(`an offer of ${rupees(o.principal)}${fromEn}`);
+    } else if (slots.need.amount !== undefined) {
+      hi.push(`${rupees(slots.need.amount)} की ज़रूरत`);
+      en.push(`you need ${rupees(slots.need.amount)}`);
+    }
+  }
+  return [hi, en];
 }
