@@ -176,3 +176,54 @@ describe("C2: switching paths mid-call", () => {
     expect(go(atDoor(), "नया नहीं, पुराना").session.door).toBe("purana");
   });
 });
+
+/** A new-loan call at the assets question. */
+function atAssets() {
+  let s = atDoor();
+  for (const t of ["नया लोन", "पचास हज़ार दुकान के लिए चाहिए", "नहीं", "हाँ, पूछिए", "नहीं", "रोज़ बारह सौ", "रोज़ छह सौ"]) s = go(s, t).session;
+  return s;
+}
+
+describe("C4: the assets question", () => {
+  it("leads with the reason", () => {
+    const s = atAssets();
+    expect(s.ask).toBe("assets");
+    expect(s.last![0].display).toContain("अगर आपके पास सोना, FD या ज़मीन-मकान है, तो उसे गिरवी रखकर bank से बहुत सस्ते ब्याज पर loan मिल सकता है। क्या आपके पास इनमें से कुछ है?");
+  });
+
+  it.each(["सोना और FD", "gold और FD दोनों", "FD भी है और सोना भी"])('"%s" keeps both, then asks gold value, then FD value', (t) => {
+    const r = go(atAssets(), t);
+    expect(r.session.slots.assets).toMatchObject({ gold: true, fd: true });
+    expect(r.session.ask).toBe("assets.value");
+    expect(r.replies[0].display).toContain("सोना लगभग कितने का होगा?");
+    const fd = go(r.session, "एक लाख का");
+    expect(fd.session.slots.assets?.goldValue).toBe(100000);
+    expect(fd.replies[0].display).toContain("FD लगभग कितने की होगी?");
+    const after = go(fd.session, "पता नहीं");
+    expect(after.session.ask).not.toBe("assets.value");
+  });
+
+  it.each(["ये क्यों पूछ रही हो?", "ये क्यों?", "इसका क्या करोगी?"])('"%s" gets the reason, then the same question', (t) => {
+    const r = go(atAssets(), t);
+    expect(r.replies[0].display).toContain("क्योंकि सोना, FD या ज़मीन-मकान गिरवी रखकर bank से बहुत सस्ता loan मिल सकता है।");
+    expect(r.replies[0].display).not.toContain("समझ नहीं पाई");
+    expect(r.session.ask).toBe("assets");
+    expect(r.missed).toBeUndefined();
+  });
+
+  it("every profile question has its own why", () => {
+    let s = atDoor();
+    for (const t of ["नया लोन", "पचास हज़ार दुकान के लिए चाहिए", "नहीं", "हाँ, पूछिए", "नहीं"]) s = go(s, t).session;
+    expect(s.ask).toBe("profile.dailyEarnings");
+    expect(go(s, "क्यों पूछ रही हो").replies[0].display).toContain("ताकि नई किस्त आपकी कमाई से आराम से निकल सके।");
+    s = go(s, "रोज़ बारह सौ").session;
+    expect(go(s, "ये क्यों").replies[0].display).toContain("ताकि घर का खर्च निकालकर देखें");
+  });
+
+  it('"क्यों नहीं" is not a why question', () => {
+    let s = atDoor();
+    for (const t of ["नया लोन", "पचास हज़ार दुकान के लिए चाहिए", "नहीं"]) s = go(s, t).session;
+    expect(s.ask).toBe("profile.permission");
+    expect(go(s, "क्यों नहीं, पूछिए").session.flags.profileOk).toBe(true);
+  });
+});

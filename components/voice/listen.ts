@@ -145,8 +145,13 @@ const SPEECH_RMS = 0.03;
 const SILENCE_RMS = 0.015;
 const MIN_SPEECH_MS = 150;
 
+/** Safari and every iPhone browser (all WebKit): their native recorder is AAC in MP4, which Sarvam accepts. */
+const isWebKit = () => typeof navigator !== "undefined" && /Apple/.test(navigator.vendor) && !/CriOS|Chrome|Chromium/.test(navigator.userAgent);
+
 function pickMime(): string | undefined {
-  for (const m of ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"]) {
+  const order = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+  if (isWebKit()) order.unshift("audio/mp4");
+  for (const m of order) {
     if (MediaRecorder.isTypeSupported?.(m)) return m;
   }
   return undefined;
@@ -206,7 +211,7 @@ export function listenSarvam(stream: MediaStream, analyser: AnalyserNode | null,
       if (aborted || speechMs < MIN_SPEECH_MS) return resolve({ text: "" });
       const blob = new Blob(chunks, { type: rec.mimeType || mime || "audio/webm" });
       const form = new FormData();
-      form.append("audio", blob, "turn.webm");
+      form.append("audio", blob, blob.type.includes("mp4") ? "turn.m4a" : "turn.webm");
       const t0 = performance.now();
       let res: Response;
       try {

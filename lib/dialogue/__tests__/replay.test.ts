@@ -129,9 +129,14 @@ describe("A5: the profile questions", () => {
     s = answer(s, "रोज़ कमाई 1500, घर का खर्च 600");
     expect(s.ask).toBe("assets");
     s = answer(s, "सोना और FD दोनों हैं");
+    // Phase 4.2 C4: both are kept, and each gets its value question, gold first.
     expect(s.ask).toBe("assets.value");
+    expect(s.last![0].display).toContain("सोना लगभग कितने का होगा?");
+    s = answer(s, "डेढ़ लाख का");
+    expect(s.ask).toBe("assets.value");
+    expect(s.last![0].display).toContain("FD लगभग कितने की होगी?");
     s = answer(s, "एक लाख");
-    expect(s.slots.assets).toMatchObject({ gold: true, fd: true, fdValue: 100000 });
+    expect(s.slots.assets).toMatchObject({ gold: true, fd: true, goldValue: 150000, fdValue: 100000 });
     expect(s.ask).toBe("credit.history");
     s = answer(s, "कभी नहीं");
     expect(s.ask).toBe("confirm");

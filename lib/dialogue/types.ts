@@ -132,6 +132,10 @@ export interface Flags {
   yesNoAsked?: Ask;
   /** The first read-back explains the screen; later ones do not. */
   readBackHelped?: boolean;
+  /** Asset values asked so far, gold first, then FD (Phase 4.2 C4). */
+  valuesAsked?: ("gold" | "fd")[];
+  /** The asset whose value is being asked. */
+  valueKind?: "gold" | "fd";
 }
 
 export type ProfileKey = "existing" | "earnings" | "assets" | "assetValue" | "history" | "score";

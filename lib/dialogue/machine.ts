@@ -21,6 +21,7 @@ import { ltvFor, getOption, rank, refinance, type RankInput } from "../recommend
 import { getScheme, isBusinessScheme } from "../schemes";
 import {
   isCorrection,
+  isWhyQuestion,
   negatedDoor,
   switchDoor,
   namedAssets,
@@ -62,6 +63,7 @@ import {
   line,
   nextSteps,
   type Line,
+  type WhyTopic,
 } from "./templates.hi";
 import type { Ask, Card, Door1Result, Door2Result, Input, Phase, ProfileKey, Reply, Session, SlotKey, StepResult } from "./types";
 
@@ -206,7 +208,7 @@ function askLine(s: Session, a: Ask): Line {
     case "assets.which": return T.whichAssets(false);
     case "productOffer": return T.offerCalc();
     case "assets": return T.askAssets();
-    case "assets.value": return T.askAssetValue(s.slots.assets?.fd ? "fd" : "gold");
+    case "assets.value": return T.askAssetValue(s.flags.valueKind ?? (s.slots.assets?.gold ? "gold" : "fd"));
     case "credit.history": return T.askHistory();
     case "credit.ontime": return T.askOnTime();
     case "credit.score": return T.askScore();
@@ -587,8 +589,13 @@ function profileBlock(c: Ctx, ack?: Line): boolean {
     return askRepair(c), true;
   }
   if (!sl.assets && mayAsk(s, "assets")) return askProfileQ(c, "assets", "assets", ack), true;
+  // Every asset named gets its value question, one at a time: gold first, then FD (Phase 4.2 C4).
   const as = sl.assets;
-  if (as && (as.fd ? as.fdValue === undefined : as.gold && as.goldValue === undefined) && mayAsk(s, "assetValue") && !s.flags.asked?.includes("assetValue")) {
+  const done = s.flags.valuesAsked ?? [];
+  const kind = as?.gold && as.goldValue === undefined && !done.includes("gold") ? "gold" : as?.fd && as.fdValue === undefined && !done.includes("fd") ? "fd" : undefined;
+  if (kind && mayAsk(s, "assetValue")) {
+    s.flags.valuesAsked = [...done, kind];
+    s.flags.valueKind = kind;
     return askProfileQ(c, "assetValue", "assets.value", ack), true;
   }
   const formalRunning = sl.existing.some((e) => e.lenderType && FORMAL.has(e.lenderType));
@@ -745,6 +752,29 @@ function onCorrection(c: Ctx, text: string, prevSet: string[] | undefined) {
     return say(c, line(`${m.display} ${simple[0]}`, `${m.en} ${simple[1]}`), { ask: a, chips: CHIPS[a] ?? [], keypadFor: KEYPAD_SLOT[a], expects: KEYPAD_SLOT[a] });
   }
   reask(c, T.misheard());
+}
+
+/** Which "why" line answers a question. */
+function whyTopic(a: Ask): WhyTopic {
+  if (a === "profile.permission") return "permission";
+  if (a.startsWith("existing.")) return "existing";
+  if (a === "profile.dailyHouseholdSpend") return "household";
+  if (a === "profile.dailyEarnings" || a === "profile.earningsAndHousehold" || a === "profile.period") return "earnings";
+  if (a === "assets" || a === "assets.which") return "assets";
+  if (a === "assets.value") return "assetValue";
+  if (a === "credit.history" || a === "credit.ontime") return "history";
+  if (a === "credit.score") return "score";
+  if (a.startsWith("loan.")) return "loan";
+  if (a.startsWith("need.")) return "need";
+  if (a.startsWith("offer.")) return "offer";
+  if (a === "profile.businessType") return "work";
+  return "general";
+}
+
+/** "ये क्यों पूछ रही हो?": one line on why, then the same question again. Not a miss. */
+function onWhy(c: Ctx) {
+  c.answered = false;
+  reask(c, T.why(whyTopic(c.s.ask!)));
 }
 
 /** Phase 4.2 C2: the other path, mid-call. Slots that belonged only to the old path are dropped. */
@@ -1140,7 +1170,8 @@ function onCapture(c: Ctx, text: string) {
   // "छोड़िए / पता नहीं" on any profile question.
   const key = a ? PROFILE_KEY[a] : undefined;
   if (key && isSkip(text)) {
-    s.flags.skipped = [...(s.flags.skipped ?? []), key];
+    // "पता नहीं" to the gold value still lets the FD value be asked.
+    if (key !== "assetValue") s.flags.skipped = [...(s.flags.skipped ?? []), key];
     if (key === "existing") delete s.slots.existingDraft;
     if (key === "assets") s.slots.assets = { gold: !!s.slots.hasGold, fd: false, property: false };
     return afterProfile(c);
@@ -1262,9 +1293,11 @@ function onCapture(c: Ctx, text: string) {
       const found = ans?.kind === "set" ? ans.assets : parseAssets(text);
       if (found) {
         s.slots.assets = found;
+        // A value said with one asset belongs to it; with two, the value questions sort it out.
         const v = parseValue(text);
-        if (v !== undefined && found.fd) s.slots.assets.fdValue = v;
-        else if (v !== undefined && found.gold) s.slots.assets.goldValue = v;
+        const one = [found.gold, found.fd, found.property].filter(Boolean).length === 1;
+        if (v !== undefined && one && found.fd) s.slots.assets.fdValue = v;
+        else if (v !== undefined && one && found.gold) s.slots.assets.goldValue = v;
         return afterProfile(c);
       }
       return missReask(c);
@@ -1273,7 +1306,7 @@ function onCapture(c: Ctx, text: string) {
       const v = parseValue(text);
       const as = s.slots.assets!;
       if (v !== undefined) {
-        if (as.fd) as.fdValue = v;
+        if ((s.flags.valueKind ?? (as.gold ? "gold" : "fd")) === "fd") as.fdValue = v;
         else as.goldValue = v;
       }
       // Optional: a rough value or nothing, never asked twice.
@@ -1528,6 +1561,7 @@ function onText(c: Ctx, raw: string, shown?: string) {
     if (to) return onSwitch(c, to, text);
   }
   if (CALL_PHASES.has(s.phase) && s.ask !== "confirm.what" && isCorrection(text)) return onCorrection(c, text, prevSet);
+  if ((CALL_PHASES.has(s.phase) || s.ask === "productOffer") && s.ask && isWhyQuestion(text)) return onWhy(c);
   if (s.phase !== "CONSENT" && s.phase !== "HOME") {
     // Courtesy, product questions and anything off-topic, then back to the pending question (A2.3, A2.4).
     const st = smallTalk(text);

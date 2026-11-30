@@ -138,6 +138,8 @@ function clauses(text: string): string[] {
 const SHORT_YES = ["hai", "haan", "han", "ji", "bilkul", "mere", "paas", "है", "हाँ", "हां", "जी", "बिल्कुल", "मेरे", "पास"];
 
 function clauseYesNo(c: string): "yes" | "no" | undefined {
+  // "क्यों नहीं" means "of course".
+  if (has(c, ["kyun nahi", "kyon nahi", "क्यों नहीं", "क्यूँ नहीं"])) return "yes";
   const no = has(c, NO_PHRASES);
   const words = tokenize(c).map((t) => t.norm);
   const shortHai = words.some((w) => w === normalise("है") || w === normalise("hai")) && words.every((w) => SHORT_YES.map((x) => normalise(x)).includes(w));
@@ -354,6 +356,8 @@ const WHY = [
 
 /** "ये क्यों पूछ रही हो?", "इसका क्या करोगी?": the user wants to know why a question is asked (Phase 4.2 C4). */
 export function isWhyQuestion(text: string): boolean {
+  // "क्यों नहीं" is a yes.
+  if (has(text, ["kyun nahi", "kyon nahi", "क्यों नहीं", "क्यूँ नहीं"])) return false;
   if (has(text, WHY)) return true;
   const words = tokenize(text).map((t) => t.norm);
   return words.length <= 3 && words.some((w) => w === normalise("क्यों") || w === normalise("kyun") || w === normalise("kyon"));

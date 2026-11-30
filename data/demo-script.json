@@ -148,9 +148,9 @@
     {
       "n": 15,
       "speaker": "app",
-      "display": "जी, धन्यवाद। क्या आपके पास इनमें से कुछ है: सोना या गहने, बैंक में FD, या अपनी ज़मीन-मकान?",
-      "speak": "जी, धन्यवाद। क्या आपके पास इनमें से कुछ है: सोना या गहने, बैंक में FD, या अपनी ज़मीन-मकान?",
-      "en": "Thank you. Do you have any of these: gold or jewellery, a bank FD, or your own land or house?",
+      "display": "जी, धन्यवाद। अगर आपके पास सोना, FD या ज़मीन-मकान है, तो उसे गिरवी रखकर bank से बहुत सस्ते ब्याज पर loan मिल सकता है। क्या आपके पास इनमें से कुछ है?",
+      "speak": "जी, धन्यवाद। अगर आपके पास सोना, FD या ज़मीन-मकान है, तो उसे गिरवी रखकर bank से बहुत सस्ते ब्याज पर loan मिल सकता है। क्या आपके पास इनमें से कुछ है?",
+      "en": "Thank you. If you have gold, an FD or land or a house, a bank can lend against it at a much lower interest. Do you have any of these?",
       "cards": [
         "slotChips"
       ],

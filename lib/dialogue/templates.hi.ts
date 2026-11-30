@@ -16,6 +16,26 @@ import type { RankedOption } from "../recommend";
 import { romanName } from "./translit";
 import type { Door1Result, Door2Result, ExistingLoan, Slots } from "./types";
 
+export type WhyTopic =
+  | "permission" | "existing" | "earnings" | "household" | "assets" | "assetValue" | "history" | "score"
+  | "loan" | "need" | "offer" | "work" | "general";
+
+const WHY_LINES: Record<WhyTopic, [string, string]> = {
+  permission: ["ताकि आपके लिए सबसे सस्ता और सही रास्ता बता सकूँ।", "So I can tell you the cheapest right option for you."],
+  existing: ["ताकि चल रही किस्तें जोड़कर देखें कि हाथ तंग तो नहीं होगा।", "So we add your running instalments and see if money gets tight."],
+  earnings: ["ताकि नई किस्त आपकी कमाई से आराम से निकल सके।", "So the new instalment fits easily in what you earn."],
+  household: ["ताकि घर का खर्च निकालकर देखें कि किस्त के लिए कितना बचता है।", "So we see how much is left for the instalment after home costs."],
+  assets: ["क्योंकि सोना, FD या ज़मीन-मकान गिरवी रखकर bank से बहुत सस्ता loan मिल सकता है।", "Because a bank can lend much cheaper against gold, an FD or land or a house."],
+  assetValue: ["ताकि पता चले कि इसके बदले कितना loan मिल सकता है।", "So we know how much you could borrow against it."],
+  history: ["क्योंकि पहले समय पर चुकाया loan, bank से सस्ता loan पाने में मदद करता है।", "Because a loan repaid on time helps you get a cheaper bank loan."],
+  score: ["क्योंकि अच्छे CIBIL score पर bank बिना गिरवी के भी loan दे सकता है।", "Because with a good CIBIL score a bank may lend without security."],
+  loan: ["ताकि इस loan का असली खर्च निकाल सकूँ।", "So I can work out what this loan really costs."],
+  need: ["ताकि उतने पैसे के लिए सबसे सस्ता रास्ता ढूँढ सकूँ।", "So I can find the cheapest way to get that money."],
+  offer: ["ताकि उस offer का असली खर्च निकालकर तुलना कर सकूँ।", "So I can work out that offer's real cost and compare."],
+  work: ["क्योंकि कुछ सरकारी योजनाएँ खास काम वालों के लिए हैं।", "Because some government schemes are for particular kinds of work."],
+  general: ["ताकि आपको सही हिसाब बता सकूँ।", "So I can give you the right numbers."],
+};
+
 export interface Line {
   display: string;
   speak: string;
@@ -260,9 +280,11 @@ export const T = {
   askHousehold: () => line("घर का खर्च कितना है? रोज़ का या महीने का।", "How much does your household spend? Per day or per month."),
   askAssets: () =>
     line(
-      "क्या आपके पास इनमें से कुछ है: सोना या गहने, बैंक में FD, या अपनी ज़मीन-मकान?",
-      "Do you have any of these: gold or jewellery, a bank FD, or your own land or house?",
+      "अगर आपके पास सोना, FD या ज़मीन-मकान है, तो उसे गिरवी रखकर bank से बहुत सस्ते ब्याज पर loan मिल सकता है। क्या आपके पास इनमें से कुछ है?",
+      "If you have gold, an FD or land or a house, a bank can lend against it at a much lower interest. Do you have any of these?",
     ),
+  /** "ये क्यों पूछ रही हो?": one line on why, then the same question again (Phase 4.2 C4). */
+  why: (topic: WhyTopic) => line(...WHY_LINES[topic]),
   askAssetValue: (kind: "fd" | "gold") =>
     kind === "fd" ? line("FD लगभग कितने की होगी?", "Roughly how much is the FD?") : line("सोना लगभग कितने का होगा?", "Roughly what is the gold worth?"),
   askHistory: () =>
