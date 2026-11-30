@@ -3,8 +3,16 @@
 import { liveRemote, pillText } from "@/lib/voice/chain";
 import { useChain } from "../voice/status";
 
-/** The pill must tell the truth: it reads /api/health and the live provider chain, and never guesses. */
-export function ProviderPill({ short = false }: { short?: boolean }) {
+/**
+ * The pill must tell the truth: it reads /api/health and the live provider chain, and never guesses.
+ * Shown only under `next dev`, where it helps testing; users never see provider names (Phase 4.2 C6).
+ */
+export function ProviderPill(p: { short?: boolean }) {
+  if (process.env.NODE_ENV !== "development") return null;
+  return <Pill {...p} />;
+}
+
+function Pill({ short = false }: { short?: boolean }) {
   const chain = useChain();
   const text = pillText(chain, short);
   const live = liveRemote(chain);

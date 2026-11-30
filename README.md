@@ -16,8 +16,9 @@ docker compose up --build
 
 Open http://localhost:3000. No `.env` file is needed.
 
-- **With no keys** the whole app works on browser speech: Chrome or Edge listen through the Web Speech API (hi-IN) and speak with a Hindi browser voice. Other browsers can type. The pill on Home says "Browser आवाज़".
-- **With keys** (server side only) Sarvam Saaras v4 listens and ElevenLabs speaks as Sakshi. The pill says "आवाज़: Sarvam + ElevenLabs". If a provider fails during a call, the app falls back to the browser and the pill says so.
+- **With no keys** the whole app works on browser speech: Chrome or Edge listen through the Web Speech API (hi-IN) and speak with a Hindi browser voice. Other browsers can type.
+- **With keys** (server side only) Sarvam Saaras v4 listens and ElevenLabs speaks as Sakshi. If a provider fails during a call, the app falls back to the browser and keeps listening by voice.
+- Under `npm run dev`, a pill on Home shows which voice providers are live. Production builds hide it.
 
 Without Docker: `npm ci && npm run dev` (Node 24).
 
