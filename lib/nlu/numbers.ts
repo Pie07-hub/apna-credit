@@ -167,12 +167,18 @@ export function findNumbers(tokens: Token[]): NumberSpan[] {
   }
 
   // "ek app" is the article "a", not 1. "de do" is "give", not 2.
+  // Sarvam writes the article as a digit: "मुझे 1 पुराने loan के बारे में" is not ₹1 (Phase 4.2 C1).
   return spans.filter((s) => {
-    if (s.end - s.start !== 1 || s.source !== "words") return true;
-    const w = tokens[s.start].norm;
+    if (s.end - s.start !== 1) return true;
+    const tok = tokens[s.start];
+    const next = tokens[s.end]?.norm;
+    if (s.source === "digits") {
+      if (s.value !== 1 || tok.money) return true;
+      return next === undefined || tok.brk === true || UNIT_AFTER_EK.has(next);
+    }
+    const w = tok.norm;
     if (w === normWord("ek") || w === normWord("एक")) {
-      const next = tokens[s.end]?.norm;
-      return next !== undefined && UNIT_AFTER_EK.has(next);
+      return tok.money === true || (next !== undefined && UNIT_AFTER_EK.has(next));
     }
     if (w === normWord("do") || w === normWord("दो")) {
       const prev = tokens[s.start - 1]?.norm;

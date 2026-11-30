@@ -300,3 +300,68 @@ const OFF_TOPIC = [
 export function offTopic(text: string): boolean {
   return has(text, OFF_TOPIC);
 }
+
+// ---------- global intents, checked before any slot is filled (Phase 4.2) ----------
+
+const CORRECTION = [
+  "kya matlab", "matlab kya", "aisa nahi kaha", "aisa nahi bola", "maine ye nahi bola", "maine ye nahi kaha", "maine yeh nahi bola",
+  "ye nahi bola", "ye nahi kaha", "galat hai", "galat suna", "galat samjha", "nahi vo nahi", "vo nahi kaha", "that's wrong", "wrong",
+  "क्या मतलब", "मतलब क्या", "ऐसा नहीं कहा", "ऐसा नहीं बोला", "मैंने ये नहीं बोला", "मैंने ये नहीं कहा", "मैंने यह नहीं बोला", "मैंने यह नहीं कहा",
+  "ये नहीं बोला", "ये नहीं कहा", "गलत है", "गलत सुना", "गलत समझा", "ग़लत है", "ग़लत सुना", "नहीं वो नहीं", "नहीं वह नहीं", "वो नहीं कहा",
+];
+
+/**
+ * "मतलब?", "ऐसा नहीं कहा", "गलत है": the user is confused by, or correcting, what Sakshi just said.
+ * "मतलब" alone is also a filler ("मतलब, बीस हज़ार"), so it counts only at the end of a short reply.
+ */
+export function isCorrection(text: string): boolean {
+  if (has(text, CORRECTION)) return true;
+  const words = tokenize(text).map((t) => t.norm);
+  const last = words.at(-1);
+  return words.length <= 4 && (last === normalise("matlab") || last === normalise("मतलब"));
+}
+
+const PURANA_WORDS = ["purana", "purane", "purani", "पुराना", "पुराने", "पुरानी", "old loan", "running loan", "चल रहा loan", "चल रहे loan"];
+const NAYA_WORDS = ["naya", "naye", "nayi", "नया", "नए", "नये", "नई", "new loan", "नया loan", "नया लोन"];
+const TALK = ["baat karni", "baat karte", "baare mein", "bare mein", "ke baare", "बात करनी", "बात करते", "बारे में", "हिसाब", "talk about", "want", "chahiye", "चाहिए"];
+const NOT_THIS = { naya: ["naya nahi", "नया नहीं", "नए नहीं", "new nahi", "not new"], purana: ["purana nahi", "पुराना नहीं", "पुराने नहीं", "not old"] };
+const OTHER_TOPIC = ["dusri baat", "doosri baat", "दूसरी बात", "कुछ और बात", "kuch aur baat"];
+
+/**
+ * "नहीं, पुराने के बारे में", "नया नहीं", "पुराना loan", "दूसरी बात करनी है": a switch to the other path.
+ * Returns the door to switch to, or undefined. A running loan mentioned while answering "कोई और loan चल
+ * रहा है?" is an answer, not a switch, so the caller passes whether that question is pending.
+ */
+export function switchDoor(text: string, current: "naya" | "purana", answeringExisting = false): "naya" | "purana" | undefined {
+  const other = current === "naya" ? "purana" : "naya";
+  if (has(text, NOT_THIS[current])) return other;
+  if (has(text, OTHER_TOPIC)) return other;
+  const names = other === "purana" ? PURANA_WORDS : NAYA_WORDS;
+  if (!has(text, names)) return undefined;
+  const words = tokenize(text);
+  const startsNo = /^\s*(नहीं|nahi|nahin|no|na)\b/i.test(text.trim()) || ["nahi", "nahin", "नहीं", "नही"].map(normalise).includes(words[0]?.norm ?? "");
+  if (startsNo) return other;
+  if (answeringExisting) return undefined;
+  if (has(text, TALK)) return other;
+  // "पुराना loan" said on its own.
+  return words.length <= 3 ? other : undefined;
+}
+
+const WHY = [
+  "kyun puch", "kyu puch", "kyon puch", "kyun pooch", "ye kyun", "yeh kyun", "kyun chahiye", "iska kya karogi", "iska kya karoge", "kis liye", "why",
+  "क्यों पूछ", "क्यूँ पूछ", "क्यूं पूछ", "ये क्यों", "यह क्यों", "क्यों चाहिए", "इसका क्या करोगी", "इसका क्या करोगे", "इसका क्या करेंगी", "किस लिए", "क्यों जानना",
+];
+
+/** "ये क्यों पूछ रही हो?", "इसका क्या करोगी?": the user wants to know why a question is asked (Phase 4.2 C4). */
+export function isWhyQuestion(text: string): boolean {
+  if (has(text, WHY)) return true;
+  const words = tokenize(text).map((t) => t.norm);
+  return words.length <= 3 && words.some((w) => w === normalise("क्यों") || w === normalise("kyun") || w === normalise("kyon"));
+}
+
+/** "नया नहीं, पुराना": a door said with a negation, at the door question. */
+export function negatedDoor(text: string): "naya" | "purana" | undefined {
+  if (has(text, NOT_THIS.naya)) return "purana";
+  if (has(text, NOT_THIS.purana)) return "naya";
+  return undefined;
+}

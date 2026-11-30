@@ -75,7 +75,9 @@ export type Ask =
   | "howTo"
   /** "और क्या मदद कर सकती हूँ?": the closing offer. */
   | "openOffer"
-  | "resume";
+  | "resume"
+  /** "₹1 सुना, सही है?": a value outside the plausible range, not stored until confirmed (Phase 4.2 C1). */
+  | "check";
 
 export interface ExistingLoan {
   instalment: number;
@@ -207,6 +209,10 @@ export interface Session {
   lastAck?: string;
   /** Set when the call started from a scheme's "पूछें" button (data/schemes.json id). */
   schemeId?: string;
+  /** A value heard outside the plausible range: held here, not in the slots, until the user confirms it. */
+  unsure?: { slot: SlotKey; value: number; heard: number };
+  /** Slots the previous turn filled, so "ऐसा नहीं कहा" can drop them (Phase 4.2 C1). */
+  lastSet?: string[];
 }
 
 export type Card =

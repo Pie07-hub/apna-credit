@@ -209,12 +209,12 @@ function isNumberToken(tokens: Token[], spans: NumberSpan[], i: number) {
 const PURANA_PHRASES = [
   "liye the", "liya tha", "liye thi", "li thi", "le rakha", "le rakhe", "le rakhi", "chal raha", "chal rahi", "de chuka", "de chuki", "bhar chuka", "bhar chuki",
   "deta hun", "deti hun", "deta hu", "deti hu", "bharta hun", "bharti hun", "purana", "purane", "purani", "pehle se", "pahle se",
-  "loan ka hisab", "loan ka hisaab", "loan hai", "loan chal",
+  "loan ka hisab", "loan ka hisaab", "loan hai", "loan chal", "old loan", "existing loan", "running loan",
   "लिए थे", "लिया था", "ली थी", "ले रखा", "चल रहा", "चल रही", "दे चुका", "दे चुकी", "भर चुका", "देता हूं", "देती हूं", "देता हू", "भरता हूं", "पुराना", "पुराने", "पुरानी", "पहले से",
   "लोन का हिसाब", "लोन है", "लोन चल",
 ];
 const NAYA_PHRASES = [
-  "chahiye", "chahie", "chaiye", "le lun", "le lu", "le lum", "lena hai", "leni hai", "lena chahta", "naya", "nya",
+  "chahiye", "chahie", "chaiye", "le lun", "le lu", "le lum", "lena hai", "leni hai", "lena chahta", "naya", "nya", "new loan", "want a loan", "need a loan",
   "चाहिए", "चाहिये", "ले लूं", "ले लू", "लेना है", "लेनी है", "नया",
 ];
 const OFFER_PHRASES = [

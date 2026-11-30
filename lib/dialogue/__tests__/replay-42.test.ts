@@ -1,0 +1,108 @@
+// Replays of Payash's retest (Phase 4.2, Mon 30 Nov 1:40 PM).
+import { describe, expect, it } from "vitest";
+import { newSession, step, type Session } from "@/lib/dialogue";
+import { parseNumbers } from "@/lib/nlu";
+
+const go = (s: Session, t: string) => step(s, { type: "text", text: t });
+const atDoor = () => step(newSession(), { type: "start", consented: true }).session;
+const card = (door: "naya" | "purana") => step(newSession(), { type: "start", consented: true, door }).session;
+
+describe("C1: '1' as an article is not an amount", () => {
+  it("parses the article as no number, and money as money", () => {
+    expect(parseNumbers("मुझे 1 पुराने loan के बारे में बात करनी है।")).toEqual([]);
+    expect(parseNumbers("1 बात पूछनी है")).toEqual([]);
+    expect(parseNumbers("एक सवाल है")).toEqual([]);
+    expect(parseNumbers("1 loan चल रहा है")).toEqual([]);
+    expect(parseNumbers("₹1")).toEqual([1]);
+    expect(parseNumbers("1 रुपये")).toEqual([1]);
+    expect(parseNumbers("1 लाख")).toEqual([100000]);
+    expect(parseNumbers("1 हज़ार")).toEqual([1000]);
+    expect(parseNumbers("1 महीना")).toEqual([1]);
+    expect(parseNumbers("1")).toEqual([1]);
+  });
+
+  it('the exact Sarvam output "मुझे 1 पुराने loan के बारे में बात करनी है।" opens the old-loan path with no amount', () => {
+    const r = go(atDoor(), "मुझे 1 पुराने loan के बारे में बात करनी है।");
+    expect(r.session.door).toBe("purana");
+    expect(r.session.slots.loan.principal).toBeUndefined();
+    expect(r.session.ask).toBe("loan.principal");
+    expect(r.replies[0].display).not.toContain("₹1");
+  });
+
+  it("the same words after the old-loan card also store nothing", () => {
+    const r = go(card("purana"), "मुझे 1 पुराने loan के बारे में बात करनी है।");
+    expect(r.session.slots.loan.principal).toBeUndefined();
+    expect(r.session.ask).toBe("loan.principal");
+  });
+
+  it("an implausible principal is checked, not stored", () => {
+    let s = go(atDoor(), "पुराना loan").session;
+    const r = go(s, "₹1 लिए थे");
+    expect(r.session.slots.loan.principal).toBeUndefined();
+    expect(r.session.ask).toBe("check");
+    expect(r.replies[0].display).toContain("₹1 सुना, सही है?");
+    // "नहीं" drops it and asks again, with an apology.
+    const no = go(r.session, "नहीं");
+    expect(no.session.slots.loan.principal).toBeUndefined();
+    expect(no.session.ask).toBe("loan.principal");
+    expect(no.replies[0].display).toContain("माफ़ कीजिए, शायद मैंने गलत सुना।");
+    // A new number in the answer is taken.
+    s = go(r.session, "बीस हज़ार").session;
+    expect(s.slots.loan.principal).toBe(20000);
+  });
+
+  it("a confirmed odd value is kept", () => {
+    const s = go(go(atDoor(), "पुराना loan").session, "₹300 लिए थे").session;
+    expect(s.ask).toBe("check");
+    const yes = go(s, "हाँ, सही है");
+    expect(yes.session.slots.loan.principal).toBe(300);
+    expect(yes.session.ask).toBe("loan.instalment");
+  });
+
+  it("plausibility covers instalment, count and earnings", () => {
+    let s = go(go(atDoor(), "पुराना loan").session, "बीस हज़ार लिए थे").session;
+    let r = go(s, "रोज़ पच्चीस हज़ार");
+    expect(r.session.slots.loan.instalment).toBeUndefined();
+    expect(r.session.ask).toBe("check");
+    s = go(go(s, "रोज़ 220").session, "रोज़").session;
+    r = go(s, "दो हज़ार किस्तें");
+    expect(r.session.ask).toBe("check");
+    expect(r.session.slots.loan.count).toBeUndefined();
+  });
+
+  it('"₹1 मतलब?" after a wrong value apologises, drops it and asks again', () => {
+    let s = go(atDoor(), "पुराना loan").session;
+    s = go(s, "₹300 लिए थे").session;
+    s = go(s, "हाँ").session;
+    expect(s.slots.loan.principal).toBe(300);
+    const r = go(s, "₹300 मतलब?");
+    expect(r.replies[0].display).toContain("माफ़ कीजिए, शायद मैंने गलत सुना।");
+    expect(r.session.slots.loan.principal).toBeUndefined();
+    expect(r.session.ask).toBe("loan.principal");
+  });
+
+  it.each(["ऐसा नहीं कहा", "गलत है", "मैंने ये नहीं बोला", "नहीं, वो नहीं", "क्या मतलब"])('"%s" drops the value just heard', (t) => {
+    let s = go(atDoor(), "पुराना loan").session;
+    s = go(s, "बीस हज़ार लिए थे").session;
+    s = go(s, "रोज़ 220 देता हूँ").session;
+    expect(s.slots.loan.instalment).toBe(220);
+    const r = go(s, t);
+    expect(r.replies[0].display).toContain("माफ़ कीजिए, शायद मैंने गलत सुना।");
+    expect(r.session.slots.loan.instalment).toBeUndefined();
+    expect(r.session.slots.loan.principal).toBe(20000);
+    expect(r.session.ask).toBe("loan.instalment");
+  });
+
+  it('a bare "मतलब?" with nothing just said back rephrases the question', () => {
+    const s = go(atDoor(), "पुराना loan").session;
+    const r = go(s, "मतलब?");
+    expect(r.replies[0].display).toContain("माफ़ कीजिए, शायद मैंने गलत सुना।");
+    expect(r.session.ask).toBe("loan.principal");
+  });
+
+  it('"मतलब" as a filler does not count as a correction', () => {
+    const s = go(atDoor(), "पुराना loan").session;
+    const r = go(s, "मतलब, बीस हज़ार लिए थे");
+    expect(r.session.slots.loan.principal).toBe(20000);
+  });
+});

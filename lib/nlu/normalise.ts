@@ -41,6 +41,8 @@ export interface Token {
   norm: string;
   /** True when punctuation (comma, full stop, danda) followed this word. Number phrases end here. */
   brk?: boolean;
+  /** A currency word or ₹ was right before or after this word ("₹1", "1 रुपये"). */
+  money?: boolean;
 }
 
 /** Split text into normalised tokens. Currency words are dropped; "20,000" becomes "20000". */
@@ -57,15 +59,23 @@ export function tokenize(text: string): Token[] {
   s = s.replace(/(\d)([a-zA-Zऀ-ॿ]{2,})/g, (m, d: string, w: string) => (/^k$/i.test(w) ? m : `${d} ${w}`));
   s = s.replace(/\b(rs|inr)(\d)/gi, "$1 $2");
   const tokens: Token[] = [];
+  let moneyNext = false;
   for (const raw of s.split(/\s+/)) {
     if (!raw) continue;
     if (raw === "\u0001") {
       if (tokens.length) tokens[tokens.length - 1].brk = true;
+      moneyNext = false;
       continue;
     }
     const norm = normWord(raw);
-    if (CURRENCY.has(norm)) continue;
-    tokens.push({ raw, norm });
+    if (CURRENCY.has(norm)) {
+      const last = tokens.at(-1);
+      if (last && !last.brk) last.money = true;
+      moneyNext = true;
+      continue;
+    }
+    tokens.push(moneyNext ? { raw, norm, money: true } : { raw, norm });
+    moneyNext = false;
   }
   return tokens;
 }

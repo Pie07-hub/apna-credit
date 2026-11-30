@@ -18,7 +18,7 @@ export interface Understood {
   answer?: "yes" | "no";
   door?: "naya" | "purana";
   /** What kind of turn this was (Phase 4.1): an answer, small talk, a product question or off-topic. */
-  intent?: "answer" | "small_talk" | "product_question" | "off_topic";
+  intent?: "answer" | "small_talk" | "product_question" | "off_topic" | "switch_door" | "why_question" | "correction";
   smallTalk?: "how_are_you" | "greeting" | "thanks" | "who_are_you" | "can_you_hear" | "slower" | "wait";
   topic?: "mudra" | "svanidhi" | "vishwakarma" | "pmegp" | "standup" | "gold" | "fd" | "personal" | "cibil" | "apr";
   /** Multi-select answer to the assets question; empty means none. */
@@ -74,7 +74,7 @@ export const UNDERSTAND_SCHEMA = {
     householdSpend: { type: ["number", "null"], description: "Daily household spend in rupees" },
     answer: { type: ["string", "null"], enum: ["yes", "no", null] },
     door: { type: ["string", "null"], enum: ["naya", "purana", null], description: "naya = wants a new loan, purana = has a running loan" },
-    intent: { type: ["string", "null"], enum: ["answer", "small_talk", "product_question", "off_topic", null] },
+    intent: { type: ["string", "null"], enum: ["answer", "small_talk", "product_question", "off_topic", "switch_door", "why_question", "correction", null] },
     smallTalk: { type: ["string", "null"], enum: ["how_are_you", "greeting", "thanks", "who_are_you", "can_you_hear", "slower", "wait", null] },
     topic: { type: ["string", "null"], enum: ["mudra", "svanidhi", "vishwakarma", "pmegp", "standup", "gold", "fd", "personal", "cibil", "apr", null] },
     assets: { type: ["array", "null"], items: { type: "string", enum: ["gold", "fd", "property"] }, description: "Assets the user says they have; [] for none" },
@@ -105,7 +105,7 @@ export function validateUnderstood(raw: unknown): Understood {
     householdSpend: num(r.householdSpend, MAX_RUPEES),
     answer: oneOf(r.answer, ["yes", "no"] as const),
     door: oneOf(r.door, ["naya", "purana"] as const),
-    intent: oneOf(r.intent, ["answer", "small_talk", "product_question", "off_topic"] as const),
+    intent: oneOf(r.intent, ["answer", "small_talk", "product_question", "off_topic", "switch_door", "why_question", "correction"] as const),
     smallTalk: oneOf(r.smallTalk, ["how_are_you", "greeting", "thanks", "who_are_you", "can_you_hear", "slower", "wait"] as const),
     topic: oneOf(r.topic, ["mudra", "svanidhi", "vishwakarma", "pmegp", "standup", "gold", "fd", "personal", "cibil", "apr"] as const),
     assets: Array.isArray(r.assets) ? [...new Set(r.assets.filter((x): x is "gold" | "fd" | "property" => x === "gold" || x === "fd" || x === "property"))] : undefined,
@@ -169,6 +169,10 @@ export function canonicalText(ask: Ask, u: Understood): string | undefined {
   if (u.intent === "small_talk" && u.smallTalk) return SMALL_TALK[u.smallTalk];
   if (u.intent === "product_question" && u.topic) return `${TOPIC_WORD[u.topic]} के बारे में बताइए`;
   if (u.intent === "off_topic") return "क्रिकेट";
+  // Phase 4.2: global intents, rewritten as phrases the rules check before any slot.
+  if (u.intent === "switch_door" && u.door) return u.door === "purana" ? "नहीं, पुराने loan के बारे में बात करनी है" : "नहीं, नया loan चाहिए";
+  if (u.intent === "why_question") return "ये क्यों पूछ रही हो?";
+  if (u.intent === "correction") return "मैंने ये नहीं बोला";
   const per = u.period === "monthly" ? "महीने" : u.period === "daily" ? "रोज़" : undefined;
   switch (ask) {
     case "profile.permission":
@@ -247,7 +251,7 @@ export function understandPrompt(ask: string, ctx: UnderstandContext = {}): stri
     ctx.answerType ? `Expected answer type: ${ctx.answerType}.` : "",
     ctx.history?.length ? `The user's previous turns: ${ctx.history.map((h) => `"${h.slice(0, 200)}"`).join(", ")}.` : "",
     ctx.pending && Object.keys(ctx.pending).length ? `Values already heard: ${JSON.stringify(ctx.pending)}.` : "",
-    "intent: answer if it answers the question; small_talk for courtesy (how are you, hello, thanks, who are you, can you hear, speak slower, wait); product_question if asking about a loan product or scheme (set topic); off_topic for anything not about loans or money.",
+    "intent: answer if it answers the question; small_talk for courtesy (how are you, hello, thanks, who are you, can you hear, speak slower, wait); product_question if asking about a loan product or scheme (set topic); off_topic for anything not about loans or money; switch_door if they want to talk about the other path instead (set door to the one they want: naya = new loan, purana = running loan); why_question if they ask why the question is asked; correction if they say they did not say that or ask what Sakshi meant.",
     "assets: list what they have among gold, fd, property; [] if none. dono/both refers to items named in the previous turns.",
     "Return only JSON matching the schema. Use null for anything not clearly said. Never guess or compute.",
     "Convert spoken numbers to digits: bees hazaar = 20000, dhai sau = 250, saade teen hazaar = 3500, ek lakh = 100000.",

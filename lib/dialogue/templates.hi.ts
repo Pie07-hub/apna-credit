@@ -291,6 +291,18 @@ export const T = {
 
   // ----- clarify, repair and safety -----
   notUnderstood: () => line("माफ़ कीजिए, मैं समझ नहीं पाई।", "Sorry, I didn't catch that."),
+  /** "मतलब?", "ऐसा नहीं कहा": the last value is dropped and asked again (Phase 4.2 C1). */
+  misheard: () => line("माफ़ कीजिए, शायद मैंने गलत सुना।", "Sorry, I may have heard that wrong."),
+  /** A value outside the plausible range, checked before it is stored. */
+  checkHeard: (heard: number, count: boolean) =>
+    count
+      ? line(`${heard} किस्तें सुना, सही है?`, `I heard ${heard} instalments. Is that right?`)
+      : line(`${rupees(heard)} सुना, सही है?`, `I heard ${rupees(heard)}. Is that right?`),
+  /** Phase 4.2 C2: the user switched paths mid-call. */
+  switchTo: (door: "naya" | "purana") =>
+    door === "purana"
+      ? line("जी, ठीक है, पुराने loan की बात करते हैं।", "Sure, let's talk about your old loan.")
+      : line("जी, ठीक है, नए loan की बात करते हैं।", "Sure, let's talk about a new loan."),
   sensitive: () => line("कृपया ये नंबर मत बोलिए, इसकी ज़रूरत नहीं है।", "Please don't say that number; it isn't needed."),
   outOfScope: () => line("मैं loan और पैसों से जुड़ी बातों में मदद करती हूँ।", "I help with loans and money matters."),
   redFlag: () =>

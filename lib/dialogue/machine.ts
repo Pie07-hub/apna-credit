@@ -20,6 +20,9 @@ import {
 import { ltvFor, getOption, rank, refinance, type RankInput } from "../recommend";
 import { getScheme, isBusinessScheme } from "../schemes";
 import {
+  isCorrection,
+  negatedDoor,
+  switchDoor,
   namedAssets,
   offTopic,
   parseAssetAnswer,
@@ -212,6 +215,7 @@ function askLine(s: Session, a: Ask): Line {
     case "howTo": return T.howTo();
     case "openOffer": return T.whatAbout();
     case "resume": return T.redFlagResume();
+    case "check": return s.unsure ? T.checkHeard(s.unsure.heard, COUNT_SLOTS.has(s.unsure.slot)) : T.notUnderstood();
   }
 }
 
@@ -337,8 +341,87 @@ function mergeTerms(target: LoanSlots, src: LoanSlots) {
   }
 }
 
+// ---------- plausibility (Phase 4.2 C1) ----------
+
+/** The numeric slots a turn can fill, by path. */
+const NUM_KEYS = [
+  "loan.principal", "loan.instalment", "loan.count", "offer.principal", "offer.instalment", "offer.count", "need.amount",
+  "profile.dailyEarnings", "profile.dailyHouseholdSpend",
+] as const;
+type NumKey = (typeof NUM_KEYS)[number];
+const COUNT_SLOTS = new Set<string>(["loan.count", "offer.count"]);
+
+function getNum(s: Session, k: string): number | undefined {
+  const [a, b] = k.split(".");
+  return (s.slots as unknown as Record<string, Record<string, number | undefined>>)[a]?.[b];
+}
+function setNum(s: Session, k: string, v: number | undefined) {
+  const [a, b] = k.split(".");
+  const o = (s.slots as unknown as Record<string, Record<string, number | undefined>>)[a];
+  if (!o) return;
+  if (v === undefined) delete o[b];
+  else o[b] = v;
+}
+
+/**
+ * Plausible ranges. Outside them Sakshi checks ("₹1 सुना, सही है?") instead of storing:
+ * an amount ₹500 to ₹50 lakh, an instalment below the amount, 1 to 1,500 instalments, earnings and
+ * home spend ₹50 a day to ₹10 lakh a month.
+ */
+export function plausible(s: Session, key: string, v: number): boolean {
+  switch (key) {
+    case "loan.principal":
+    case "offer.principal":
+    case "need.amount":
+      return v >= 500 && v <= 5_000_000;
+    case "loan.instalment":
+    case "offer.instalment": {
+      const p = getNum(s, key.replace("instalment", "principal"));
+      return v > 0 && (p === undefined || v < p);
+    }
+    case "loan.count":
+    case "offer.count":
+      return v >= 1 && v <= 1500;
+    case "profile.dailyEarnings":
+    case "profile.dailyHouseholdSpend":
+      return v >= 50 && v <= 1_000_000 / 30 + 1;
+    default:
+      return true;
+  }
+}
+
+/** Takes back any value this turn set outside its range, and holds the first one for a check. */
+function screen(s: Session, before: Partial<Record<NumKey, number>>): boolean {
+  let held = false;
+  for (const k of NUM_KEYS) {
+    const v = getNum(s, k);
+    if (v === undefined || v === before[k] || plausible(s, k, v)) continue;
+    setNum(s, k, before[k]);
+    if (!s.unsure) {
+      s.unsure = { slot: k, value: v, heard: v };
+      held = true;
+    }
+  }
+  return held;
+}
+
+function numbers(s: Session): Partial<Record<NumKey, number>> {
+  const out: Partial<Record<NumKey, number>> = {};
+  for (const k of NUM_KEYS) {
+    const v = getNum(s, k);
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
 /** Fold one parsed sentence into the session. Returns true if any slot changed. */
 function absorb(s: Session, x: Extraction): boolean {
+  const nums = numbers(s);
+  const changed = fold(s, x);
+  return screen(s, nums) || changed;
+}
+
+function fold(s: Session, x: Extraction): boolean {
   const before = JSON.stringify(s.slots);
   const sl = s.slots;
   if (x.speaksAs) s.speaksAs = x.speaksAs;
@@ -533,6 +616,7 @@ function advance(c: Ctx, ack?: Line) {
   const s = c.s;
   const sl = s.slots;
   const flags = s.flags;
+  if (s.unsure) return askCheck(c, ack);
 
   if (s.door === "purana") {
     const l = sl.loan;
@@ -587,6 +671,95 @@ function advance(c: Ctx, ack?: Line) {
   delete s.repair;
   s.phase = "CONFIRM";
   next(c, "confirm", ack);
+}
+
+/** Earnings or home spend outside ₹50 a day to ₹10 lakh a month: hold the first for a check. */
+function holdEarnings(s: Session, e?: number, h?: number, rawE?: number, rawH?: number): boolean {
+  if (e !== undefined && !plausible(s, "profile.dailyEarnings", e)) s.unsure = { slot: "profile.dailyEarnings", value: e, heard: rawE ?? e };
+  else if (h !== undefined && !plausible(s, "profile.dailyHouseholdSpend", h)) s.unsure = { slot: "profile.dailyHouseholdSpend", value: h, heard: rawH ?? h };
+  else return false;
+  // The other figure of the pair is kept.
+  if (s.unsure.slot === "profile.dailyHouseholdSpend" && e !== undefined) s.slots.profile.dailyEarnings = e;
+  else if (h !== undefined && plausible(s, "profile.dailyHouseholdSpend", h)) s.slots.profile.dailyHouseholdSpend = h;
+  return true;
+}
+
+/** "₹1 सुना, सही है?": the value is not stored until the user says yes. */
+function askCheck(c: Ctx, ack?: Line) {
+  const s = c.s;
+  const prefix = ack ?? c.lead?.("check");
+  const q = askLine(s, "check");
+  say(c, prefix ? line(`${prefix.display} ${q.display}`, `${prefix.en} ${q.en}`) : q, { ask: "check", chips: ["हाँ, सही है", "नहीं"] });
+}
+
+function onCheck(c: Ctx, text: string) {
+  const s = c.s;
+  const u = s.unsure!;
+  delete s.unsure;
+  const x = extractSlots(text, { expects: nluSlot(u.slot as SlotKey), door: s.door });
+  const v = valueFor(x, u.slot as SlotKey);
+  if (v !== undefined && v !== u.heard) {
+    if (!plausible(s, u.slot, v)) {
+      s.unsure = { slot: u.slot, value: v, heard: v };
+      return askCheck(c);
+    }
+    setNum(s, u.slot, v);
+    c.answered = true;
+    return advance(c);
+  }
+  const yn = parseYesNo(text);
+  if (isYes(text) || yn === "yes") {
+    setNum(s, u.slot, u.value);
+    c.answered = true;
+    return advance(c);
+  }
+  // No, or anything unclear: say sorry and ask for it again. Never the same check twice.
+  advance(c, T.misheard());
+}
+
+/** "मतलब?", "ऐसा नहीं कहा": drop what the last turn filled and ask for it again. */
+function onCorrection(c: Ctx, text: string, prevSet: string[] | undefined) {
+  const s = c.s;
+  c.answered = false;
+  if (s.unsure) {
+    delete s.unsure;
+    return advance(c, T.misheard());
+  }
+  // A bare "मतलब?" is about the last value only if Sakshi said it back or the user repeats it.
+  const said = new Set([...(s.last ?? []).flatMap((r) => numbersIn(r.display)), ...numbersIn(text)]);
+  const bare = /मतलब|matlab/i.test(text) && !/नहीं|nahi|गलत|galat/i.test(text);
+  const drop = (prevSet ?? []).filter((k) => {
+    const v = getNum(s, k);
+    return v !== undefined && (!bare || said.has(v));
+  });
+  if (drop.length && s.door) {
+    for (const k of drop) setNum(s, k, undefined);
+    if (s.phase === "CONFIRM") s.phase = phaseFor(s.door === "purana" ? "loan.principal" : "need.amount")!;
+    delete s.confirmedSnapshot;
+    return advance(c, T.misheard());
+  }
+  const a = s.ask;
+  const simple = a ? SIMPLE[a] : undefined;
+  if (a && simple) {
+    const m = T.misheard();
+    return say(c, line(`${m.display} ${simple[0]}`, `${m.en} ${simple[1]}`), { ask: a, chips: CHIPS[a] ?? [], keypadFor: KEYPAD_SLOT[a], expects: KEYPAD_SLOT[a] });
+  }
+  reask(c, T.misheard());
+}
+
+/** Phase 4.2 C2: the other path, mid-call. Slots that belonged only to the old path are dropped. */
+function onSwitch(c: Ctx, door: Door, text: string) {
+  const s = c.s;
+  delete s.flags.openStart;
+  delete s.unsure;
+  restart(s);
+  chooseDoor(s, door);
+  delete s.ask;
+  const x = extractSlots(text, { door });
+  delete x.door;
+  absorb(s, x);
+  c.answered = false;
+  advance(c, T.switchTo(door));
 }
 
 /** "और क्या मदद कर सकती हूँ?" Nothing new starts until the user clearly asks for it. */
@@ -840,7 +1013,7 @@ function onConsent(c: Ctx, text: string) {
 function onDoor(c: Ctx, text: string) {
   const s = c.s;
   const x = extractSlots(text);
-  let door = x.door ?? detectIntent(text).door;
+  let door = negatedDoor(text) ?? x.door ?? detectIntent(text).door;
   // A loan described with its terms and no door words is one already running.
   const described = x.loan.instalment !== undefined && x.loan.count !== undefined;
   if (!door && (described || x.loan.paid !== undefined || x.loan.lenderType === "moneylender")) door = "purana";
@@ -997,6 +1170,8 @@ function onCapture(c: Ctx, text: string) {
         const conv = (n?: number) => (n === undefined ? undefined : per === "monthly" ? Math.round(n / 30) : n);
         const e = conv(fresh.earnings ?? pend.earnings);
         const h = conv(fresh.household ?? pend.household);
+        delete s.pendingAmounts;
+        if (holdEarnings(s, e, h, fresh.earnings ?? pend.earnings, fresh.household ?? pend.household)) return advance(c);
         if (e !== undefined) s.slots.profile.dailyEarnings = e;
         if (h !== undefined) s.slots.profile.dailyHouseholdSpend = h;
         c.allow = [...(c.allow ?? []), ...[fresh.earnings ?? pend.earnings, fresh.household ?? pend.household].filter((x): x is number => x !== undefined)];
@@ -1018,6 +1193,7 @@ function onCapture(c: Ctx, text: string) {
         const conv = (n?: number) => (n === undefined ? undefined : got.period === "monthly" ? Math.round(n / 30) : n);
         const e = conv(got.earnings);
         const h = conv(got.household);
+        if (holdEarnings(s, e, h, got.earnings, got.household)) return advance(c);
         if (e !== undefined) s.slots.profile.dailyEarnings = e;
         if (h !== undefined) s.slots.profile.dailyHouseholdSpend = h;
         // The user's own monthly figures may be said back.
@@ -1293,6 +1469,8 @@ function onDoorPicked(c: Ctx, door: Door, x: Extraction) {
 }
 
 const CALL_START_CHIPS = ["नया लोन", "पुराना लोन", "सरकारी योजना"];
+/** Phases where a slot question may be pending, so the global intents apply. */
+const CALL_PHASES = new Set<Phase>(["CAPTURE_LOAN", "CAPTURE_NEED", "CAPTURE_PROFILE", "CAPTURE_EXISTING", "CAPTURE_OFFER", "CONFIRM", "REPAIR"]);
 
 /**
  * Call start (design v4.1 A): Sakshi introduces herself, then asks the door's first question in the
@@ -1341,6 +1519,15 @@ function onText(c: Ctx, raw: string, shown?: string) {
     if (!text.trim()) return;
     delete s.flags.waiting;
   }
+  // Phase 4.2: global intents come before any slot is filled (also on a barge-in, which is a fresh turn).
+  const prevSet = s.lastSet;
+  delete s.lastSet;
+  if (s.door && CALL_PHASES.has(s.phase)) {
+    const existingQ = s.ask === "existing.has" || s.ask === "existing.instalment" || s.ask === "existing.frequency";
+    const to = switchDoor(text, s.door, existingQ);
+    if (to) return onSwitch(c, to, text);
+  }
+  if (CALL_PHASES.has(s.phase) && s.ask !== "confirm.what" && isCorrection(text)) return onCorrection(c, text, prevSet);
   if (s.phase !== "CONSENT" && s.phase !== "HOME") {
     // Courtesy, product questions and anything off-topic, then back to the pending question (A2.3, A2.4).
     const st = smallTalk(text);
@@ -1375,6 +1562,7 @@ function onText(c: Ctx, raw: string, shown?: string) {
     return reask(c, d2 && s.door === "purana" ? explainDoor2(d2, s.speaksAs) : T.explainGeneric());
   }
 
+  if (s.unsure) return onCheck(c, text);
   if (s.repair) return onRepair(c, text);
   if (s.ask === "productOffer") return onProductOffer(c, text);
   switch (s.phase) {
@@ -1532,9 +1720,14 @@ export function step(prev: Session, input: Input): StepResult {
         advance(c);
       }
       break;
-    case "text":
+    case "text": {
+      const before = numbers(s);
       onText(c, input.text, input.shown);
+      const after = numbers(s);
+      const set = NUM_KEYS.filter((k) => after[k] !== undefined && after[k] !== before[k]);
+      if (set.length) s.lastSet = set;
       break;
+    }
     case "yes":
       onText(c, "हाँ");
       break;
