@@ -115,13 +115,13 @@ describe("with keys (upstream mocked)", () => {
     expect(r.status).toBe(400);
   });
 
-  it("rate limit: 30 a minute per IP per route", async () => {
+  it("rate limit per IP per route: 120 a minute for TTS (one request per sentence)", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([1]))));
     const { POST } = await import("@/app/api/tts/route");
     const codes: number[] = [];
-    for (let i = 0; i < 31; i++) codes.push((await POST(json("http://x/api/tts", { text: "जी" }, "9.9.9.9"))).status);
-    expect(codes.slice(0, 30).every((c) => c === 200)).toBe(true);
-    expect(codes[30]).toBe(429);
+    for (let i = 0; i < 121; i++) codes.push((await POST(json("http://x/api/tts", { text: "जी" }, "9.9.9.9"))).status);
+    expect(codes.slice(0, 120).every((c) => c === 200)).toBe(true);
+    expect(codes[120]).toBe(429);
     expect((await POST(json("http://x/api/tts", { text: "जी" }, "8.8.8.8"))).status).toBe(200);
   });
 });
