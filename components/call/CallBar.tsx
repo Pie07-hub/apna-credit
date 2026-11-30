@@ -53,7 +53,7 @@ export function CallBar({
         onClick={onCaptions}
         aria-pressed={captions}
         aria-label="कैप्शन"
-        className={`num h-[30px] w-10 shrink-0 rounded-lg border-[1.5px] border-[#CFC4F2] text-[12px] font-bold text-primary ${captions ? "bg-tint" : "bg-white"}`}
+        className={`hit44 num h-[30px] w-10 shrink-0 rounded-lg border-[1.5px] border-[#CFC4F2] text-[12px] font-bold text-primary ${captions ? "bg-tint" : "bg-white"}`}
       >
         CC
       </button>

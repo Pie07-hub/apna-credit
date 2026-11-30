@@ -10,7 +10,8 @@
   --color-ink: #1c1a17;
   --color-ink-2: #5b5549;
   --color-ink-3: #6f6689;
-  --color-ink-4: #8a8273;
+  /* Darkened from #8a8273 for 4.5:1 on white and the tinted cards (Phase 4 B3). */
+  --color-ink-4: #6b6457;
 
   --color-primary: #6c46d6;
   --color-primary-hover: #5c36c6;
@@ -147,4 +148,18 @@ body {
   .pulse-once {
     animation: none;
   }
+}
+
+/* A 44 x 44 px tap target around a small control, without changing how it looks (Phase 4 B3). */
+.hit44 {
+  position: relative;
+}
+.hit44::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
 }

@@ -139,7 +139,7 @@ export function CallView(p: CallProps) {
             onClick={() => setCaptions((c) => !c)}
             aria-pressed={captions}
             aria-label="कैप्शन"
-            className="num inline-flex h-[22px] items-center rounded-md border border-[#CFC4F2] px-2 text-[11px] font-bold tracking-wide text-primary"
+            className="hit44 num inline-flex h-[22px] items-center rounded-md border border-[#CFC4F2] px-2 text-[11px] font-bold tracking-wide text-primary"
           >
             CC
           </button>
@@ -213,7 +213,7 @@ function StopSpeaking({ onClick }: { onClick: () => void }) {
       <button
         type="button"
         onClick={onClick}
-        className="h-9 rounded-full border-[1.5px] border-[#CFC4F2] bg-white px-4 text-[15px] font-semibold text-primary"
+        className="h-11 rounded-full border-[1.5px] border-[#CFC4F2] bg-white px-4 text-[15px] font-semibold text-primary"
       >
         बोलना रोकें
       </button>
@@ -332,6 +332,7 @@ function Fallback(p: CallProps & { captions: boolean; onCaptions: () => void }) 
             </label>
             <input
               id="fb-text"
+              name="fb-text"
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder="यहाँ लिखिए…"

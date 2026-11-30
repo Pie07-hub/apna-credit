@@ -34,7 +34,7 @@ export function Schemes({ initial, onBack, onAsk }: { initial?: string; onBack: 
         </button>
         <h1 className="text-[20px] font-bold">सरकारी लोन योजनाएँ</h1>
       </header>
-      <div ref={chipRow} role="tablist" aria-label="योजनाएँ" className="flex gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none]">
+      <div ref={chipRow} role="tablist" aria-label="योजनाएँ" className="flex gap-2 overflow-x-auto px-4 pb-2 pt-[5px] [scrollbar-width:none]">
         {SCHEMES.map((x) => {
           const on = x.id === selected;
           return (
@@ -48,7 +48,7 @@ export function Schemes({ initial, onBack, onAsk }: { initial?: string; onBack: 
                 setSelected(x.id);
                 setOpen(true);
               }}
-              className={`inline-flex h-[34px] shrink-0 items-center rounded-full border px-3 text-[14px] font-semibold ${
+              className={`hit44 inline-flex h-[34px] shrink-0 items-center rounded-full border px-3 text-[14px] font-semibold ${
                 on ? "border-primary bg-primary text-white" : "border-line bg-white text-deep"
               }`}
             >
