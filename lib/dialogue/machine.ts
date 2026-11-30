@@ -824,7 +824,14 @@ function whyTopic(a: Ask): WhyTopic {
 /** "ये क्यों पूछ रही हो?": one line on why, then the same question again. Not a miss. */
 function onWhy(c: Ctx) {
   c.answered = false;
-  reask(c, T.why(whyTopic(c.s.ask!)));
+  const a = c.s.ask!;
+  const w = T.why(whyTopic(a));
+  // The assets question already starts with its reason: after the why, ask it the short way.
+  if (a === "assets") {
+    const q = SIMPLE.assets!;
+    return say(c, line(`${w.display} ${q[0]}`, `${w.en} ${q[1]}`), { ask: a });
+  }
+  reask(c, w);
 }
 
 /** Phase 4.2 C2: the other path, mid-call. Slots that belonged only to the old path are dropped. */
