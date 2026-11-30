@@ -69,8 +69,9 @@ describe("machine: a door start that carries a schemeId", () => {
     let s = step(newSession(), { type: "start", schemeId: "pm_mudra", consented: true }).session;
     const lines = [
       "दुकान के माल के लिए तीस हज़ार चाहिए। एक ऐप तीस हज़ार दे रहा है, छह महीने तक हर महीने छह हज़ार, पंद्रह सौ फ़ीस कटेगी।",
+      "हाँ, पूछिए", // permission for the profile questions
       "नहीं", // no other loan running
-      "कमाई बारह सौ, घर का खर्च छह सौ।",
+      "रोज़ की कमाई बारह सौ, घर का खर्च छह सौ।",
       "कुछ नहीं", // assets
       "कभी नहीं", // credit history
       "हाँ",

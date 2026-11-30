@@ -91,7 +91,8 @@ describe("LLM helper output is validated in code", () => {
 
 /** Drives a fresh Door 2 or Door 1 call until the machine asks `ask`. */
 function at(door: "naya" | "purana", answers: string[]): Session {
-  let s = step(newSession(), { type: "start", consented: true, door }).session;
+  let s = step(newSession(), { type: "start", consented: true }).session;
+  s = step(s, { type: "text", text: door === "naya" ? "नया लोन" : "पुराना लोन" }).session;
   for (const t of answers) s = step(s, { type: "text", text: t }).session;
   return s;
 }

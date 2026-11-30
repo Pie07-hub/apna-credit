@@ -2,7 +2,7 @@
 // It runs in the browser. It asks one question at a time, reads every money number back, and computes
 // only after a clear "haan". COMPUTE calls the engine and the recommender, never an LLM.
 
-import { analyseExistingLoan, quotedRateToAnnual, tenureMonths, toDaily, type LoanTerms } from "../finance";
+import { analyseExistingLoan, quotedRateToAnnual, roundDerivedTotal, tenureMonths, toDaily, type LoanTerms } from "../finance";
 import {
   detectFrequency,
   detectIntent,
@@ -20,6 +20,15 @@ import {
 import { ltvFor, getOption, rank, refinance, type RankInput } from "../recommend";
 import { getScheme, isBusinessScheme } from "../schemes";
 import {
+  namedAssets,
+  offTopic,
+  parseAssetAnswer,
+  parseEarningsAnswer,
+  parsePeriod,
+  parseYesNo,
+  productQuestion,
+  smallTalk,
+  type Topic,
   asksNewUnit,
   asksSchemes,
   isBareAck,
@@ -33,7 +42,8 @@ import {
   parseValue,
   saidMonthly,
 } from "./answers";
-import { allowedNumbers, digitCheck } from "./digit-check";
+import { allowedNumbers, digitCheck, numbersIn } from "./digit-check";
+import { productAnswer, SCHEME_TOPICS } from "./products";
 import { asksIfHuman, hasBannedPhrase, implausible, safetyCheck } from "./guardrails";
 import {
   T,
@@ -132,7 +142,11 @@ const CHIPS: Partial<Record<Ask, string[]>> = {
   "profile.earningsAndHousehold": [SKIP_CHIP],
   "profile.dailyEarnings": [SKIP_CHIP],
   "profile.dailyHouseholdSpend": [SKIP_CHIP],
+  "profile.permission": ["हाँ, पूछिए", "अभी नहीं"],
+  "profile.period": ["रोज़ का", "महीने का"],
   assets: ["सोना", "FD", "ज़मीन/मकान", "कुछ नहीं", SKIP_CHIP],
+  "assets.which": ["सोना", "FD", "ज़मीन/मकान"],
+  productOffer: ["हाँ, हिसाब लगाइए", "नहीं"],
   "assets.value": ["पता नहीं", SKIP_CHIP],
   "credit.history": ["हाँ, समय पर चुकाया", "हाँ, देर हुई थी", "कभी नहीं", SKIP_CHIP],
   "credit.ontime": ["हाँ, समय पर", "कभी देर हुई", SKIP_CHIP],
@@ -184,6 +198,10 @@ function askLine(s: Session, a: Ask): Line {
     case "profile.earningsAndHousehold": return T.askProfile();
     case "profile.dailyEarnings": return T.askEarnings();
     case "profile.dailyHouseholdSpend": return T.askHousehold();
+    case "profile.permission": return T.askPermission();
+    case "profile.period": return T.askPeriod(periodWhat(s));
+    case "assets.which": return T.whichAssets(false);
+    case "productOffer": return T.offerCalc();
     case "assets": return T.askAssets();
     case "assets.value": return T.askAssetValue(s.slots.assets?.fd ? "fd" : "gold");
     case "credit.history": return T.askHistory();
@@ -196,6 +214,36 @@ function askLine(s: Session, a: Ask): Line {
     case "resume": return T.redFlagResume();
   }
 }
+
+/** "₹30,000" or "₹30,000 और ₹15,000" for the period question. */
+function periodWhat(s: Session): string {
+  const p = s.pendingAmounts ?? {};
+  const xs = [p.earnings, p.household].filter((x): x is number => x !== undefined).map((x) => `₹${x.toLocaleString("en-IN")}`);
+  return xs.length === 2 ? `${xs[0]} और ${xs[1]},` : xs.length ? `${xs[0]},` : "ये";
+}
+
+/** Second try at a question: plainer words, with the chips (A2.2: never the same question twice running). */
+const SIMPLE: Partial<Record<Ask, [string, string]>> = {
+  door: ["नया loan चाहिए, या पुराने loan का हिसाब?", "A new loan, or your old loan's maths?"],
+  "loan.principal": ["कुल कितने रुपये लिए थे? जैसे, बीस हज़ार।", "How many rupees did you borrow? For example, twenty thousand."],
+  "loan.instalment": ["एक किस्त कितने रुपये की है?", "How many rupees is one instalment?"],
+  "loan.count": ["कुल कितनी किस्तें हैं?", "How many instalments in all?"],
+  "loan.fees": ["कोई fees कटी थी? हाँ या नहीं।", "Was any fee cut? Yes or no."],
+  "offer.fees": ["कोई fees लगेगी? हाँ या नहीं।", "Is there a fee? Yes or no."],
+  "need.amountPurpose": ["कितने रुपये चाहिए? जैसे, पचास हज़ार।", "How many rupees do you need? For example, fifty thousand."],
+  "need.amount": ["कितने रुपये चाहिए? जैसे, पचास हज़ार।", "How many rupees do you need? For example, fifty thousand."],
+  "need.purpose": ["दुकान के लिए, या घर के लिए?", "For the shop, or for home?"],
+  "existing.has": ["कोई और loan चल रहा है? हाँ या नहीं।", "Any other loan running? Yes or no."],
+  "offer.has": ["किसी ने loan देने को कहा है? हाँ या नहीं।", "Has anyone offered you a loan? Yes or no."],
+  "profile.dailyEarnings": ["एक दिन में कितना कमाते हैं?", "How much do you earn in a day?"],
+  "profile.dailyHouseholdSpend": ["घर पर रोज़ कितना खर्च होता है?", "How much does home cost you a day?"],
+  "profile.period": ["रोज़ का, या महीने का?", "Per day, or per month?"],
+  "profile.permission": ["चार-पाँच सवाल पूछूँ? हाँ या नहीं।", "May I ask four or five questions? Yes or no."],
+  assets: ["सोना, FD, या ज़मीन-मकान में से कुछ है? नीचे से चुन भी सकते हैं।", "Any gold, FD, or land or house? You can pick below."],
+  "credit.history": ["पहले कभी bank से loan लिया है? हाँ या नहीं।", "Ever borrowed from a bank? Yes or no."],
+  "credit.score": ["CIBIL score पता है? नहीं पता तो 'पता नहीं' बोलिए।", "Do you know your CIBIL score? If not, say 'don't know'."],
+  confirm: ["सब सही है तो 'हाँ' बोलिए, नहीं तो 'बदलो'।", "Say 'yes' if it's all right, or 'badlo' to change."],
+};
 
 function confirmLine(s: Session): Line {
   const first = !s.flags.readBackHelped;
@@ -213,6 +261,8 @@ interface Ctx {
   answered?: boolean;
   /** A path was just picked: the acknowledgement for whatever is asked first. */
   lead?: (a: Ask) => Line;
+  /** Numbers quoted from our data files in this turn (product answers), allowed past the digit check. */
+  allow?: number[];
 }
 
 /** Marks the turn as a miss, so the voice layer may try the optional LLM helper once. */
@@ -379,18 +429,20 @@ function nluSlot(slot: SlotKey): NluSlotKey {
 const ACKS = ["जी।", "अच्छा।", "समझ गई।", "ठीक है।"];
 
 /** A short "जी / अच्छा" on every other answer, picked from the turn number; never the same twice running. */
-function autoAck(s: Session): Line | undefined {
+function autoAck(s: Session, force = false): Line | undefined {
   const turns = s.history.filter((t) => t.who === "user").length;
-  if (turns % 2 !== 0) return undefined;
+  if (turns % 2 !== 0 && !force) return undefined;
   let i = Math.floor(turns / 2) % ACKS.length;
   if (ACKS[i] === s.lastAck) i = (i + 1) % ACKS.length;
   s.lastAck = ACKS[i];
   return T.ackWord(ACKS[i]);
 }
 
-/** Asks the next question with the right lead-in. */
+/** Asks the next question with the right lead-in. Profile answers are always acknowledged. */
 function next(c: Ctx, a: Ask, ack?: Line) {
-  const prefix = ack ?? c.lead?.(a) ?? (c.answered && a !== "confirm" ? autoAck(c.s) : undefined);
+  const profile = !!PROFILE_KEY[a] || a === "credit.score";
+  const prefix = ack ?? c.lead?.(a) ?? (c.answered && a !== "confirm" ? autoAck(c.s, profile && c.s.flags.profileOk) : undefined);
+  if (c.s.misses?.ask !== a) c.s.misses = { ask: a, n: 0 };
   ask(c, a, prefix);
 }
 
@@ -402,18 +454,18 @@ function mayAsk(s: Session, key: ProfileKey): boolean {
   return asked.includes(key) || asked.length < PROFILE_CAP;
 }
 
-/** Ask one profile question: counts toward the cap, and the first one carries the preamble. */
+/** Ask one profile question: counts toward the cap; the first needs the user's permission (A2.1). */
 function askProfileQ(c: Ctx, key: ProfileKey, a: Ask, ack?: Line) {
   const f = c.s.flags;
+  if (!f.profileOk) return askPermission(c, ack);
   f.asked ??= [];
   if (!f.asked.includes(key)) f.asked.push(key);
-  if (!f.preambleSaid) {
-    f.preambleSaid = true;
-    const lead = ack ?? c.lead?.(a);
-    const p = T.preamble();
-    return ask(c, a, lead ? line(`${lead.display} ${p.display}`, `${lead.en} ${p.en}`) : p);
-  }
   next(c, a, ack);
+}
+
+function askPermission(c: Ctx, ack?: Line) {
+  c.s.phase = "CAPTURE_PROFILE";
+  next(c, "profile.permission", ack);
 }
 
 /** Gold or an FD that is known to cover the whole need: no reason to ask about the credit score. */
@@ -432,6 +484,7 @@ const FORMAL = new Set(["bank", "nbfc"]);
 function profileBlock(c: Ctx, ack?: Line): boolean {
   const s = c.s;
   const sl = s.slots;
+  if (s.flags.profileDeclined) return false;
   if (!sl.existing.length && !s.flags.existingNone && mayAsk(s, "existing")) {
     const d = sl.existingDraft;
     const a: Ask = !d ? "existing.has" : d.instalment === undefined ? "existing.instalment" : "existing.frequency";
@@ -439,12 +492,8 @@ function profileBlock(c: Ctx, ack?: Line): boolean {
   }
   const p = sl.profile;
   if ((p.dailyEarnings === undefined || p.dailyHouseholdSpend === undefined) && mayAsk(s, "earnings")) {
-    const a: Ask =
-      p.dailyEarnings === undefined && p.dailyHouseholdSpend === undefined
-        ? "profile.earningsAndHousehold"
-        : p.dailyEarnings === undefined
-          ? "profile.dailyEarnings"
-          : "profile.dailyHouseholdSpend";
+    // One question per turn: earnings, then household spend (A2.1).
+    const a: Ask = p.dailyEarnings === undefined ? "profile.dailyEarnings" : "profile.dailyHouseholdSpend";
     return askProfileQ(c, "earnings", a, ack), true;
   }
   // Check a number that looks wrong as soon as earnings are known, not after more questions.
@@ -586,17 +635,19 @@ function computeDoor2(c: Ctx) {
     return say(c, T.negativeCost(), { ask: "loan.instalment" });
   }
   const b = a.balance;
-  // A cheaper switch is only worth looking at while money is still owed on an expensive loan.
-  const coaching = b && b.remainingCount > 0 && !a.benchmark.isFair ? "refinance" : "finish";
+  // An expensive loan gets the assets question and the cheapest switch: closing it early if days are
+  // left, or "next time" if we don't know how much is left (Phase 4.1 A2.5).
+  const coaching = !a.benchmark.isFair && (!b || b.remainingCount > 0) ? "refinance" : "finish";
   const result: Door2Result = { terms, cost: a.cost, benchmark: a.benchmark, balance: b, coaching, lenderName: l.lenderName };
   s.results = { ...s.results, door2: result };
   s.phase = "RESULT";
   say(c, door2Cost(result, s.speaksAs, s.userName), { cards: [{ type: "cost", result }] });
   const coach = door2Coach(result, s.speaksAs, s.slots.profile.businessType === "street_vendor");
   if (coaching === "finish") return offerHelp(c, coach);
-  if (!s.slots.assets && mayAsk(s, "assets")) {
-    // Old-loan path: only the assets question, then the cheapest switch.
+  if (!s.slots.assets && mayAsk(s, "assets") && !s.flags.profileDeclined) {
+    // Old-loan path: with permission, only the assets question, then the cheapest switch.
     say(c, coach);
+    if (!s.flags.profileOk) return askPermission(c);
     s.flags.asked = [...new Set([...(s.flags.asked ?? []), "assets" as const])];
     return ask(c, "assets");
   }
@@ -610,11 +661,26 @@ function switchAdvice(c: Ctx) {
   const d2 = s.results!.door2!;
   const as = s.slots.assets;
   const business = s.slots.need.purpose !== "personal";
-  d2.refinance = d2.balance
-    ? refinance(d2.terms, d2.balance, { hasFd: as?.fd, fdValue: as?.fdValue, hasGold: as?.gold ?? s.slots.hasGold, goldValue: as?.goldValue }, business)
-    : null;
+  const t = d2.terms;
+  // Unknown balance: price the same loan from the start, as advice for next time.
+  const whole = !d2.balance;
+  const bal = d2.balance ?? { remainingCount: t.count, remainingAmount: t.count * t.instalment, frequency: t.frequency, remainingDays: 0 };
+  d2.refinance = refinance(t, bal, { hasFd: as?.fd, fdValue: as?.fdValue, hasGold: as?.gold ?? s.slots.hasGold, goldValue: as?.goldValue }, business);
   s.phase = "RESULT";
-  const r = door2Refinance(d2);
+  const x = d2.refinance;
+  const NAMES: Record<string, [string, string]> = {
+    fd_loan_bank: ["FD पर लोन", "a loan against your FD"],
+    gold_loan_bank: ["बैंक के गोल्ड लोन", "a bank gold loan"],
+    mudra_shishu: ["बैंक के मुद्रा शिशु लोन", "a Mudra Shishu loan"],
+    mudra_kishore: ["बैंक के मुद्रा किशोर लोन", "a Mudra Kishore loan"],
+  };
+  let r = door2Refinance(d2);
+  if (whole) {
+    const [hi, en] = x ? NAMES[x.optionId] ?? [x.name_hi, x.name_en] : ["", ""];
+    r = x && x.saving >= 1 ? T.nextTimeSaving(hi, en, roundDerivedTotal(x.saving)) : T.askedRefinance();
+    if (x) c.allow = [...(c.allow ?? []), roundDerivedTotal(x.saving)];
+  }
+  if (s.flags.profileDeclined) r = line(`${r.display} ${T.laterMoreExact().display}`, `${r.en} ${T.laterMoreExact().en}`);
   const gold = d2.refinance?.optionId === "gold_loan_bank" ? T.goldLoss() : undefined;
   offerHelp(c, gold ? line(`${r.display} ${gold.display}`, `${r.en} ${gold.en}`) : r);
 }
@@ -695,6 +761,7 @@ function computeDoor1(c: Ctx) {
     ["pmegp", T.pmegp],
   ];
   for (const [n, t] of extra) if (r.notes.includes(n) && notes.length < 2) notes.push(t());
+  if (s.flags.profileDeclined) notes.push(T.laterMoreExact());
   if (!notes.length) return say(c, door1Top(result, true), { cards: [{ type: "options", rank: r, input }], ask: "howTo" });
   say(c, door1Top(result, false), { cards: [{ type: "options", rank: r, input }] });
   const howTo = T.howTo();
@@ -779,7 +846,7 @@ function onDoor(c: Ctx, text: string) {
   if (!door && (described || x.loan.paid !== undefined || x.loan.lenderType === "moneylender")) door = "purana";
   const numbers = x.loan.principal ?? x.loan.instalment ?? x.offer.principal ?? x.need.amount;
   if (numbers === undefined && door !== "purana" && asksSchemes(text)) return schemesPath(c);
-  if (!door) return (miss(c), reask(c, T.notUnderstood()));
+  if (!door) return missReask(c);
   chooseDoor(s, door);
   absorb(s, x);
   pickPath(c, door);
@@ -800,6 +867,7 @@ const PROFILE_KEY: Partial<Record<Ask, ProfileKey>> = {
   "existing.instalment": "existing",
   "existing.frequency": "existing",
   "profile.earningsAndHousehold": "earnings",
+  "profile.period": "earnings",
   "profile.dailyEarnings": "earnings",
   "profile.dailyHouseholdSpend": "earnings",
   assets: "assets",
@@ -813,16 +881,88 @@ const PROFILE_KEY: Partial<Record<Ask, ProfileKey>> = {
 function afterProfile(c: Ctx) {
   const s = c.s;
   if (s.door === "purana" && s.results?.door2?.coaching === "refinance") return switchAdvice(c);
-  advance(c);
+  advance(c, c.answered && s.flags.profileOk ? autoAck(s, true) : undefined);
+}
+
+/** "मतलब हाँ, या नहीं?" once per question, then the plainer rephrase. */
+function unclearYesNo(c: Ctx) {
+  const s = c.s;
+  if (s.flags.yesNoAsked !== s.ask) {
+    s.flags.yesNoAsked = s.ask;
+    c.answered = false;
+    miss(c);
+    return say(c, T.meanYesNo(), { ask: s.ask, chips: s.ask ? CHIPS[s.ask] ?? ["हाँ", "नहीं"] : ["हाँ", "नहीं"] });
+  }
+  return missReask(c);
+}
+
+const findAmounts = (text: string) => numbersIn(text).length > 0;
+
+/** "₹30,000 महीने की कमाई समझ गई।": say what was understood. */
+function understood(e?: number, h?: number, per?: "daily" | "monthly", rawE?: number, rawH?: number): Line {
+  const w = per === "monthly" ? "महीने" : "रोज़";
+  const we = per === "monthly" ? "a month" : "a day";
+  const parts: string[] = [];
+  const en: string[] = [];
+  const shownE = per === "monthly" ? rawE : e;
+  const shownH = per === "monthly" ? rawH : h;
+  if (e !== undefined) {
+    parts.push(`${rupeesFor(shownE ?? e)} ${w} की कमाई`);
+    en.push(`earnings ${rupeesFor(shownE ?? e)} ${we}`);
+  }
+  if (h !== undefined) {
+    parts.push(`${rupeesFor(shownH ?? h)} ${w} का घर खर्च`);
+    en.push(`home spend ${rupeesFor(shownH ?? h)} ${we}`);
+  }
+  return parts.length ? line(`${parts.join(" और ")}, समझ गई।`, `${en.join(" and ")}: got it.`) : T.thanksYes();
+}
+const rupeesFor = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+
+/**
+ * A miss: the first time "समझ नहीं पाई" with the question; the second, plainer words and chips; then the
+ * offer to skip or type. Never the identical question twice in a row (A2.2).
+ */
+function missReask(c: Ctx) {
+  const s = c.s;
+  miss(c);
+  c.answered = false;
+  const a = s.ask;
+  if (!a || s.repair) return reask(c, T.notUnderstood());
+  const m = s.misses?.ask === a ? s.misses : { ask: a, n: 0 };
+  m.n++;
+  s.misses = m;
+  const simple = SIMPLE[a];
+  if (m.n === 1 || !simple) return reask(c, T.notUnderstood());
+  const l = line(simple[0], simple[1]);
+  const skip = PROFILE_KEY[a] ? [SKIP_CHIP] : [];
+  const chips = [...new Set([...(CHIPS[a] ?? []), ...skip])];
+  const keypadFor = KEYPAD_SLOT[a];
+  if (m.n === 2) return say(c, l, { ask: a, chips, keypadFor, expects: keypadFor });
+  const cs = T.canSkip();
+  return say(c, line(`${cs.display} ${l.display}`, `${cs.en} ${l.en}`), { ask: a, chips: [...new Set([...chips, SKIP_CHIP])], keypadFor, expects: keypadFor });
 }
 
 function onCapture(c: Ctx, text: string) {
   const s = c.s;
   const a = s.ask;
   const norm = normalise(text);
-  const yes = isYes(text);
-  const no = isNo(text);
+  // Full-sentence yes and no: "नहीं, अभी तक तो मैंने कहीं पे नहीं check करा।" is no (A2.2).
+  const yn = parseYesNo(text);
+  // A yes that carries numbers ("हाँ, रोज़ 2000 देता हूँ") is read for its numbers below.
+  const yes = isYes(text) || (yn === "yes" && !findAmounts(text));
+  const no = isNo(text) || yn === "no";
   c.answered = true;
+
+  // A call from a Home card: the first answer is free text. Read it like a door answer.
+  if (s.flags.openStart) {
+    delete s.flags.openStart;
+    const x = extractSlots(text, { door: s.door, expects: a ? NLU_EXPECTS[a] : undefined });
+    const door = x.door ?? s.door!;
+    chooseDoor(s, door);
+    delete s.ask;
+    absorb(s, x);
+    return pickPath(c, door);
+  }
 
   // "छोड़िए / पता नहीं" on any profile question.
   const key = a ? PROFILE_KEY[a] : undefined;
@@ -835,6 +975,65 @@ function onCapture(c: Ctx, text: string) {
 
   // Answers that are not numbers.
   switch (a) {
+    case "profile.permission":
+      if (yes) {
+        s.flags.profileOk = true;
+        if (s.door === "purana" && s.results?.door2) {
+          s.flags.asked = [...new Set([...(s.flags.asked ?? []), "assets" as const])];
+          return ask(c, "assets", T.thanksYes());
+        }
+        return advance(c, T.thanksYes());
+      }
+      if (no || hasPhrase(norm, [normalise("abhi nahi"), normalise("अभी नहीं"), normalise("baad mein"), normalise("बाद में")])) {
+        s.flags.profileDeclined = true;
+        return afterProfile(c);
+      }
+      return unclearYesNo(c);
+    case "profile.period": {
+      const per = parsePeriod(text);
+      const fresh = parseEarningsAnswer(text, "earnings");
+      if (per) {
+        const pend = s.pendingAmounts ?? {};
+        const conv = (n?: number) => (n === undefined ? undefined : per === "monthly" ? Math.round(n / 30) : n);
+        const e = conv(fresh.earnings ?? pend.earnings);
+        const h = conv(fresh.household ?? pend.household);
+        if (e !== undefined) s.slots.profile.dailyEarnings = e;
+        if (h !== undefined) s.slots.profile.dailyHouseholdSpend = h;
+        c.allow = [...(c.allow ?? []), ...[fresh.earnings ?? pend.earnings, fresh.household ?? pend.household].filter((x): x is number => x !== undefined)];
+        delete s.pendingAmounts;
+        return advance(c, understood(e, h, per, fresh.earnings ?? pend.earnings, fresh.household ?? pend.household));
+      }
+      break;
+    }
+    case "profile.dailyEarnings":
+    case "profile.dailyHouseholdSpend":
+    case "profile.earningsAndHousehold": {
+      // Clause by clause, so "कमाई ₹30,000 है और 15,000 घर का खर्च है" keeps both (A2.2).
+      const got = parseEarningsAnswer(text, a === "profile.dailyHouseholdSpend" ? "household" : "earnings");
+      if (got.earnings !== undefined || got.household !== undefined) {
+        if (!got.period) {
+          s.pendingAmounts = { ...s.pendingAmounts, ...(got.earnings !== undefined ? { earnings: got.earnings } : {}), ...(got.household !== undefined ? { household: got.household } : {}) };
+          return next(c, "profile.period");
+        }
+        const conv = (n?: number) => (n === undefined ? undefined : got.period === "monthly" ? Math.round(n / 30) : n);
+        const e = conv(got.earnings);
+        const h = conv(got.household);
+        if (e !== undefined) s.slots.profile.dailyEarnings = e;
+        if (h !== undefined) s.slots.profile.dailyHouseholdSpend = h;
+        // The user's own monthly figures may be said back.
+        c.allow = [...(c.allow ?? []), ...[got.earnings, got.household].filter((x): x is number => x !== undefined)];
+        return advance(c, understood(e, h, got.period, got.earnings, got.household));
+      }
+      break;
+    }
+    case "assets.which": {
+      const named = namedAssets(text);
+      if (named.length) {
+        s.slots.assets = { gold: named.includes("gold"), fd: named.includes("fd"), property: named.includes("property") };
+        return afterProfile(c);
+      }
+      break;
+    }
     case "loan.fees":
     case "offer.fees":
       if (hasPhrase(norm, UNKNOWN_FEE)) {
@@ -877,10 +1076,14 @@ function onCapture(c: Ctx, text: string) {
         s.flags.offerNone = true;
         return advance(c);
       }
-      if (yes) return ask(c, "offer.principal");
+      if (yes) return next(c, "offer.principal");
+      if (!extractSlots(text, { door: s.door }).offer.principal && !findAmounts(text)) return unclearYesNo(c);
       break;
     case "assets": {
-      const found = parseAssets(text);
+      const prev = s.history.filter((t) => t.who === "user").at(-2)?.display;
+      const ans = parseAssetAnswer(text, prev);
+      if (ans?.kind === "which") return say(c, T.whichAssets(ans.count === 2), { ask: "assets.which" });
+      const found = ans?.kind === "set" ? ans.assets : parseAssets(text);
       if (found) {
         s.slots.assets = found;
         const v = parseValue(text);
@@ -888,8 +1091,7 @@ function onCapture(c: Ctx, text: string) {
         else if (v !== undefined && found.gold) s.slots.assets.goldValue = v;
         return afterProfile(c);
       }
-      c.answered = false;
-      return (miss(c), reask(c, T.notUnderstood()));
+      return missReask(c);
     }
     case "assets.value": {
       const v = parseValue(text);
@@ -908,8 +1110,7 @@ function onCapture(c: Ctx, text: string) {
         s.slots.history = h;
         return afterProfile(c);
       }
-      c.answered = false;
-      return (miss(c), reask(c, T.notUnderstood()));
+      return missReask(c);
     }
     case "credit.score": {
       const band = parseScore(text);
@@ -917,8 +1118,7 @@ function onCapture(c: Ctx, text: string) {
         s.slots.score = band;
         return afterProfile(c);
       }
-      c.answered = false;
-      return (miss(c), reask(c, T.notUnderstood()));
+      return missReask(c);
     }
     case "need.purpose": {
       const p = detectPurpose(text) ?? (hasPhrase(norm, ["ghar", "घर"]) ? "personal" : undefined);
@@ -943,21 +1143,10 @@ function onCapture(c: Ctx, text: string) {
   }
   if (absorb(s, x)) return advance(c, ackFor(s, x));
 
-  c.answered = false;
-  // Nothing usable heard. Two misses on a numeric question show the keypad.
+  // Nothing usable heard: plainer each time; numeric questions show the keypad from the second miss.
   const slot = a ? KEYPAD_SLOT[a] : undefined;
-  if (slot) {
-    s.repairs[slot] = (s.repairs[slot] ?? 0) + 1;
-    miss(c);
-    if ((s.repairs[slot] ?? 0) >= 2) {
-      return say(c, line(`${T.notUnderstood().display} ${T.keypad().display}`, `${T.notUnderstood().en} ${T.keypad().en}`), {
-        keypadFor: slot,
-        expects: slot,
-      });
-    }
-  }
-  miss(c);
-  reask(c, T.notUnderstood());
+  if (slot) s.repairs[slot] = (s.repairs[slot] ?? 0) + 1;
+  missReask(c);
 }
 
 function onRepair(c: Ctx, text: string) {
@@ -1055,7 +1244,16 @@ function restart(s: Session) {
   const old = s.slots;
   s.slots = { loan: {}, need: {}, offer: {}, profile: old.profile, existing: old.existing, assets: old.assets, history: old.history, score: old.score };
   const f = s.flags;
-  s.flags = { consent: true, existingNone: f.existingNone, asked: f.asked, skipped: f.skipped, preambleSaid: f.preambleSaid, readBackHelped: f.readBackHelped };
+  s.flags = {
+    consent: true,
+    existingNone: f.existingNone,
+    asked: f.asked,
+    skipped: f.skipped,
+    readBackHelped: f.readBackHelped,
+    // Permission for the profile questions is asked once per call.
+    profileOk: f.profileOk,
+    profileDeclined: f.profileDeclined,
+  };
   delete s.door;
   delete s.schemeId;
   delete s.confirmedSnapshot;
@@ -1104,14 +1302,15 @@ function callStart(c: Ctx) {
   const first = c.out[0];
   if (!first) return;
   const intro = T.intro();
-  const q =
-    c.s.ask === "door"
-      ? T.howCanIHelp()
-      : c.s.ask === "need.amountPurpose" && !c.s.schemeId
-        ? T.openNaya()
-        : c.s.ask === "loan.principal"
-          ? T.openPurana()
-          : line(first.display, first.en);
+  // A Home card call: one opening that replaces the intro and the first question (no double "नमस्ते").
+  const card = !c.s.schemeId && (c.s.ask === "need.amountPurpose" || c.s.ask === "loan.principal");
+  if (card) {
+    c.s.flags.openStart = true;
+    const o = c.s.door === "purana" ? T.openPurana() : T.openNaya();
+    c.out[0] = { ...first, ...o, chips: [] };
+    return;
+  }
+  const q = c.s.ask === "door" ? T.howCanIHelp() : line(first.display, first.en);
   const l = line(`${intro.display} ${q.display}`, `${intro.en} ${q.en}`);
   c.out[0] = { ...first, ...l, chips: c.s.ask === "door" ? CALL_START_CHIPS : first.chips };
 }
@@ -1137,13 +1336,20 @@ function onText(c: Ctx, raw: string, shown?: string) {
     say(c, T.redFlag(), { cards: [{ type: "safety", kind: "red_flag" }] });
     return say(c, T.redFlagResume(), { ask: "resume" });
   }
-  if (safety.kind === "out_of_scope") {
-    const prev = s.phase;
-    s.phase = "OUT_OF_SCOPE";
-    if (prev === "HOME" || prev === "CLOSE") return say(c, T.outOfScope());
-    say(c, T.outOfScope());
-    s.phase = prev;
-    return reask(c);
+  // "एक मिनट रुकिए": silence while waiting is not a miss.
+  if (s.flags.waiting) {
+    if (!text.trim()) return;
+    delete s.flags.waiting;
+  }
+  if (s.phase !== "CONSENT" && s.phase !== "HOME") {
+    // Courtesy, product questions and anything off-topic, then back to the pending question (A2.3, A2.4).
+    const st = smallTalk(text);
+    if (st && !(st === "thanks" && (s.ask === "openOffer" || s.phase === "CLOSE"))) return onSmallTalk(c, st);
+    const pq = productQuestion(text);
+    if (pq) return onProduct(c, pq);
+    if (safety.kind === "out_of_scope" || (offTopic(text) && !numbersIn(text).length)) return backTo(c, T.offTopic());
+  } else if (safety.kind === "out_of_scope") {
+    return say(c, T.outOfScope());
   }
 
   if (s.phase === "DISTRESS" || s.phase === "RED_FLAG") {
@@ -1170,6 +1376,7 @@ function onText(c: Ctx, raw: string, shown?: string) {
   }
 
   if (s.repair) return onRepair(c, text);
+  if (s.ask === "productOffer") return onProductOffer(c, text);
   switch (s.phase) {
     case "HOME":
       s.pendingText = text;
@@ -1187,6 +1394,83 @@ function onText(c: Ctx, raw: string, shown?: string) {
   }
 }
 
+// ---------- small talk and product questions (Phase 4.1) ----------
+
+/** Questions after which the user is choosing what to talk about, not answering a slot. */
+const OPEN_ASKS = new Set<Ask | undefined>([undefined, "door", "openOffer", "productOffer", "howTo"]);
+
+/** Say a line, then the question that was pending; with nothing pending, invite a loan question. */
+function backTo(c: Ctx, l: Line) {
+  const s = c.s;
+  if (!OPEN_ASKS.has(s.ask)) return reask(c, l);
+  const t = s.ask === "door" ? T.door() : T.talkLoan();
+  say(c, line(`${l.display} ${t.display}`, `${l.en} ${t.en}`), { ask: s.ask ?? "door", chips: s.ask === "door" || !s.ask ? CALL_START_CHIPS : CHIPS[s.ask] });
+}
+
+function onSmallTalk(c: Ctx, st: NonNullable<ReturnType<typeof smallTalk>>) {
+  const s = c.s;
+  const open = OPEN_ASKS.has(s.ask);
+  const keep = { ask: s.ask, chips: s.ask === "door" || !s.ask ? CALL_START_CHIPS : CHIPS[s.ask!] };
+  switch (st) {
+    case "how_are_you":
+      return open ? say(c, T.fineThanksHelp(), keep) : reask(c, T.fineThanks());
+    case "greeting": {
+      const g = T.greetBack();
+      return open ? say(c, line(`${g.display} ${T.howCanIHelp().display}`, `${g.en} ${T.howCanIHelp().en}`), keep) : reask(c, g);
+    }
+    case "thanks":
+      return open ? say(c, T.welcome(), keep) : reask(c, T.welcome());
+    case "who_are_you":
+      return backTo(c, T.aboutMe());
+    case "can_you_hear":
+      return open ? say(c, T.listening(), keep) : reask(c, T.listening());
+    case "slower": {
+      const n = c.out.length;
+      if (open) say(c, T.slower(), keep);
+      else reask(c, T.slower());
+      c.out[n].slower = true;
+      return;
+    }
+    case "wait":
+      s.flags.waiting = true;
+      return say(c, T.waiting(), keep);
+    case "abuse":
+      return backTo(c, T.calm());
+  }
+}
+
+function onProduct(c: Ctx, topics: Topic[] | "unknown") {
+  const s = c.s;
+  if (topics === "unknown") return backTo(c, T.notInData());
+  const parts = topics.map(productAnswer);
+  const ans = line(parts.map((p) => p.display).join(" "), parts.map((p) => p.en).join(" "));
+  // Numbers quoted from our data files may pass the digit check.
+  c.allow = [...(c.allow ?? []), ...numbersIn(`${ans.display} ${ans.en}`)];
+  if (!OPEN_ASKS.has(s.ask)) {
+    const b = T.backToIt();
+    return reask(c, line(`${ans.display} ${b.display}`, `${ans.en} ${b.en}`));
+  }
+  s.productTopic = topics[0];
+  const offer = topics[0] === "cibil" || topics[0] === "apr" ? T.offerCheck() : T.offerCalc();
+  say(c, line(`${ans.display} ${offer.display}`, `${ans.en} ${offer.en}`), { ask: "productOffer" });
+}
+
+/** "आपके लिए इसका हिसाब लगाऊँ?" Yes starts the right path; anything else is read like the closing offer. */
+function onProductOffer(c: Ctx, text: string) {
+  const s = c.s;
+  const yn = parseYesNo(text);
+  const topic = s.productTopic as Topic | undefined;
+  delete s.productTopic;
+  if (yn === "yes" || isBareAck(text)) {
+    restart(s);
+    if (topic && SCHEME_TOPICS.includes(topic)) return schemesPath(c);
+    chooseDoor(s, "naya");
+    return pickPath(c, "naya");
+  }
+  if (yn === "no" || isDone(text)) return offerHelp(c);
+  onOpenOffer(c, text);
+}
+
 // ---------- digit check and history ----------
 
 function isDev(): boolean {
@@ -1194,8 +1478,9 @@ function isDev(): boolean {
 }
 
 /** Every reply goes through the digit check and the banned-phrase check before it is shown or spoken. */
-function finalize(s: Session, replies: Reply[]): Reply[] {
+function finalize(s: Session, replies: Reply[], extra: number[] = []): Reply[] {
   const allowed = allowedNumbers(s);
+  for (const n of extra) allowed.add(n);
   return replies.map((r) => {
     const bad = [r.display, r.speak, r.en].flatMap((t) => digitCheck(t, allowed).bad);
     if (!bad.length && !hasBannedPhrase(`${r.display} ${r.en}`)) return r;
@@ -1272,7 +1557,7 @@ export function step(prev: Session, input: Input): StepResult {
       break;
   }
 
-  const replies = finalize(s, c.out);
+  const replies = finalize(s, c.out, c.allow);
   for (const r of replies) s.history.push({ who: "app", display: r.display, en: r.en });
   if (replies.length) s.last = replies;
   return { session: s, replies, rejected, missed: c.missed };

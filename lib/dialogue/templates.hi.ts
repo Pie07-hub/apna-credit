@@ -130,10 +130,18 @@ export const T = {
   intro: () => line("नमस्ते! मैं साक्षी बात कर रही हूँ, आपकी AI लोन एक्सपर्ट।", "Hello! I'm Sakshi, your AI loan expert."),
   /** Call start from the Home call button: the intro is followed by this, plus 3 quick replies. */
   howCanIHelp: () => line("बताइए, आपकी किस प्रकार सहायता कर सकती हूँ?", "How can I help you today?"),
-  /** Door 1's first question when the call starts from a starter. */
-  openNaya: () => line("नया लोन चाहिए? बताइए, कितने पैसे और किस काम के लिए?", "Need a new loan? Tell me how much, and for what?"),
-  /** Door 2's first question when the call starts from a starter. */
-  openPurana: () => line("पुराने लोन का हिसाब देखते हैं। किससे लिया था, और कितना?", "Let's look at your loan. Who did you borrow from, and how much?"),
+  /** A call started from the Home "new loan" card: replaces the intro and the first question. */
+  openNaya: () =>
+    line(
+      "नमस्ते, मैं साक्षी बात कर रही हूँ। जैसा कि मैं देख पा रही हूँ, आप नए loan के बारे में जानकारी चाहते हैं। बताइए, मैं किस प्रकार सहायता कर सकती हूँ?",
+      "Hello, this is Sakshi. I can see you'd like to know about a new loan. Tell me, how can I help?",
+    ),
+  /** A call started from the Home "old loan" card. */
+  openPurana: () =>
+    line(
+      "नमस्ते, मैं साक्षी बात कर रही हूँ। जैसा कि मैं देख पा रही हूँ, आप किसी पुराने loan के बारे में जानकारी चाहते हैं। बताइए, मैं किस प्रकार सहायता कर सकती हूँ?",
+      "Hello, this is Sakshi. I can see you'd like to know about a loan you already have. Tell me, how can I help?",
+    ),
   /** She never claims to be human (design v4.1 A). */
   notHuman: () =>
     line(
@@ -180,8 +188,8 @@ export const T = {
   askOfferCount: (f: Frequency) =>
     line(`कुल कितने ${UNIT_HI[f]} तक किस्त देनी होगी?`, `For how many ${unitEn(f, 2)} would you pay?`),
   // Demo line 7
-  askLoanFees: () => line("कोई फ़ाइल चार्ज, या पहले से कटा हुआ पैसा था?", "Was there a file charge, or money cut upfront?"),
-  askOfferFees: () => line("कोई फ़ीस, या पहले से कटने वाला पैसा है?", "Is there a fee, or money cut upfront?"),
+  askLoanFees: () => line("क्या इस loan के लिए कोई extra charge या fees कटी थी?", "Was any extra charge or fee cut for this loan?"),
+  askOfferFees: () => line("क्या इस loan के लिए कोई extra charge या fees लगेगी?", "Will this loan have any extra charge or fee?"),
   askQuotedPeriod: () => line("महीने का या साल का?", "Per month or per year?"),
   /** "ठीक है, रोज़ ₹220।" before the next question (demo line 5). */
   ackInstalment: (instalment: number, f: Frequency) =>
@@ -197,6 +205,46 @@ export const T = {
   askOfferHas: () =>
     line("क्या किसी ने लोन ऑफ़र किया है, जैसे कोई ऐप या फ़ाइनेंस वाला?", "Has anyone offered you a loan, like an app or a finance company?"),
   askOfferPrincipal: () => line("ऑफ़र कितने का है?", "How much is the offer for?"),
+  /** Phase 4.1 A2.1: ask first, then one question per turn. */
+  askPermission: () =>
+    line(
+      "सही सलाह के लिए क्या मैं आपसे चार-पाँच छोटे सवाल पूछ सकती हूँ? किसी का जवाब नहीं देना हो तो 'छोड़िए' बोल दीजिए।",
+      "For the right advice, may I ask you four or five short questions? Say 'skip' for any you'd rather not answer.",
+    ),
+  thanksYes: () => line("जी, धन्यवाद।", "Thank you."),
+  laterMoreExact: () => line("जब चाहें, सवालों के बाद मैं और सटीक बता सकती हूँ।", "Whenever you like, I can be more exact after a few questions."),
+  askPeriod: (what: string) => line(`${what} रोज़ का है, या महीने का?`, "Is that per day, or per month?"),
+  meanYesNo: () => line("मतलब हाँ, या नहीं?", "So is that a yes, or a no?"),
+  whichAssets: (two: boolean) =>
+    two
+      ? line("कौन से दो, सोना, FD, या ज़मीन-मकान?", "Which two: gold, an FD, or land or a house?")
+      : line("कौन सा, सोना, FD, या ज़मीन-मकान?", "Which one: gold, an FD, or land or a house?"),
+  canSkip: () => line("आप 'छोड़िए' बोलकर आगे बढ़ सकते हैं, या नीचे लिखकर बता दीजिए।", "You can say 'skip', or type it below."),
+  // Small talk (A2.3). Each is followed by the question that was pending.
+  fineThanks: () => line("मैं ठीक हूँ, धन्यवाद!", "I'm fine, thank you!"),
+  fineThanksHelp: () =>
+    line("मैं ठीक हूँ, धन्यवाद! आप बताइए, कैसे हैं? और आज मैं आपकी किस प्रकार सहायता कर सकती हूँ?", "I'm fine, thank you! How are you? And how can I help you today?"),
+  greetBack: () => line("नमस्ते जी!", "Hello!"),
+  welcome: () => line("जी, आपका स्वागत है।", "You're welcome."),
+  aboutMe: () =>
+    line(
+      "मैं साक्षी हूँ, अपना क्रेडिट की AI लोन एक्सपर्ट। मैं loan का असली खर्च समझाती हूँ, और सबसे सस्ता सही रास्ता बताती हूँ।",
+      "I'm Sakshi, Apna Credit's AI loan expert. I explain what a loan really costs and the cheapest right way to borrow.",
+    ),
+  listening: () => line("जी, मैं सुन रही हूँ।", "Yes, I'm listening."),
+  slower: () => line("जी, अब थोड़ा धीरे बोलती हूँ।", "Sure, I'll speak a little slower."),
+  waiting: () => line("जी, आराम से। जब तैयार हों, बोलिए।", "Sure, take your time. Speak when you're ready."),
+  calm: () => line("मैं आपकी मदद के लिए हूँ। चलिए, आपके सवाल पर लौटते हैं।", "I'm here to help. Let's get back to your question."),
+  offTopic: () => line("मैं loan और पैसों से जुड़ी बातों में मदद करती हूँ।", "I help with loans and money matters."),
+  talkLoan: () => line("बताइए, किसी loan के बारे में बात करें?", "Shall we talk about a loan?"),
+  // Product questions (A2.4)
+  backToIt: () => line("अब आपके लिए हिसाब लगाते हैं।", "Now let's work it out for you."),
+  offerCalc: () => line("आपके लिए इसका हिसाब लगाऊँ?", "Shall I work it out for you?"),
+  offerCheck: () => line("आपके लिए सही loan देखें?", "Shall we find the right loan for you?"),
+  notInData: () =>
+    line("इसकी पक्की जानकारी अभी मेरे पास नहीं है, बैंक या सरकारी पोर्टल पर पूछ लीजिए।", "I don't have confirmed details on this; please ask a bank or the government portal."),
+  nextTimeSaving: (hi: string, en: string, amount: number) =>
+    line(`अगली बार ये पैसा ${hi} से लें, तो इसी रकम पर लगभग ${rupees(amount)} कम ब्याज लगेगा।`, `Next time, borrow this from ${en} and you'd pay about ${rupees(amount)} less interest.`),
   // Before the profile block (Phase 4 A5).
   preamble: () =>
     line(
@@ -244,7 +292,7 @@ export const T = {
   // ----- clarify, repair and safety -----
   notUnderstood: () => line("माफ़ कीजिए, मैं समझ नहीं पाई।", "Sorry, I didn't catch that."),
   sensitive: () => line("कृपया ये नंबर मत बोलिए, इसकी ज़रूरत नहीं है।", "Please don't say that number; it isn't needed."),
-  outOfScope: () => line("मैं सिर्फ़ लोन और ब्याज का हिसाब समझाती हूँ।", "I only explain loans and interest."),
+  outOfScope: () => line("मैं loan और पैसों से जुड़ी बातों में मदद करती हूँ।", "I help with loans and money matters."),
   redFlag: () =>
     line(
       "अगर कोई धमकाए या मार-पीट करे, तुरंत 112 पर कॉल कीजिए। लोन ऐप परेशान करे तो 1930 पर या cybercrime.gov.in पर शिकायत कीजिए। ग़ैर-क़ानूनी लेंडर की शिकायत RBI के सचेत पोर्टल (sachet.rbi.org.in) पर भी कर सकते हैं।",

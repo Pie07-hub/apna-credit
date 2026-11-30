@@ -43,6 +43,8 @@ export function allowedNumbers(s: Session): Set<number> {
     if (t.count !== undefined && t.paid !== undefined) raw.push(t.count - t.paid);
   }
   if (s.repair) raw.push(s.repair.value, s.repair.value / 10);
+  // Amounts the user said that wait for "रोज़ का / महीने का".
+  if (s.pendingAmounts) raw.push(...Object.values(s.pendingAmounts).filter((x): x is number => x !== undefined));
   const set = new Set<number>(CONSTANT_NUMBERS);
   for (const n of raw) for (const v of variants(n)) set.add(v);
   return set;

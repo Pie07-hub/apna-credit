@@ -117,3 +117,186 @@ export function isGoodbyeOnly(text: string): boolean {
   const core = ["bas", "dhanyavad", "dhanyawad", "shukriya", "bye", "alvida", "बस", "धन्यवाद", "शुक्रिया", "अलविदा"].map((w) => normalise(w));
   return words.length > 0 && words.every((w) => ok.includes(w)) && words.some((w) => core.includes(w));
 }
+
+// ---------- Phase 4.1: natural answers ----------
+
+const NO_PHRASES = [
+  "nahi", "nahin", "nai", "nhi", "na", "no", "koi nahi", "kisi ne nahi", "abhi tak nahi", "kuch nahi", "nahi liya", "nahi hai", "bilkul nahi",
+  "नहीं", "नही", "ना", "कोई नहीं", "किसी ने नहीं", "अभी तक नहीं", "कुछ नहीं", "नहीं लिया", "नहीं है", "बिल्कुल नहीं",
+];
+const YES_PHRASES = [
+  "haan", "han", "haa", "hanji", "ji", "ji haan", "haan ji", "yes", "bilkul", "liya hai", "zaroor", "sahi", "theek", "ok", "okay",
+  "हाँ", "हां", "हा", "जी", "जी हाँ", "हाँ जी", "बिल्कुल", "लिया है", "ज़रूर", "जरूर", "पूछिए", "सही", "ठीक",
+];
+
+/** The clauses of a reply: split at commas, dandas and full stops. */
+function clauses(text: string): string[] {
+  return text.split(/[।!?;]+|,(?!\d{2})|\.(?!\d)/).map((c) => c.trim()).filter(Boolean);
+}
+
+/** "है" alone is a yes only in a short reply ("है", "हाँ है", "है जी"), never in "दुकान है". */
+const SHORT_YES = ["hai", "haan", "han", "ji", "bilkul", "mere", "paas", "है", "हाँ", "हां", "जी", "बिल्कुल", "मेरे", "पास"];
+
+function clauseYesNo(c: string): "yes" | "no" | undefined {
+  const no = has(c, NO_PHRASES);
+  const words = tokenize(c).map((t) => t.norm);
+  const shortHai = words.some((w) => w === normalise("है") || w === normalise("hai")) && words.every((w) => SHORT_YES.map((x) => normalise(x)).includes(w));
+  const yes = has(c, YES_PHRASES) || shortHai;
+  if (no && !yes) return "no";
+  if (yes && !no) return "yes";
+  if (no && yes) {
+    // "हाँ, नहीं है" is rare inside one clause; "नहीं है" means no.
+    return has(c, ["nahi hai", "नहीं है", "nahi liya", "नहीं लिया"]) ? "no" : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * A yes or no said as a full sentence: "नहीं, अभी तक तो मैंने कहीं पे नहीं check करा।" is no.
+ * The first clause that says yes or no decides. undefined when it stays unclear.
+ */
+export function parseYesNo(text: string): "yes" | "no" | undefined {
+  for (const c of clauses(text)) {
+    const v = clauseYesNo(c);
+    if (v) return v;
+  }
+  return undefined;
+}
+
+export type AssetKey = "gold" | "fd" | "property";
+const ASSET_WORDS: Record<AssetKey, string[]> = {
+  gold: [...GOLD, "गोल्ड", "golden", "सोने"],
+  fd: [...FD, "डिपॉजिट", "deposit"],
+  property: [...PROPERTY, "प्रॉपर्टी", "मकान", "दुकान अपनी", "apni dukaan"],
+};
+
+/** Which assets are named in a sentence (no negation handling: callers use parseAssets for that). */
+export function namedAssets(text: string): AssetKey[] {
+  return (Object.keys(ASSET_WORDS) as AssetKey[]).filter((k) => has(text, ASSET_WORDS[k]));
+}
+
+export type AssetAnswer =
+  | { kind: "set"; assets: Assets }
+  /** "दोनों" or "हाँ है" without saying which: ask which ones. */
+  | { kind: "which"; count?: 2 }
+  | undefined;
+
+/** The assets question: any of gold, FD, land or house; "दोनों", "सब / तीनों", or none. */
+export function parseAssetAnswer(text: string, previous?: string): AssetAnswer {
+  const all = has(text, ["sab", "sabhi", "teeno", "tino", "sab kuch", "सब", "सभी", "तीनों", "सब कुछ"]);
+  if (all) return { kind: "set", assets: { gold: true, fd: true, property: true } };
+  const both = has(text, ["dono", "donon", "दोनों", "दोनो"]);
+  if (both) {
+    const named = namedAssets(text);
+    const prev = previous ? namedAssets(previous) : [];
+    const pick = named.length >= 2 ? named : prev.length >= 2 ? prev : undefined;
+    if (!pick) return { kind: "which", count: 2 };
+    return { kind: "set", assets: { gold: pick.includes("gold"), fd: pick.includes("fd"), property: pick.includes("property") } };
+  }
+  const p = parseAssets(text);
+  if (p && (p.gold || p.fd || p.property)) return { kind: "set", assets: p };
+  if (p) return { kind: "set", assets: p };
+  const yn = parseYesNo(text);
+  if (yn === "no") return { kind: "set", assets: { gold: false, fd: false, property: false } };
+  if (yn === "yes") return { kind: "which" };
+  return undefined;
+}
+
+export type Period = "daily" | "monthly";
+
+/** "रोज़ का" or "महीने का" said with or without an amount. */
+export function parsePeriod(text: string): Period | undefined {
+  if (saidMonthly(text)) return "monthly";
+  if (has(text, ["roz", "rozana", "daily", "din ka", "din ki", "har din", "रोज़", "रोज", "रोज़ाना", "दिन का", "दिन की", "हर दिन"])) return "daily";
+  return undefined;
+}
+
+const HOUSE = ["ghar", "kharch", "kharcha", "kharche", "household", "घर", "खर्च", "खर्चा", "खर्चे"];
+const EARN = ["kamai", "kamaai", "kamata", "kamati", "income", "aamdani", "kamaata", "कमाई", "कमाता", "कमाती", "आमदनी", "इनकम", "बचत"];
+
+/**
+ * Earnings and household spend from one answer, clause by clause: "कमाई लगभग ₹30,000 है और 15,000 घर का
+ * खर्च है" gives both. `asked` binds a lone unlabelled number. The period applies to every amount.
+ */
+export function parseEarningsAnswer(text: string, asked: "earnings" | "household"): { earnings?: number; household?: number; period?: Period } {
+  const out: { earnings?: number; household?: number; period?: Period } = { period: parsePeriod(text) };
+  const parts = text.split(/[।!?;]|,(?!\d{2})|\.(?!\d)|\sऔर\s|\saur\s|\sand\s/i).map((c) => c.trim()).filter(Boolean);
+  const loose: number[] = [];
+  for (const c of parts) {
+    const n = findNumbers(tokenize(c))[0]?.value;
+    if (n === undefined || n <= 0) continue;
+    if (has(c, HOUSE)) out.household ??= n;
+    else if (has(c, EARN)) out.earnings ??= n;
+    else loose.push(n);
+  }
+  for (const n of loose) {
+    if (asked === "earnings" && out.earnings === undefined) out.earnings = n;
+    else if (asked === "household" && out.household === undefined) out.household = n;
+    else if (out.earnings === undefined) out.earnings = n;
+    else if (out.household === undefined) out.household = n;
+  }
+  return out;
+}
+
+// ---------- small talk and product questions (A2.3, A2.4) ----------
+
+export type SmallTalk = "how_are_you" | "greeting" | "thanks" | "who_are_you" | "can_you_hear" | "slower" | "wait" | "abuse";
+
+export function smallTalk(text: string): SmallTalk | undefined {
+  if (has(text, ["kaise ho", "kaisi ho", "kaise hain", "kaisi hain", "kya haal", "how are you", "कैसे हो", "कैसी हो", "कैसे हैं", "कैसी हैं", "क्या हाल", "हाल चाल"])) return "how_are_you";
+  if (has(text, ["dheere", "dhire", "slow", "आराम से बोलिए", "धीरे", "धीमे"])) return "slower";
+  if (has(text, ["ek minute", "ek minat", "ruko", "rukiye", "ruk jao", "thoda ruk", "एक मिनट", "रुकिए", "रुको", "रुक जाइए", "थोड़ा रुक"])) return "wait";
+  if (has(text, ["awaz aa rahi", "aawaz aa rahi", "sun rahi", "sun rahe", "sunai de", "आवाज़ आ रही", "आवाज आ रही", "सुन रही", "सुनाई दे"])) return "can_you_hear";
+  if (has(text, ["kaun ho", "kaun hain", "kya kar sakti", "aap kaun", "who are you", "कौन हो", "कौन हैं", "क्या कर सकती", "क्या करती हो", "क्या करती हैं"])) return "who_are_you";
+  if (has(text, ["bewakoof", "pagal", "bakwas", "stupid", "idiot", "बेवकूफ", "बेवकूफ़", "पागल", "बकवास", "गधी"])) return "abuse";
+  const words = tokenize(text).map((t) => t.norm);
+  const only = (list: string[]) => words.length > 0 && words.length <= 4 && words.every((w) => list.map((x) => normalise(x)).includes(w));
+  const filler = ["ji", "जी", "sakshi", "साक्षी", "aapka", "आपका", "bahut", "बहुत", "hai", "है"];
+  if (only(["namaste", "namaskar", "hello", "helo", "hi", "नमस्ते", "नमस्कार", "हैलो", "हेलो", ...filler]) && has(text, ["namaste", "namaskar", "hello", "helo", "hi", "नमस्ते", "नमस्कार", "हैलो", "हेलो"])) {
+    return "greeting";
+  }
+  if (only(["dhanyavad", "dhanyawad", "shukriya", "thanks", "thank", "you", "धन्यवाद", "शुक्रिया", ...filler])) return "thanks";
+  return undefined;
+}
+
+export type Topic = "mudra" | "svanidhi" | "vishwakarma" | "pmegp" | "standup" | "gold" | "fd" | "personal" | "cibil" | "apr";
+
+const TOPIC_WORDS: [Topic, string[]][] = [
+  ["mudra", ["mudra", "मुद्रा", "shishu", "शिशु", "kishore", "किशोर", "tarun", "तरुण"]],
+  ["svanidhi", ["svanidhi", "swanidhi", "स्वनिधि", "स्वानिधि"]],
+  ["vishwakarma", ["vishwakarma", "विश्वकर्मा"]],
+  ["pmegp", ["pmegp", "पीएमईजीपी"]],
+  ["standup", ["stand up", "standup", "स्टैंड अप", "स्टैंड-अप", "स्टैंडअप"]],
+  ["fd", ["fd", "एफडी", "एफ़डी", "fixed deposit", "फिक्स डिपॉजिट"]],
+  ["gold", ["gold", "गोल्ड", "sona", "सोना", "सोने", "gehne", "गहने"]],
+  ["cibil", ["cibil", "सिबिल", "credit score", "क्रेडिट स्कोर", "credit स्कोर"]],
+  ["apr", ["apr", "सालाना लागत", "yearly cost", "सालाना ब्याज", "saalana", "ब्याज दर का मतलब"]],
+  ["personal", ["personal loan", "पर्सनल लोन", "पर्सनल loan", "nbfc", "एनबीएफसी", "बिना गारंटी लोन", "bank loan", "बैंक लोन", "बैंक loan"]],
+];
+const ASKING = [
+  "ke baare mein", "ke bare me", "ke bare mein", "kya hai", "kya hota", "bataiye", "batao", "bata sakte", "bata sakti", "pata hai", "jaankari", "samjhaiye", "explain",
+  "के बारे में", "क्या है", "क्या होता", "बताइए", "बताओ", "बता सकते", "बता सकती", "पता है", "जानकारी", "समझाइए", "बारे में",
+];
+const OTHER_LOANS = ["home loan", "car loan", "होम लोन", "कार लोन", "education loan", "एजुकेशन लोन", "kisan credit", "किसान क्रेडिट", "credit card", "क्रेडिट कार्ड"];
+
+/** "मुद्रा loan के बारे में बताइए": a question about products, not an answer. "unknown" when not in our data. */
+export function productQuestion(text: string): Topic[] | "unknown" | undefined {
+  if (!has(text, ASKING)) return undefined;
+  if (findNumbers(tokenize(text)).length) return undefined;
+  const topics = TOPIC_WORDS.filter(([, words]) => has(text, words)).map(([t]) => t);
+  if (topics.length) {
+    // Order as said: "gold loan और FD" answers gold first.
+    const at = (t: Topic) => Math.min(...TOPIC_WORDS.find(([x]) => x === t)![1].map((w) => normalise(text).indexOf(normalise(w))).filter((i) => i >= 0));
+    return topics.sort((a, b) => at(a) - at(b)).slice(0, 2);
+  }
+  if (has(text, OTHER_LOANS)) return "unknown";
+  return undefined;
+}
+
+const OFF_TOPIC = [
+  "cricket", "match", "mausam", "weather", "barish", "chunav", "election", "neta", "modi", "rahul", "bjp", "congress", "naukri", "job", "film", "movie", "gaana",
+  "क्रिकेट", "मैच", "मौसम", "बारिश", "चुनाव", "नेता", "मोदी", "राहुल", "भाजपा", "कांग्रेस", "नौकरी", "फ़िल्म", "फिल्म", "गाना", "सरकार कैसी",
+];
+export function offTopic(text: string): boolean {
+  return has(text, OFF_TOPIC);
+}

@@ -56,8 +56,16 @@ export type Ask =
   | "profile.earningsAndHousehold"
   | "profile.dailyEarnings"
   | "profile.dailyHouseholdSpend"
+  /** "क्या मैं चार-पाँच छोटे सवाल पूछ सकती हूँ?" before the profile questions (Phase 4.1). */
+  | "profile.permission"
+  /** "रोज़ का है, या महीने का?" for an amount heard without its period. */
+  | "profile.period"
   /** One multi-choice question: gold, FD, land or house. Replaces the gold-only one. */
   | "assets"
+  /** "कौन से दो?" after "दोनों". */
+  | "assets.which"
+  /** "आपके लिए इसका हिसाब लगाऊँ?" after a product answer. */
+  | "productOffer"
   | "assets.value"
   | "credit.history"
   | "credit.ontime"
@@ -111,6 +119,15 @@ export interface Flags {
   asked?: ProfileKey[];
   skipped?: ProfileKey[];
   preambleSaid?: boolean;
+  /** The user agreed to the profile questions, or said "अभी नहीं". */
+  profileOk?: boolean;
+  profileDeclined?: boolean;
+  /** The call started from a Home card: the first answer is free text. */
+  openStart?: boolean;
+  /** "एक मिनट रुकिए": silence is not a miss until the user speaks. */
+  waiting?: boolean;
+  /** "मतलब हाँ, या नहीं?" already asked for this question. */
+  yesNoAsked?: Ask;
   /** The first read-back explains the screen; later ones do not. */
   readBackHelped?: boolean;
 }
@@ -180,6 +197,12 @@ export interface Session {
   pendingDoor?: Door;
   /** The last app reply, for "phir se boliye". */
   last?: Reply[];
+  /** Misses on the current question, for simpler rephrasing (never the same question twice in a row). */
+  misses?: { ask?: Ask; n: number };
+  /** Amounts heard without their period, waiting for "रोज़ का" or "महीने का". */
+  pendingAmounts?: { earnings?: number; household?: number };
+  /** The product just explained, for "हाँ, हिसाब लगाइए". */
+  productTopic?: string;
   /** The last short acknowledgement, so the same one never comes twice in a row. */
   lastAck?: string;
   /** Set when the call started from a scheme's "पूछें" button (data/schemes.json id). */
@@ -212,6 +235,8 @@ export interface Reply {
   state: Phase;
   /** Goodbye: the call ends after this is said, and the mic does not reopen. */
   endCall?: boolean;
+  /** "धीरे बोलिए": speak a little slower from now on. */
+  slower?: boolean;
 }
 
 export type Input =

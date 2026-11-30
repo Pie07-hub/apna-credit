@@ -47,9 +47,9 @@ describe("Call start (design v4.1 A)", () => {
   });
 
   it.each([
-    ["naya", "नमस्ते! मैं साक्षी बात कर रही हूँ, आपकी AI लोन एक्सपर्ट। नया लोन चाहिए? बताइए, कितने पैसे और किस काम के लिए?", "need.amountPurpose"],
-    ["purana", "नमस्ते! मैं साक्षी बात कर रही हूँ, आपकी AI लोन एक्सपर्ट। पुराने लोन का हिसाब देखते हैं। किससे लिया था, और कितना?", "loan.principal"],
-  ] as const)("from the %s starter: intro plus that door's first question", (door, text, ask) => {
+    ["naya", "नमस्ते, मैं साक्षी बात कर रही हूँ। जैसा कि मैं देख पा रही हूँ, आप नए loan के बारे में जानकारी चाहते हैं। बताइए, मैं किस प्रकार सहायता कर सकती हूँ?", "need.amountPurpose"],
+    ["purana", "नमस्ते, मैं साक्षी बात कर रही हूँ। जैसा कि मैं देख पा रही हूँ, आप किसी पुराने loan के बारे में जानकारी चाहते हैं। बताइए, मैं किस प्रकार सहायता कर सकती हूँ?", "loan.principal"],
+  ] as const)("from the %s starter: one opening, no double greeting (A2.5)", (door, text, ask) => {
     const r = step(newSession(), { type: "start", door, consented: true });
     expect(r.replies[0].display).toBe(text);
     expect(r.session.ask).toBe(ask);

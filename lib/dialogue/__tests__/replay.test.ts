@@ -76,7 +76,7 @@ describe("A3: the read-back points at the screen once", () => {
 });
 
 describe("A4: after the verdict", () => {
-  const verdict = () => step(call(PAPPU, "purana").session, { type: "text", text: "कुछ नहीं" });
+  const verdict = () => step(step(call(PAPPU, "purana").session, { type: "text", text: "हाँ, पूछिए" }).session, { type: "text", text: "कुछ नहीं" });
 
   it("ends with an open offer, not a loan question", () => {
     const r = verdict();
@@ -117,8 +117,8 @@ describe("A4: after the verdict", () => {
 });
 
 /** A new-loan call up to the profile block. */
-function toProfile(need = "पचास हज़ार दुकान के लिए चाहिए", type = "दुकान है") {
-  return call(["नया लोन", need, type, "नहीं"]).session;
+function toProfile(need = "पचास हज़ार दुकान के लिए चाहिए") {
+  return call(["नया लोन", need, "नहीं", "हाँ, पूछिए"]).session;
 }
 const answer = (s: Session, t: string) => step(s, { type: "text", text: t }).session;
 
@@ -126,7 +126,7 @@ describe("A5: the profile questions", () => {
   it("gold and an FD for ₹50,000: the FD loan ranks first, then gold", () => {
     let s = toProfile();
     s = answer(s, "नहीं"); // running loans
-    s = answer(s, "कमाई 1500, घर का खर्च 600");
+    s = answer(s, "रोज़ कमाई 1500, घर का खर्च 600");
     expect(s.ask).toBe("assets");
     s = answer(s, "सोना और FD दोनों हैं");
     expect(s.ask).toBe("assets.value");
@@ -140,7 +140,7 @@ describe("A5: the profile questions", () => {
   });
 
   it("a vendor who has never borrowed gets the SVANidhi or Mudra Shishu route", () => {
-    let s = call(["नया लोन", "पंद्रह हज़ार ठेले के लिए चाहिए", "नहीं", "नहीं", "कमाई 800, घर का खर्च 400", "कुछ नहीं", "कभी नहीं", "हाँ"]).session;
+    let s = call(["नया लोन", "पंद्रह हज़ार ठेले के लिए चाहिए", "नहीं", "हाँ, पूछिए", "नहीं", "रोज़ कमाई 800, घर का खर्च 400", "कुछ नहीं", "कभी नहीं", "हाँ"]).session;
     expect(["pm_svanidhi", "mudra_shishu"]).toContain(s.results!.door1!.top!.id);
     expect(s.history.some((t) => t.display.includes("record बनाइए"))).toBe(true);
     s = answer(s, "नहीं");
@@ -148,9 +148,9 @@ describe("A5: the profile questions", () => {
   });
 
   it("asks at most five profile questions, and never the score when nothing formal was borrowed", () => {
-    let s = toProfile("दो लाख दुकान के लिए चाहिए", "दुकान है");
+    let s = toProfile("दो लाख दुकान के लिए चाहिए");
     const asks: string[] = [];
-    for (const t of ["हाँ", "बैंक को 3000 महीना देता हूँ", "कमाई 3000, खर्च 1000", "सोना है", "पचास हज़ार", "हाँ, समय पर"]) {
+    for (const t of ["हाँ", "बैंक को 3000 महीना देता हूँ", "रोज़ कमाई 3000, खर्च 1000", "सोना है", "पचास हज़ार", "हाँ, समय पर"]) {
       asks.push(s.ask!);
       s = answer(s, t);
     }
@@ -163,7 +163,7 @@ describe("A5: the profile questions", () => {
 
   it("asks the score only after formal borrowing with nothing to pledge", () => {
     let s = toProfile();
-    for (const t of ["नहीं", "कमाई 1500, घर का खर्च 600", "कुछ नहीं", "हाँ, समय पर चुकाया"]) s = answer(s, t);
+    for (const t of ["नहीं", "रोज़ कमाई 1500, घर का खर्च 600", "कुछ नहीं", "हाँ, समय पर चुकाया"]) s = answer(s, t);
     expect(s.ask).toBe("credit.score");
     s = answer(s, "750 से ऊपर");
     expect(s.slots.score).toBe("high");
@@ -179,7 +179,7 @@ describe("A5: the profile questions", () => {
       skipped.push(s.ask!);
       s = answer(s, t);
     }
-    expect(skipped).toEqual(["existing.has", "profile.earningsAndHousehold", "assets", "credit.history"]);
+    expect(skipped).toEqual(["existing.has", "profile.dailyEarnings", "assets", "credit.history"]);
     expect(s.ask).toBe("confirm");
     s = answer(s, "हाँ");
     // Without earnings there is no affordability check, only cost.
@@ -195,8 +195,10 @@ describe("A5: the profile questions", () => {
 
   it("the old-loan path asks only about assets, then shows the switch and what it saves", () => {
     const r = call(PAPPU, "purana");
-    expect(r.session.ask).toBe("assets");
-    const after = step(r.session, { type: "text", text: "FD है" });
+    expect(r.session.ask).toBe("profile.permission");
+    const asked = step(r.session, { type: "text", text: "हाँ, पूछिए" });
+    expect(asked.session.ask).toBe("assets");
+    const after = step(asked.session, { type: "text", text: "FD है" });
     expect(after.replies[0].display).toContain("FD पर लोन");
     expect(after.replies[0].display).toMatch(/लगभग ₹[\d,]+ बचेंगे/);
     expect(after.session.ask).toBe("openOffer");
