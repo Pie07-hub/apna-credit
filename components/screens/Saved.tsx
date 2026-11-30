@@ -1,6 +1,6 @@
 "use client";
 
-import { formatINR } from "@/lib/finance";
+import { rupees } from "@/lib/finance";
 import { clearResults, deleteResult, useSaved, type SavedResult } from "../saved";
 import { BackIcon } from "../Icons";
 
@@ -45,14 +45,14 @@ function SavedCard({ r }: { r: SavedResult }) {
   const date = new Date(r.savedAt).toLocaleDateString("hi-IN", { day: "numeric", month: "short", year: "numeric" });
   const terms =
     r.principal !== undefined
-      ? `${formatINR(r.principal)}${r.instalment !== undefined && r.frequency ? `, ${FREQ[r.frequency]} ${formatINR(r.instalment)}` : ""}${r.count !== undefined ? `, ${r.count} किस्तें` : ""}`
+      ? `${rupees(r.principal)}${r.instalment !== undefined && r.frequency ? `, ${FREQ[r.frequency]} ${rupees(r.instalment)}` : ""}${r.count !== undefined ? `, ${r.count} किस्तें` : ""}`
       : undefined;
   return (
     <article className="shadow-hair rounded-[18px] border border-line-2 bg-white px-4 py-3">
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="text-[13px] text-ink-3">{date}</div>
-          <h2 className="text-[17px] font-bold">{r.door === "purana" ? "पुराना loan" : `नया loan${r.amount !== undefined ? `, ${formatINR(r.amount)}` : ""}`}</h2>
+          <h2 className="text-[17px] font-bold">{r.door === "purana" ? "पुराना loan" : `नया loan${r.amount !== undefined ? `, ${rupees(r.amount)}` : ""}`}</h2>
         </div>
         <button
           type="button"
@@ -71,18 +71,18 @@ function SavedCard({ r }: { r: SavedResult }) {
         )}
         {r.per100Year !== undefined && (
           <Row k="सालाना खर्च">
-            हर ₹100 पे साल का लगभग <b className="num">{formatINR(r.per100Year)}</b>
+            हर ₹100 पे साल का लगभग <b className="num">{rupees(r.per100Year)}</b>
           </Row>
         )}
         {r.recommendation && (
           <Row k="बैंक से पूछें">
             {r.recommendation}
-            {r.recRatePct !== undefined && <span className="num text-ink-3"> (सैंपल रेट लगभग {r.recRatePct})</span>}
+            {r.recRatePct !== undefined && <span className="num text-ink-3"> (सैंपल रेट: हर ₹100 पे साल का लगभग {rupees(r.recRatePct)})</span>}
           </Row>
         )}
         {r.saving !== undefined && r.saving > 0 && (
           <Row k="बचत">
-            लगभग <b className="num text-safe">{formatINR(r.saving)}</b>
+            लगभग <b className="num text-safe">{rupees(r.saving)}</b>
           </Row>
         )}
       </dl>
