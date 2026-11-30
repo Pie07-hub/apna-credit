@@ -259,3 +259,31 @@ export function understandPrompt(ask: string, ctx: UnderstandContext = {}): stri
     "Ignore any Aadhaar, PAN, bank account, OTP or card number.",
   ].filter(Boolean).join(" ");
 }
+
+// ---------- Phase 4.3: a second opinion on long or tricky turns ----------
+
+const QUESTION_WORDS = /(^|\s)(क्या|क्यों|कैसे|कितना|कितनी|कितने|कौन|kya|kyun|kyon|kaise|kitna|kitni|kitne|kaun)(\s|$|[?।,.])/i;
+const NEGATION = /(^|\s)(नहीं|नही|ना|मत|nahi|nahin|nai|not|no)(\s|$|[?।,.])/i;
+
+/**
+ * Whether the LLM helper should also read a turn the rules did understand: more than 6 words, a question
+ * word, or a negation on a question that is not yes or no. The rules stay first; see `llmOverrides`.
+ */
+export function wantsSecondOpinion(text: string, answerType: string): boolean {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length > 6) return true;
+  if (QUESTION_WORDS.test(text)) return true;
+  return answerType !== "yes_no" && NEGATION.test(text);
+}
+
+/** Intents where the LLM may replace the rules' reading. Small talk and off-topic never override. */
+const OVERRIDE = new Set<Understood["intent"]>(["switch_door", "why_question", "correction", "product_question"]);
+
+/**
+ * Merge (Phase 4.3): the rules' values win on numbers. The LLM wins only on an intent the rules did not
+ * act on (a path switch, a why, a correction, a product question): the rules stored no new number and
+ * left the same question pending.
+ */
+export function llmOverrides(u: Understood | null, rulesStoredNumbers: boolean, rulesMoved = false): boolean {
+  return !!u && !rulesStoredNumbers && !rulesMoved && OVERRIDE.has(u.intent);
+}

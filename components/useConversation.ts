@@ -6,7 +6,7 @@ import { formatINR } from "@/lib/finance";
 import { createMicAnalyser } from "@/lib/voice-sphere/audio";
 import { isDegrading, llmAvailable, PROVIDER_TIMEOUT_MS, sttProvider } from "@/lib/voice/chain";
 import { safeCaption } from "@/lib/voice/caption";
-import { canonicalText, isLlmAsk, validateUnderstood, type Understood } from "@/lib/voice/understand";
+import { canonicalText, isLlmAsk, llmOverrides, validateUnderstood, wantsSecondOpinion, type Understood } from "@/lib/voice/understand";
 import { rmsOf, vadInit, vadStep } from "@/lib/voice/vad";
 import { listenBrowser, listenSarvam, VoiceError, type Capture } from "./voice/listen";
 import { playbackAnalyser, primeAudio, resetPace, Speaker, speakSlower, type SpeakTiming } from "./voice/speaker";
@@ -265,6 +265,28 @@ export function useConversation() {
       if (canon) {
         const again = step(prev, { type: "text", text: canon, shown: input.text });
         if (!again.missed) res = again;
+      }
+    } else if (
+      input.type === "text" &&
+      prev.ask &&
+      isLlmAsk(prev.ask) &&
+      llmAvailable(getChain()) &&
+      wantsSecondOpinion(input.text, answerType(prev.ask))
+    ) {
+      // Phase 4.3: long or tricky turns get a second reading even when the rules found something.
+      // Within the same 6 s cap; on a timeout the rules' reading stands.
+      const think = setTimeout(() => my === token.current && setTurn("thinking"), THINK_SHOW_MS);
+      const u0 = performance.now();
+      const u = await understandRemote(input.text, prev.ask, prev);
+      clearTimeout(think);
+      t.understandMs = Math.round(performance.now() - u0);
+      if (my !== token.current) return;
+      const canon = u && canonicalText(prev.ask, u);
+      const moved = res.session.ask !== prev.ask || res.session.door !== prev.door;
+      if (canon && llmOverrides(u, !!res.session.lastSet?.length, moved)) {
+        const again = step(prev, { type: "text", text: canon, shown: input.text });
+        if (!again.missed) res = again;
+        if (DEV) console.info("[understand] second opinion", u?.intent, again.missed ? "ignored" : "used");
       }
     }
 

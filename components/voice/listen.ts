@@ -5,11 +5,14 @@
 //   Browser: Web Speech hi-IN with interim results for live captions.
 // No audio is kept: the recording is sent once and dropped.
 
+import { endsOpen } from "@/lib/dialogue/answers";
 import { isDegrading, PROVIDER_TIMEOUT_MS } from "@/lib/voice/chain";
 import { speechRecognitionCtor } from "./capabilities";
 
 export const SILENCE_MS = 1500;
 export const MAX_TURN_MS = 15_000;
+/** Phase 4.3: words so far end on "और", "तो" or "मतलब", so the user is still talking: wait longer. */
+export const OPEN_SILENCE_MS = 3000;
 
 export interface Heard {
   text: string;
@@ -119,7 +122,8 @@ export function listenBrowser(onInterim: (t: string) => void): Capture {
 
   const tick = setInterval(() => {
     if (done) return;
-    if ((heard && Date.now() - lastAt >= SILENCE_MS) || Date.now() >= deadline) finish();
+    const wait = endsOpen(`${finalText} ${interim}`) ? OPEN_SILENCE_MS : SILENCE_MS;
+    if ((heard && Date.now() - lastAt >= wait) || Date.now() >= deadline) finish();
   }, 100);
 
   rec = make();
