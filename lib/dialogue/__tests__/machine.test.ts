@@ -26,7 +26,7 @@ const between = (v: number, lo: number, hi: number) => {
 
 describe("M1: full continuous Ramesh demo (brief 2.5)", () => {
   // Feed the user lines into the real machine and check every app line it says.
-  let s = newSession({ userName: script.persona.userName });
+  let s = newSession({ userName: script.persona.userName, demo: true });
   let pending: Reply[] = step(s, { type: "start" }).replies;
   s = step(s, { type: "start" }).session;
   const spoken: { line: ScriptLine; reply: Reply }[] = [];
@@ -122,10 +122,14 @@ describe("M2: Door 2 only, typed", () => {
     expect(r.replies.at(-1)!.display).toContain("जब चाहें, सवालों के बाद मैं और सटीक बता सकती हूँ।");
     expect(r.session.ask).toBe("openOffer");
   });
-  it("a no closes politely", () => {
-    const r = say(say(session, "abhi nahi").session, "nahi");
+  it("a no closes politely, after the offer to save (Phase 4.2 C7)", () => {
+    const ask = say(say(session, "abhi nahi").session, "nahi");
+    expect(ask.replies[0].display).toBe("ये हिसाब इसी phone पर सेव कर दूँ, ताकि बाद में देख सकें?");
+    expect(ask.session.ask).toBe("save");
+    const r = say(ask.session, "nahi");
     expect(r.session.phase).toBe("CLOSE");
     expect(r.replies[0].display).toBe("धन्यवाद! अगली बार loan लेने से पहले एक बार पूछ लीजिएगा। अपना ख़्याल रखिए।");
+    expect(r.replies[0].save).toBeUndefined();
     expect(r.replies[0].endCall).toBe(true);
     expect(r.session.ask).toBeUndefined();
   });

@@ -77,7 +77,9 @@ export type Ask =
   | "openOffer"
   | "resume"
   /** "₹1 सुना, सही है?": a value outside the plausible range, not stored until confirmed (Phase 4.2 C1). */
-  | "check";
+  | "check"
+  /** "ये हिसाब इसी phone पर सेव कर दूँ?" before goodbye, after a call with a result (Phase 4.2 C7). */
+  | "save";
 
 export interface ExistingLoan {
   instalment: number;
@@ -136,6 +138,8 @@ export interface Flags {
   valuesAsked?: ("gold" | "fd")[];
   /** The asset whose value is being asked. */
   valueKind?: "gold" | "fd";
+  /** "सेव कर दूँ?" asked once per call. */
+  saveAsked?: boolean;
 }
 
 export type ProfileKey = "existing" | "earnings" | "assets" | "assetValue" | "history" | "score";
@@ -217,6 +221,30 @@ export interface Session {
   unsure?: { slot: SlotKey; value: number; heard: number };
   /** Slots the previous turn filled, so "ऐसा नहीं कहा" can drop them (Phase 4.2 C1). */
   lastSet?: string[];
+  /** The scripted demo replay: it never offers to save. */
+  demo?: boolean;
+}
+
+/**
+ * A result summary for "मेरे हिसाब", saved on the phone only when the user says yes. Numbers and names
+ * only: never audio, never the transcript.
+ */
+export interface SavedSummary {
+  door: Door;
+  /** The loan checked (old-loan path) or the offer compared (new-loan path). */
+  principal?: number;
+  instalment?: number;
+  frequency?: Frequency;
+  count?: number;
+  /** New-loan path: the amount needed. */
+  amount?: number;
+  /** Yearly cost per ₹100 of that loan or offer. */
+  per100Year?: number;
+  /** The cheapest formal option to ask a bank about, and its sample rate. */
+  recommendation?: string;
+  recRatePct?: number;
+  /** Rupees saved by that option, when the engine priced it. */
+  saving?: number;
 }
 
 export type Card =
@@ -247,6 +275,8 @@ export interface Reply {
   endCall?: boolean;
   /** "धीरे बोलिए": speak a little slower from now on. */
   slower?: boolean;
+  /** The user said yes to saving: the app stores this summary in localStorage. */
+  save?: SavedSummary;
 }
 
 export type Input =

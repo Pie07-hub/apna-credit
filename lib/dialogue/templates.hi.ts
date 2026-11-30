@@ -303,6 +303,9 @@ export const T = {
       "How else can I help? You can ask about a new loan, government schemes like Mudra, or a bank loan.",
     ),
   whatAbout: () => line("जी, किस बारे में जानना है?", "Sure, what would you like to know about?"),
+  askSave: () =>
+    line("ये हिसाब इसी phone पर सेव कर दूँ, ताकि बाद में देख सकें?", "Shall I save this result on this phone, so you can see it later?"),
+  saved: () => line("सेव कर दिया। Home पर 'मेरे हिसाब' में मिलेगा।", "Saved. You'll find it under 'My results' on Home."),
   goodbye: () =>
     line(
       "धन्यवाद! अगली बार loan लेने से पहले एक बार पूछ लीजिएगा। अपना ख़्याल रखिए।",

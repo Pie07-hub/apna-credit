@@ -2,7 +2,8 @@
 
 import { SCHEMES, type Scheme } from "@/lib/schemes";
 import { CallButton } from "../call/CallButton";
-import { CoinIcon, GovIcon, HistoryIcon, SchemeGlyph, VideoIcon } from "../Icons";
+import { BookIcon, CoinIcon, GovIcon, HistoryIcon, SchemeGlyph, VideoIcon } from "../Icons";
+import { useSaved } from "../saved";
 import { Brand, EnToggle } from "../ui/Brand";
 import { ProviderPill } from "../ui/ProviderPill";
 
@@ -24,6 +25,8 @@ export interface HomeProps {
   onStarter: (a: StarterAction) => void;
   onScheme: (id?: string) => void;
   onCall: () => void;
+  /** "मेरे हिसाब": results saved on this phone. */
+  onSaved?: () => void;
 }
 
 export function greeting(name?: string) {
@@ -61,6 +64,7 @@ export function Home(p: HomeProps) {
           </button>
         ))}
       </nav>
+      {p.onSaved && <SavedEntry onClick={p.onSaved} />}
       <section aria-labelledby="schemes-title" className="mt-[18px]">
         <div className="flex items-baseline justify-between px-[18px]">
           <h2 id="schemes-title" className="text-[18px] font-bold">
@@ -80,6 +84,24 @@ export function Home(p: HomeProps) {
         <CallButton onClick={p.onCall} />
       </div>
     </div>
+  );
+}
+
+/** "मेरे हिसाब" on Home, with how many are saved on this phone. */
+export function SavedEntry({ onClick }: { onClick: () => void }) {
+  const n = useSaved().length;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="shadow-hair mx-4 mt-2.5 flex min-h-[52px] items-center gap-3 rounded-[16px] border border-line-2 bg-white px-3.5 text-left active:bg-tint-2"
+    >
+      <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-tint text-primary">
+        <BookIcon className="size-[19px]" />
+      </span>
+      <span className="flex-1 text-[16px] font-semibold">मेरे हिसाब</span>
+      <span className="num text-[14px] text-ink-3">{n ? `${n} सेव` : "कोई नहीं"} ›</span>
+    </button>
   );
 }
 

@@ -4,10 +4,11 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { newSession, step } from "@/lib/dialogue";
 import type { Door } from "@/lib/nlu";
 import { CallView } from "./call/CallView";
-import { CoinIcon, GovIcon, HistoryIcon, SparkIcon, VideoIcon } from "./Icons";
+import { BookIcon, CoinIcon, GovIcon, HistoryIcon, SparkIcon, VideoIcon } from "./Icons";
 import { Demo } from "./screens/Demo";
 import { DesktopHome } from "./screens/DesktopHome";
 import { Home, type StarterAction } from "./screens/Home";
+import { Saved } from "./screens/Saved";
 import { Schemes } from "./screens/Schemes";
 import { Welcome } from "./screens/Welcome";
 import { TranscriptView } from "./transcript/TranscriptView";
@@ -16,7 +17,7 @@ import { useConversation } from "./useConversation";
 import { prefetchSpeech } from "./voice/speaker";
 import { useChain } from "./voice/status";
 
-type View = "welcome" | "home" | "schemes" | "call" | "transcript" | "demo";
+type View = "welcome" | "home" | "schemes" | "call" | "transcript" | "demo" | "saved";
 
 const WELCOME_KEY = "apna-credit:welcome-seen";
 const noop = () => () => {};
@@ -91,6 +92,7 @@ export function AppShell() {
     onStarter: starter,
     onScheme: openSchemes,
     onCall: () => startCall(),
+    onSaved: () => go("saved"),
   };
 
   const rail: { id: string; label: string; Icon: typeof SparkIcon; active: boolean; onClick: () => void }[] = [
@@ -105,6 +107,7 @@ export function AppShell() {
     { id: "purana", label: "पुराना लोन", Icon: HistoryIcon, active: false, onClick: () => startCall({ door: "purana" }) },
     { id: "schemes", label: "सरकारी योजनाएँ", Icon: GovIcon, active: view === "schemes", onClick: () => openSchemes() },
     { id: "demo", label: "डेमो वीडियो", Icon: VideoIcon, active: view === "demo", onClick: () => go("demo") },
+    { id: "saved", label: "मेरे हिसाब", Icon: BookIcon, active: view === "saved", onClick: () => go("saved") },
   ];
   const showRail = view !== "welcome" && view !== "boot";
 
@@ -143,6 +146,7 @@ export function AppShell() {
         {view === "boot" && <div className="bg-app flex-1" />}
         {view === "welcome" && <Welcome onStart={() => leaveWelcome("home")} onDemo={() => leaveWelcome("demo")} />}
         {view === "home" && <Home {...homeProps} />}
+        {view === "saved" && <Saved onBack={() => go("home")} />}
         {view === "schemes" && <Schemes initial={schemeFocus} onBack={() => go("home")} onAsk={(id) => startCall({ schemeId: id })} />}
         {view === "demo" && (
           <Demo

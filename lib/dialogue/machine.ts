@@ -65,12 +65,13 @@ import {
   type Line,
   type WhyTopic,
 } from "./templates.hi";
-import type { Ask, Card, Door1Result, Door2Result, Input, Phase, ProfileKey, Reply, Session, SlotKey, StepResult } from "./types";
+import type { Ask, Card, Door1Result, Door2Result, Input, Phase, ProfileKey, Reply, SavedSummary, Session, SlotKey, StepResult } from "./types";
 
 // ---------- session ----------
 
-export function newSession(opts: { subtitles?: boolean; userName?: string } = {}): Session {
+export function newSession(opts: { subtitles?: boolean; userName?: string; demo?: boolean } = {}): Session {
   return {
+    ...(opts.demo ? { demo: true } : {}),
     phase: "HOME",
     slots: { loan: {}, need: {}, offer: {}, profile: {}, existing: [] },
     flags: { consent: false },
@@ -217,6 +218,7 @@ function askLine(s: Session, a: Ask): Line {
     case "howTo": return T.howTo();
     case "openOffer": return T.whatAbout();
     case "resume": return T.redFlagResume();
+    case "save": return T.askSave();
     case "check": return s.unsure ? T.checkHeard(s.unsure.heard, COUNT_SLOTS.has(s.unsure.slot)) : T.notUnderstood();
   }
 }
@@ -691,6 +693,54 @@ function holdEarnings(s: Session, e?: number, h?: number, rawE?: number, rawH?: 
   return true;
 }
 
+/** The result summary for "मेरे हिसाब": numbers and names only. */
+export function savedSummary(s: Session): SavedSummary | undefined {
+  const d2 = s.door === "purana" ? s.results?.door2 : undefined;
+  if (d2) {
+    return {
+      door: "purana",
+      principal: d2.terms.principal,
+      instalment: d2.terms.instalment,
+      frequency: d2.terms.frequency,
+      count: d2.terms.count,
+      per100Year: Math.round(d2.cost.nominalAnnualPct),
+      recommendation: d2.refinance?.name_hi,
+      recRatePct: d2.refinance?.ratePct,
+      saving: d2.refinance ? Math.round(d2.refinance.saving) : undefined,
+    };
+  }
+  const d1 = s.results?.door1 ?? (s.results?.door2 ? undefined : undefined);
+  if (d1) {
+    const o = d1.offerRow;
+    return {
+      door: "naya",
+      amount: d1.input.amount,
+      principal: o?.terms.principal,
+      instalment: o?.terms.instalment,
+      frequency: o?.terms.frequency,
+      count: o?.terms.count,
+      per100Year: o ? Math.round(o.cost.nominalAnnualPct) : undefined,
+      recommendation: d1.top?.record.name_hi,
+      recRatePct: d1.top?.ratePct,
+      saving: o?.savingVsTop ? Math.round(o.savingVsTop.saving) : undefined,
+    };
+  }
+  const any = s.results?.door2;
+  return any ? { door: "purana", principal: any.terms.principal, instalment: any.terms.instalment, frequency: any.terms.frequency, count: any.terms.count, per100Year: Math.round(any.cost.nominalAnnualPct) } : undefined;
+}
+
+function onSave(c: Ctx, text: string) {
+  const s = c.s;
+  delete s.ask;
+  const yes = (isYes(text) || parseYesNo(text) === "yes" || /सेव|save/i.test(text)) && !isNo(text);
+  const sum = yes ? savedSummary(s) : undefined;
+  if (sum) {
+    say(c, T.saved());
+    c.out[c.out.length - 1].save = sum;
+  }
+  farewell(c);
+}
+
 /** "₹1 सुना, सही है?": the value is not stored until the user says yes. */
 function askCheck(c: Ctx, ack?: Line) {
   const s = c.s;
@@ -802,6 +852,13 @@ function offerHelp(c: Ctx, before?: Line) {
 }
 
 function farewell(c: Ctx) {
+  const s = c.s;
+  // Phase 4.2 C7: after a result, offer once to keep it on this phone.
+  if (s.results && !s.flags.saveAsked && !s.demo) {
+    s.flags.saveAsked = true;
+    s.phase = "CLOSE";
+    return say(c, T.askSave(), { ask: "save", chips: ["हाँ, सेव करें", "नहीं"] });
+  }
   c.s.phase = "CLOSE";
   delete c.s.ask;
   say(c, T.goodbye());
@@ -1552,6 +1609,7 @@ function onText(c: Ctx, raw: string, shown?: string) {
     if (!text.trim()) return;
     delete s.flags.waiting;
   }
+  if (s.ask === "save") return onSave(c, text);
   // Phase 4.2: global intents come before any slot is filled (also on a barge-in, which is a fresh turn).
   const prevSet = s.lastSet;
   delete s.lastSet;
@@ -1721,7 +1779,7 @@ export function step(prev: Session, input: Input): StepResult {
 
   switch (input.type) {
     case "start": {
-      const fresh = newSession({ subtitles: s.subtitles, userName: input.userName ?? s.userName });
+      const fresh = newSession({ subtitles: s.subtitles, userName: input.userName ?? s.userName, demo: s.demo });
       Object.assign(s, fresh);
       const scheme = getScheme(input.schemeId);
       if (scheme) {

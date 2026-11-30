@@ -199,6 +199,8 @@ describe("A2.3 small talk and guardrails", () => {
     let s = atDoor();
     for (const t of ["पुराना लोन", "बीस हज़ार लिए, रोज़ 220, सौ दिन, बासठ दिन दे चुका", "नहीं", "हाँ", "अभी नहीं"]) s = go(s, t).session;
     expect(s.ask).toBe("openOffer");
-    expect(go(s, "धन्यवाद").replies[0].endCall).toBe(true);
+    const ask = go(s, "धन्यवाद");
+    expect(ask.session.ask).toBe("save");
+    expect(go(ask.session, "नहीं").replies[0].endCall).toBe(true);
   });
 });

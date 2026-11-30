@@ -227,3 +227,37 @@ describe("C4: the assets question", () => {
     expect(go(s, "क्यों नहीं, पूछिए").session.flags.profileOk).toBe(true);
   });
 });
+
+describe("C7: saving a result on the phone", () => {
+  const door2 = () => {
+    let s = atDoor();
+    for (const t of ["पुराना लोन", "पप्पू भाई से बीस हज़ार लिए, रोज़ 220, सौ दिन, बासठ दिन दे चुका", "नहीं", "हाँ", "अभी नहीं"]) s = go(s, t).session;
+    return s;
+  };
+
+  it("offers once at goodbye; yes saves only the summary", () => {
+    const ask = go(door2(), "बस, धन्यवाद");
+    expect(ask.replies[0].display).toBe("ये हिसाब इसी phone पर सेव कर दूँ, ताकि बाद में देख सकें?");
+    expect(ask.replies[0].chips).toEqual(["हाँ, सेव करें", "नहीं"]);
+    const yes = go(ask.session, "हाँ, सेव करें");
+    const saved = yes.replies.find((r) => r.save)!.save!;
+    expect(saved).toMatchObject({ door: "purana", principal: 20000, instalment: 220, frequency: "daily", count: 100 });
+    expect(saved.per100Year).toBeGreaterThan(60);
+    // Numbers and names only: no transcript, no history.
+    expect(JSON.stringify(saved)).not.toContain("पप्पू भाई से");
+    expect(Object.keys(saved).sort()).toEqual(expect.arrayContaining(["door", "per100Year"]));
+    expect(yes.replies.at(-1)!.endCall).toBe(true);
+  });
+
+  it("no saves nothing and says goodbye", () => {
+    const ask = go(door2(), "बस, धन्यवाद");
+    const no = go(ask.session, "नहीं");
+    expect(no.replies.some((r) => r.save)).toBe(false);
+    expect(no.replies[0].endCall).toBe(true);
+  });
+
+  it("a call with no result just says goodbye", () => {
+    const r = go(go(atDoor(), "नया लोन").session, "बस, धन्यवाद");
+    expect(r.replies[0].endCall).toBe(true);
+  });
+});

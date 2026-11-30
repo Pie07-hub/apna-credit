@@ -32,7 +32,7 @@ export const DEMO_NAME = (script as { persona: { userName: string } }).persona.u
 export function buildDemo(): DemoLine[] {
   const lines = (script as { lines: ScriptLine[] }).lines;
   const out: DemoLine[] = [];
-  let s: Session = newSession({ subtitles: true });
+  let s: Session = newSession({ subtitles: true, demo: true });
   let firstDoor: Door | undefined;
   const appQueue: { display: string; speak: string; en: string; cards: Card[] }[] = [];
   const push = (session: Session, replies: { display: string; speak: string; en: string; cards: Card[] }[]) => {

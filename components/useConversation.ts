@@ -11,6 +11,7 @@ import { rmsOf, vadInit, vadStep } from "@/lib/voice/vad";
 import { listenBrowser, listenSarvam, VoiceError, type Capture } from "./voice/listen";
 import { playbackAnalyser, primeAudio, resetPace, Speaker, speakSlower, type SpeakTiming } from "./voice/speaker";
 import { degradeProvider, getChain } from "./voice/status";
+import { saveResult } from "./saved";
 
 export type Item =
   | { id: number; who: "user"; text: string; via: "text" | "voice" }
@@ -234,6 +235,8 @@ export function useConversation() {
     const userText = input.type === "keypad" ? formatINR(input.value) : added.find((x) => x.who === "user")?.display;
     if (userText) setItems((xs) => [...xs, { id: nextId.current++, who: "user", text: userText, via }]);
     const nb = ++batchRef.current;
+    // "हाँ, सेव करें": the summary goes to this phone's storage, nothing else (Phase 4.2 C7).
+    for (const r of res.replies) if (r.save) saveResult(r.save);
     const appItems = res.replies.map((reply) => ({ id: nextId.current++, who: "app" as const, reply, batch: nb }));
     setItems((xs) => [...xs, ...appItems]);
     setBatch(nb);
