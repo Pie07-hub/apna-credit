@@ -153,7 +153,7 @@ describe("A2.2 no dead-end reprompts", () => {
     }
     expect(lines[0].startsWith("माफ़ कीजिए, मैं समझ नहीं पाई।")).toBe(true);
     expect(lines[1]).toBe("एक दिन में कितना कमाते हैं?");
-    expect(lines[2].startsWith("आप 'छोड़िए' बोलकर आगे बढ़ सकते हैं, या नीचे लिखकर बता दीजिए।")).toBe(true);
+    expect(lines[2].startsWith("आप 'छोड़िए' बोलकर आगे बढ़ सकते हैं, या नीचे से चुन लीजिए।")).toBe(true);
     expect(new Set(lines).size).toBe(3);
   });
 

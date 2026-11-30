@@ -23,8 +23,13 @@ export type TurnState = "idle" | "thinking" | "speaking" | "listening";
 /** Show the thinking state only when a reply takes longer than this (design v4.1 A). */
 export const THINK_SHOW_MS = 300;
 
-/** "voice": hands-free listening. "text": the Fallback screen (no mic, mic denied, no STT, or two misses in a row). */
+/**
+ * "voice": hands-free listening. "text": the Fallback screen, only when voice input is impossible (mic denied,
+ * or no speech-to-text in this browser). Misunderstandings and passing voice errors never switch to text
+ * (Phase 4.2 C3): the mic reopens on the next turn and a text box shows as an extra after two failures.
+ */
 export type InputMode = "voice" | "text";
+export type TextReason = "denied" | "unsupported";
 
 interface Mic {
   stream: MediaStream;
@@ -66,6 +71,9 @@ export function useConversation() {
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   const [muted, setMutedState] = useState(false);
   const [inputMode, setInputModeState] = useState<InputMode>("voice");
+  const [textReason, setTextReason] = useState<TextReason>("unsupported");
+  /** Two voice failures in a row: a text box shows under the mic as an extra option. */
+  const [textAssist, setTextAssist] = useState(false);
 
   const batchRef = useRef(0);
   const nextId = useRef(1);
@@ -74,7 +82,9 @@ export function useConversation() {
   const handsFree = useRef(false);
   const mutedRef = useRef(false);
   const inputRef = useRef<InputMode>("voice");
-  const misses = useRef(0);
+  /** Voice failures in a row (provider errors, not misunderstandings). Reset by a turn that was heard. */
+  const voiceFails = useRef(0);
+  const sarvamFails = useRef(0);
   const speaker = useRef<Speaker | null>(null);
   const capture = useRef<Capture | null>(null);
   const mic = useRef<Promise<Mic | null> | null>(null);
@@ -90,9 +100,20 @@ export function useConversation() {
     turnRef.current = t;
     setTurnState(t);
   };
-  const setInputMode = (m: InputMode) => {
+  const setInputMode = (m: InputMode, reason: TextReason = "unsupported") => {
     inputRef.current = m;
     setInputModeState(m);
+    if (m === "text") setTextReason(reason);
+  };
+  const voiceFailed = (why: string) => {
+    voiceFails.current++;
+    if (DEV) console.warn(`[voice] listening failed (${voiceFails.current} in a row): ${why}`);
+    if (voiceFails.current >= 2) setTextAssist(true);
+  };
+  const voiceHeard = () => {
+    voiceFails.current = 0;
+    sarvamFails.current = 0;
+    setTextAssist(false);
   };
   const say = () => (speaker.current ??= new Speaker());
 
@@ -244,11 +265,7 @@ export function useConversation() {
     }
 
     apply(prev, input, res, via);
-    if (via === "voice") {
-      misses.current = res.missed ? misses.current + 1 : 0;
-      // A second miss in a row: show the chips and the text box (brief 5.7).
-      if (misses.current >= 2) setInputMode("text");
-    }
+    // A misunderstanding is not a voice failure: Sakshi rephrases with chips and the mic stays open (C3).
     await speakReplies(res.replies, my, t, t0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -281,15 +298,23 @@ export function useConversation() {
     // The first listen waits on the permission prompt. Rest meanwhile; if nobody answers in 8 s, type instead
     // (a later "allow" still works: the call bar mic switches back to voice).
     if (!micNow.current) setTurn("idle");
-    const m = await Promise.race([ensureMic(), new Promise<"wait">((r) => setTimeout(() => r("wait"), MIC_WAIT_MS))]);
+    let m = await Promise.race([ensureMic(), new Promise<"wait">((r) => setTimeout(() => r("wait"), MIC_WAIT_MS))]);
     if (my !== token.current || !live.current) return;
     if (m === "wait") {
-      setInputMode("text");
-      return setTurn("listening");
+      // No answer to the permission prompt yet: offer the text box, and keep waiting for the mic.
+      setTextAssist(true);
+      setTurn("listening");
+      m = await ensureMic();
+      if (my !== token.current || !live.current) return;
     }
     const prov = sttProvider(getChain());
-    if (!m || prov === "text") {
-      setInputMode("text");
+    if (!m) {
+      if (DEV) console.warn("[voice] no mic: permission denied or no device");
+      setInputMode("text", "denied");
+      return setTurn("listening");
+    }
+    if (prov === "text") {
+      setInputMode("text", "unsupported");
       return setTurn("listening");
     }
     setTurn("listening");
@@ -303,26 +328,31 @@ export function useConversation() {
       if (my !== token.current) return;
       capture.current = null;
       setAnalyser(null);
+      if (heard.text.trim()) voiceHeard();
       void send({ type: "text", text: heard.text }, "voice", { via: "voice", stt: prov, sttMs: heard.sttMs });
     } catch (e) {
       if (my !== token.current) return;
       capture.current = null;
       setAnalyser(null);
       setInterim("");
+      const why = e instanceof Error ? e.message : "error";
       if (e instanceof VoiceError && e.kind === "denied") {
-        setInputMode("text");
+        if (DEV) console.warn(`[voice] mic denied: ${why}`);
+        setInputMode("text", "denied");
         return setTurn("listening");
       }
+      voiceFailed(`${prov}: ${why}`);
       if (prov === "sarvam") {
-        // Sarvam stopped: the pill updates and the browser listens from the next turn. Ask again.
-        degradeProvider("sarvam", e instanceof Error ? e.message : "error");
-        if (sttProvider(getChain()) === "text") setInputMode("text");
-        void send({ type: "text", text: "" }, "text");
-        return;
+        // A key problem (401, 402, 403, 503) will not fix itself; a timeout, network error, 429 or 5xx may.
+        // Move to the browser only for the first kind, or after two in a row, and only if it can listen.
+        sarvamFails.current++;
+        const permanent = ["401", "402", "403", "503"].includes(why);
+        if ((permanent || sarvamFails.current >= 2) && getChain().caps.webSpeech) degradeProvider("sarvam", why);
       }
-      // Web Speech failed (network, no mic): typing takes over.
-      setInputMode("text");
-      setTurn("listening");
+      // Ask again by voice: Sakshi apologises and the mic reopens after she speaks.
+      // After three failures in a row, rest and let the user tap the mic, so a dead input cannot loop.
+      if (voiceFails.current >= 3) return setTurn("idle");
+      void send({ type: "text", text: "" }, "text");
     }
   };
   useEffect(() => {
@@ -332,12 +362,14 @@ export function useConversation() {
   /** Start a call from a tap. Primes audio inside the gesture and asks for the mic once (consent is on Welcome). */
   const startCall = useCallback((input: Extract<Input, { type: "start" }>) => {
     live.current = true;
-    misses.current = 0;
+    voiceFails.current = 0;
+    sarvamFails.current = 0;
+    setTextAssist(false);
     resetPace();
     primeAudio();
     stopMic();
     const voiceIn = sttProvider(getChain()) !== "text" && !!navigator.mediaDevices?.getUserMedia;
-    setInputMode(voiceIn ? "voice" : "text");
+    setInputMode(voiceIn ? "voice" : "text", "unsupported");
     if (voiceIn) void ensureMic();
     void send(input);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -399,7 +431,7 @@ export function useConversation() {
     if (capture.current) return capture.current.finish();
     if (turnRef.current === "speaking" || turnRef.current === "thinking") return bargeIn();
     if (inputRef.current === "text") setInputMode("voice");
-    misses.current = 0;
+    voiceFails.current = 0;
     listenFn.current();
   }, [bargeIn]);
 
@@ -458,6 +490,8 @@ export function useConversation() {
     analyser,
     muted,
     inputMode,
+    textReason,
+    textAssist,
     send,
     reset,
     startCall,

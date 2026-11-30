@@ -10,7 +10,8 @@ const MAX_CHARS = 400;
 export async function POST(req: Request) {
   const env = readEnv();
   if (!env.elevenLabsKey || !env.elevenLabsVoiceId) return keyNotSet();
-  if (!allow("tts", clientIp(req))) return rateLimited();
+  // One request per sentence, so a lively call needs more than the default 30 a minute.
+  if (!allow("tts", clientIp(req), Date.now(), 120)) return rateLimited();
 
   let text: unknown;
   let slower = 0;

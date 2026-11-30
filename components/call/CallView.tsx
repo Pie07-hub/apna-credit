@@ -4,7 +4,7 @@ import { useState } from "react";
 import { sttProvider } from "@/lib/voice/chain";
 import type { SlotKey } from "@/lib/dialogue";
 import { CardView, isVisible } from "../cards/CardView";
-import { BackIcon, SendIcon } from "../Icons";
+import { BackIcon, MicIcon, SendIcon } from "../Icons";
 import { EnToggle } from "../ui/Brand";
 import type { Conversation, TurnState } from "../useConversation";
 import { AGENT, AGENT_ROLE, AgentName, STATE_WORD } from "../voice/agent";
@@ -47,6 +47,7 @@ export function CallView(p: CallProps) {
 
   const controls = (
     <div className="shrink-0 pb-[18px]">
+      {conv.textAssist && turn !== "speaking" && <AssistBar conv={conv} />}
       {turn === "speaking" && <StopSpeaking onClick={conv.bargeIn} />}
       <CallControls muted={conv.muted} onMute={() => conv.setMuted(!conv.muted)} onTranscript={p.onTranscript} onEnd={p.onEnd} />
     </div>
@@ -165,7 +166,47 @@ export function CallView(p: CallProps) {
   );
 }
 
-/** Barge-in is a tap only: automatic barge-in would trigger on Sakshi's own voice from the speaker. */
+/**
+ * Phase 4.2 C3: after two voice failures in a row, a text box joins the mic as an extra option. The mic stays
+ * primary: it reopens by itself after every reply, and its button here retries at once.
+ */
+function AssistBar({ conv }: { conv: Conversation }) {
+  const [text, setText] = useState("");
+  return (
+    <form
+      className="mx-4 mb-2 flex items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const t = text.trim();
+        if (!t) return;
+        conv.send({ type: "text", text: t });
+        setText("");
+      }}
+    >
+      <button type="button" onClick={conv.tapMic} aria-label="बोलकर जवाब दीजिए" className="grid size-12 shrink-0 place-items-center rounded-full bg-accent text-deep">
+        <MicIcon className="size-5" strokeWidth={2.2} />
+      </button>
+      <label htmlFor="assist-text" className="sr-only">
+        चाहें तो यहाँ लिखिए
+      </label>
+      <input
+        id="assist-text"
+        name="assist-text"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="चाहें तो यहाँ लिखिए…"
+        autoComplete="off"
+        enterKeyHint="send"
+        className="h-12 min-w-0 flex-1 rounded-[14px] border-[1.5px] border-[#D9CFBE] bg-white px-3.5 text-[17px] outline-none focus-visible:border-primary"
+      />
+      <button type="submit" aria-label="भेजिए" disabled={!text.trim()} className="grid size-12 place-items-center rounded-[14px] bg-primary text-accent disabled:opacity-50">
+        <SendIcon className="size-5" strokeWidth={2.4} />
+      </button>
+    </form>
+  );
+}
+
+/** Tap to stop her; with BARGE_IN on, talking over her works too (best with headphones). */
 function StopSpeaking({ onClick }: { onClick: () => void }) {
   return (
     <div className="mb-2 flex justify-center">
@@ -257,7 +298,7 @@ function Fallback(p: CallProps & { captions: boolean; onCaptions: () => void }) 
         </span>
         <span className="inline-flex h-[30px] items-center gap-1.5 rounded-full border border-[#F3D9A8] bg-tight-bg px-2.5 text-[12px] text-accent-ink">
           <span aria-hidden className="size-[7px] rounded-full bg-accent" />
-          {VOICE_REASON}
+          {conv.textReason === "denied" ? "माइक की अनुमति नहीं मिली" : VOICE_REASON}
         </span>
       </header>
 
@@ -322,4 +363,5 @@ function Fallback(p: CallProps & { captions: boolean; onCaptions: () => void }) 
   );
 }
 
-const VOICE_REASON = "आवाज़ में दिक्कत";
+/** Only when this browser cannot listen at all (no speech-to-text): the one case typing is the main input. */
+const VOICE_REASON = "यहाँ बोलकर जवाब नहीं दे सकते";

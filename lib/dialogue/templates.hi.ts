@@ -219,7 +219,7 @@ export const T = {
     two
       ? line("कौन से दो, सोना, FD, या ज़मीन-मकान?", "Which two: gold, an FD, or land or a house?")
       : line("कौन सा, सोना, FD, या ज़मीन-मकान?", "Which one: gold, an FD, or land or a house?"),
-  canSkip: () => line("आप 'छोड़िए' बोलकर आगे बढ़ सकते हैं, या नीचे लिखकर बता दीजिए।", "You can say 'skip', or type it below."),
+  canSkip: () => line("आप 'छोड़िए' बोलकर आगे बढ़ सकते हैं, या नीचे से चुन लीजिए।", "You can say 'skip', or pick an answer below."),
   // Small talk (A2.3). Each is followed by the question that was pending.
   fineThanks: () => line("मैं ठीक हूँ, धन्यवाद!", "I'm fine, thank you!"),
   fineThanksHelp: () =>
