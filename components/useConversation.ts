@@ -115,6 +115,11 @@ export function useConversation() {
   const startWatch = (my: number) => {
     stopWatch();
     const m = micNow.current;
+    // The greeting can start before the mic is granted: start watching as soon as it is.
+    if (!m && mic.current) {
+      void mic.current.then(() => my === token.current && micNow.current && startWatch(my));
+      return;
+    }
     const health = getChain().health as { bargeIn?: boolean } | null;
     if (!m?.analyser || health?.bargeIn === false || inputRef.current !== "voice" || mutedRef.current || !live.current) return;
     // Sarvam: record from now, so the user's first words survive as pre-roll.
