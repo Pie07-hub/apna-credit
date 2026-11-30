@@ -20,6 +20,9 @@ import {
 import { ltvFor, getOption, rank, refinance, type RankInput } from "../recommend";
 import { getScheme, isBusinessScheme } from "../schemes";
 import {
+  endsOpen,
+  ownedAssets,
+  takesBack,
   isCorrection,
   isWhyQuestion,
   negatedDoor,
@@ -1204,7 +1207,8 @@ function missReask(c: Ctx) {
   const skip = PROFILE_KEY[a] ? [SKIP_CHIP] : [];
   const chips = [...new Set([...(CHIPS[a] ?? []), ...skip])];
   const keypadFor = KEYPAD_SLOT[a];
-  if (m.n === 2) return say(c, l, { ask: a, chips, keypadFor, expects: keypadFor });
+  // From the fourth miss the two plainer forms alternate, so the same line never comes twice running (4.3).
+  if (m.n === 2 || (m.n > 3 && m.n % 2 === 0)) return say(c, l, { ask: a, chips, keypadFor, expects: keypadFor });
   const cs = T.canSkip();
   return say(c, line(`${cs.display} ${l.display}`, `${cs.en} ${l.en}`), { ask: a, chips: [...new Set([...chips, SKIP_CHIP])], keypadFor, expects: keypadFor });
 }
@@ -1241,10 +1245,14 @@ function onCapture(c: Ctx, text: string) {
     return afterProfile(c);
   }
 
+  // A bare "जी" to a yes/no question is politeness, not an answer (Phase 4.3).
+  if ((a === "offer.has" || a === "existing.has") && /^\s*(जी|ji)\s*[।.!]?\s*$/i.test(text)) return unclearYesNo(c);
+
   // Answers that are not numbers.
   switch (a) {
     case "profile.permission":
-      if (yes) {
+      // "बताओ कैसे मिलेगा?" means go ahead.
+      if (yes || hasPhrase(norm, [normalise("batao"), normalise("bataiye"), normalise("बताओ"), normalise("बताइए"), normalise("कैसे मिलेगा"), normalise("kaise milega")])) {
         s.flags.profileOk = true;
         if (s.door === "purana" && s.results?.door2) {
           s.flags.asked = [...new Set([...(s.flags.asked ?? []), "assets" as const])];
@@ -1593,7 +1601,7 @@ function callStart(c: Ctx) {
 function onText(c: Ctx, raw: string, shown?: string) {
   const s = c.s;
   const safety = safetyCheck(raw);
-  const text = safety.redacted;
+  let text = safety.redacted;
   s.history.push({ who: "user", display: shown === undefined ? text : safetyCheck(shown).redacted });
 
   if (safety.kind === "sensitive") return reask(c, T.sensitive());
@@ -1617,6 +1625,17 @@ function onText(c: Ctx, raw: string, shown?: string) {
     delete s.flags.waiting;
   }
   if (s.ask === "save") return onSave(c, text);
+  // Phase 4.3: after three reprompts, silence gets no new line. The question and chips stay on screen
+  // and the mic keeps listening, instead of the same reprompt over and over.
+  if (!text.trim() && s.ask && s.misses?.ask === s.ask && s.misses.n >= 3) return;
+  // Phase 4.3: "30,000 रुपये कमाई है और।" stopped mid-sentence. Hold it and let them finish.
+  if (s.partial !== undefined) {
+    text = `${s.partial} ${text}`.trim();
+    delete s.partial;
+  } else if (s.ask && CALL_PHASES.has(s.phase) && endsOpen(text) && !isCorrection(text)) {
+    s.partial = text;
+    return say(c, T.goOn(), { ask: s.ask, chips: CHIPS[s.ask] ?? [] });
+  }
   // Phase 4.2: global intents come before any slot is filled (also on a barge-in, which is a fresh turn).
   const prevSet = s.lastSet;
   delete s.lastSet;
@@ -1627,6 +1646,27 @@ function onText(c: Ctx, raw: string, shown?: string) {
   }
   if (CALL_PHASES.has(s.phase) && s.ask !== "confirm.what" && isCorrection(text)) return onCorrection(c, text, prevSet);
   if ((CALL_PHASES.has(s.phase) || s.ask === "productOffer") && s.ask && isWhyQuestion(text)) return onWhy(c);
+  // Phase 4.3: "कोई offer नहीं है मेरे पास" takes back the yes that led here.
+  const a0 = s.ask;
+  if (a0?.startsWith("offer.") && a0 !== "offer.has" && takesBack(text, "offer", a0 === "offer.principal")) {
+    s.slots.offer = {};
+    s.flags.offerNone = true;
+    delete s.flags.offerFeesAsked;
+    c.answered = false;
+    return advance(c, T.noOffer());
+  }
+  if ((a0 === "existing.instalment" || a0 === "existing.frequency") && takesBack(text, "existing", true)) {
+    delete s.slots.existingDraft;
+    s.flags.existingNone = true;
+    c.answered = false;
+    return advance(c, T.ackWord("समझ गई।"));
+  }
+  // "मेरे पास एक FD भी है": add it to the assets already known (gold stays), in any turn.
+  const owned = s.door && a0 !== "assets" && a0 !== "assets.which" ? ownedAssets(text) : [];
+  if (owned.length) {
+    const as = (s.slots.assets ??= { gold: !!s.slots.hasGold, fd: false, property: false });
+    for (const k of owned) as[k] = true;
+  }
   if (s.phase !== "CONSENT" && s.phase !== "HOME") {
     // Courtesy, product questions and anything off-topic, then back to the pending question (A2.3, A2.4).
     const st = smallTalk(text);
@@ -1729,6 +1769,12 @@ function onSmallTalk(c: Ctx, st: NonNullable<ReturnType<typeof smallTalk>>) {
 function onProduct(c: Ctx, topics: Topic[] | "unknown") {
   const s = c.s;
   if (topics === "unknown") return backTo(c, T.notInData());
+  // The same product asked again right after its answer: do not say it all again word for word.
+  if (s.ask === "productOffer" && topics.length === 1 && s.productTopic === topics[0]) {
+    const offer = topics[0] === "cibil" || topics[0] === "apr" ? T.offerCheck() : T.offerCalc();
+    const j = T.ackWord("जी।");
+    return say(c, line(`${j.display} ${offer.display}`, `${j.en} ${offer.en}`), { ask: "productOffer" });
+  }
   const parts = topics.map(productAnswer);
   const ans = line(parts.map((p) => p.display).join(" "), parts.map((p) => p.en).join(" "));
   // Numbers quoted from our data files may pass the digit check.

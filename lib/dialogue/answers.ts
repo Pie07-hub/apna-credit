@@ -257,7 +257,9 @@ export function smallTalk(text: string): SmallTalk | undefined {
   if (only(["namaste", "namaskar", "hello", "helo", "hi", "नमस्ते", "नमस्कार", "हैलो", "हेलो", ...filler]) && has(text, ["namaste", "namaskar", "hello", "helo", "hi", "नमस्ते", "नमस्कार", "हैलो", "हेलो"])) {
     return "greeting";
   }
-  if (only(["dhanyavad", "dhanyawad", "shukriya", "thanks", "thank", "you", "धन्यवाद", "शुक्रिया", ...filler])) return "thanks";
+  // "जी" alone is not thanks: it answers the question (Phase 4.3).
+  const thankWords = ["dhanyavad", "dhanyawad", "shukriya", "thanks", "thank", "धन्यवाद", "शुक्रिया"];
+  if (only([...thankWords, "you", ...filler]) && has(text, thankWords)) return "thanks";
   return undefined;
 }
 
@@ -278,6 +280,8 @@ const TOPIC_WORDS: [Topic, string[]][] = [
 const ASKING = [
   "ke baare mein", "ke bare me", "ke bare mein", "kya hai", "kya hota", "bataiye", "batao", "bata sakte", "bata sakti", "pata hai", "jaankari", "samjhaiye", "explain",
   "के बारे में", "क्या है", "क्या होता", "बताइए", "बताओ", "बता सकते", "बता सकती", "पता है", "जानकारी", "समझाइए", "बारे में",
+  // "मेरे पास एक FD भी है, उससे क्या हो सकता है?" (Phase 4.3)
+  "kya ho sakta", "kya fayda", "kya faida", "क्या हो सकता", "क्या फायदा", "क्या फ़ायदा", "क्या लाभ",
 ];
 const OTHER_LOANS = ["home loan", "car loan", "होम लोन", "कार लोन", "education loan", "एजुकेशन लोन", "kisan credit", "किसान क्रेडिट", "credit card", "क्रेडिट कार्ड"];
 
@@ -368,4 +372,38 @@ export function negatedDoor(text: string): "naya" | "purana" | undefined {
   if (has(text, NOT_THIS.naya)) return "purana";
   if (has(text, NOT_THIS.purana)) return "naya";
   return undefined;
+}
+
+// ---------- Phase 4.3 ----------
+
+const OFFER_NONE = [
+  "koi offer nahi", "offer nahi hai", "offer nahi", "koi offer nahin", "कोई offer नहीं", "offer नहीं है", "offer नहीं", "कोई ऑफ़र नहीं", "कोई ऑफर नहीं",
+  "ऑफ़र नहीं है", "ऑफर नहीं है", "ऑफ़र नहीं", "ऑफर नहीं", "किसी ने offer नहीं", "किसी ने नहीं दिया",
+];
+const LOAN_NONE = ["koi loan nahi", "loan nahi chal", "कोई loan नहीं", "कोई लोन नहीं", "कोई और loan नहीं", "कोई और लोन नहीं", "loan नहीं चल", "लोन नहीं चल", "कोई नहीं चल"];
+const WRONG_YES = ["galat bola", "galti se", "aisa kuch nahi", "aisa koi nahi", "गलत बोला", "ग़लत बोला", "गलती से", "ग़लती से", "ऐसा कुछ नहीं", "ऐसा कोई नहीं", "नहीं है मेरे पास", "मेरे पास नहीं है"];
+
+/**
+ * "कोई offer नहीं है मेरे पास": the user takes back the yes that led to this question. `kind` is the
+ * yes/no question it depends on. `first` is true right after the yes, where a general "ऐसा कुछ नहीं" counts.
+ */
+export function takesBack(text: string, kind: "offer" | "existing", first: boolean): boolean {
+  if (has(text, kind === "offer" ? OFFER_NONE : LOAN_NONE)) return true;
+  return first && has(text, WRONG_YES);
+}
+
+const OPEN_END = ["aur", "to", "ki", "matlab", "a", "phir", "fir", "lekin", "और", "तो", "कि", "मतलब", "अ", "फिर", "लेकिन", "या"];
+
+/** "30,000 रुपये कमाई है और।": the user stopped on a joining word, so they were still talking. */
+export function endsOpen(text: string): boolean {
+  const words = tokenize(text);
+  const last = words.at(-1)?.norm;
+  return words.length >= 2 && !!last && OPEN_END.map((w) => normalise(w)).includes(last);
+}
+
+/** "मेरे पास एक FD भी है": assets said as owned, in any turn. */
+export function ownedAssets(text: string): ("gold" | "fd" | "property")[] {
+  if (!has(text, ["mere paas", "mere pas", "मेरे पास", "bhi hai", "भी है", "pada hai", "पड़ा है", "पड़ा हुआ"])) return [];
+  if (has(text, ["nahi hai", "नहीं है"])) return [];
+  return namedAssets(text);
 }

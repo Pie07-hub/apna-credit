@@ -316,6 +316,10 @@ export const T = {
 
   // ----- clarify, repair and safety -----
   notUnderstood: () => line("माफ़ कीजिए, मैं समझ नहीं पाई।", "Sorry, I didn't catch that."),
+  /** Phase 4.3: the user stopped on "और", so they are still talking. */
+  goOn: () => line("जी, और…?", "Yes, and…?"),
+  /** Phase 4.3: "कोई offer नहीं है" after an earlier yes. */
+  noOffer: () => line("जी, समझ गई, कोई offer नहीं है।", "Got it, there's no offer."),
   /** "मतलब?", "ऐसा नहीं कहा": the last value is dropped and asked again (Phase 4.2 C1). */
   misheard: () => line("माफ़ कीजिए, शायद मैंने गलत सुना।", "Sorry, I may have heard that wrong."),
   /** A value outside the plausible range, checked before it is stored. */

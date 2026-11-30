@@ -221,6 +221,8 @@ export interface Session {
   unsure?: { slot: SlotKey; value: number; heard: number };
   /** Slots the previous turn filled, so "ऐसा नहीं कहा" can drop them (Phase 4.2 C1). */
   lastSet?: string[];
+  /** A turn that stopped on "और": joined to the next one (Phase 4.3). */
+  partial?: string;
   /** The scripted demo replay: it never offers to save. */
   demo?: boolean;
 }

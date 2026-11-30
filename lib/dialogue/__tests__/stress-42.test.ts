@@ -10,6 +10,7 @@
 //   4. a reply that ends with a question is waiting for an answer, and the call ends with goodbye.
 import { describe, expect, it } from "vitest";
 import { newSession, plausible, step, type Ask, type Input, type Session } from "@/lib/dialogue";
+import { detectIntent } from "@/lib/nlu";
 
 const NUM_KEYS = [
   "loan.principal", "loan.instalment", "loan.count", "offer.principal", "offer.instalment", "offer.count", "need.amount",
@@ -106,7 +107,8 @@ function drive(sc: Script) {
       if (v !== undefined) expect(plausible(s, k, v), `${where}: ${k}=${v}`).toBe(true);
     }
     // 2. Never the identical question twice in a row.
-    if (shown.trim().endsWith("?") && text !== "फिर से बोलिए") expect(shown, `${where}: repeated`).not.toBe(prev);
+    // A repeat request ("क्या आप दोबारा बोल सकते हैं?") is the one time the same words are right.
+    if (shown.trim().endsWith("?") && detectIntent(text).intent !== "repeat") expect(shown, `${where}: repeated`).not.toBe(prev);
     prev = shown;
     // 3. Never pushed to typing.
     expect(shown, where).not.toContain("लिखकर");
@@ -168,6 +170,50 @@ const SCRIPTS: Script[] = [
   } },
   { name: "Phase 4: '1 लाख' in digits is an amount", open: ["नया लोन", "1 लाख चाहिए दुकान के लिए"], expect: (s) => expect(s.results?.door1?.input.amount).toBe(100000) },
   { name: "Save: yes at goodbye", open: ["पुराना loan"], answers: { save: "हाँ, सेव करें" }, expect: door2Fair },
+  // Round 4 (Mon 30 Nov 3:10 to 3:20 PM, live on Vercel), word for word from Sarvam's transcripts.
+  {
+    name: "Live call A: old loan, gold, then FD with a question, then a new loan, cut off mid-sentence",
+    start: { type: "start" },
+    open: [
+      "हाँ।", "मुझे एक पुराने loan का हिसाब समझना है।", "मैंने लगभग ₹20,000 लिए थे पप्पू भाई से।", "मैं रोज़ का 220 रुपया उन्हें देता हूँ।",
+      "मुझे उन्हें 100 दिन तक पैसे देने हैं पप्पू भाई को।", "नहीं, ऐसा तो कोई fees नहीं कटी थी और कोई extra पैसा नहीं लिया था उन्होंने मुझसे।", "हाँ, सही है",
+      "हाँ, आप पूछ सकते हो मुझसे।", "हाँ मेरे पास ये सोना पड़ा हुआ है थोड़ा।", "मेरे पास एक FD भी है, उससे क्या हो सकता है?",
+      "FD के बारे में बता सकते हो मुझे FD वाले loan के बारे में?", "हाँजी बिल्कुल।", "अ मान लो मुझे 50,000 रुपये चाहिए दुकान के लिए।", "जी।",
+      "नहीं नहीं, ऐसा कुछ नहीं है।", "30,000 रुपये कमाई है और।", "15,000 घर का खर्च है, महीने का",
+    ],
+    expect: (s, seen) => {
+      const reply = (u: string) => seen[seen.indexOf(`U: ${u}`) + 1];
+      expect(reply("मेरे पास एक FD भी है, उससे क्या हो सकता है?")).toContain("FD पर लोन");
+      expect(reply("30,000 रुपये कमाई है और।")).toBe("जी, और…?");
+      expect(s.slots.assets).toMatchObject({ gold: true, fd: true });
+      expect(s.slots.profile).toMatchObject({ dailyEarnings: 1000, dailyHouseholdSpend: 500 });
+      expect(s.results?.door1?.top).toBeDefined();
+    },
+  },
+  {
+    name: "Live call B: small talk, a new loan, a yes taken back",
+    open: [
+      "Hello hello.", "कैसे हो? कैसे हो साक्षी जी? आप कैसे हो?",
+      "बहुत बढ़िया साक्षी जी, मैं भी बहुत बढ़िया हूँ। मुझे एक नया loan चाहिए, मुझे उसके बारे में आपसे जानकारी चाहिए थी।",
+      "लगभग ₹50,000 चाहिए और दुकान के लिए चाहिए मुझे।", "हाँ।", "क्या आप दोबारा बोल सकते हैं?", "कोई offer नहीं है मेरे पास।", "अरे नहीं, यह offer बोल तो रहा हूँ।",
+    ],
+    expect: (s, seen) => {
+      expect(seen[seen.indexOf("U: क्या आप दोबारा बोल सकते हैं?") + 1]).toBe("ऑफ़र कितने का है?");
+      expect(seen[seen.indexOf("U: कोई offer नहीं है मेरे पास।") + 1]).toContain("जी, समझ गई, कोई offer नहीं है।");
+      expect(s.flags.offerNone).toBe(true);
+      expect(s.slots.offer).toEqual({});
+      door1Top("mudra_shishu")(s);
+    },
+  },
+  {
+    name: "Live call C: new loan, then 'बताओ कैसे मिलेगा?' to the permission",
+    open: ["एक नया loan चाहिए था साक्षी जी।", "50,000 चाहिए रुपये चाहिए और दुकान पे काम के लिए चाहिए।", "नहीं।", "बताओ कैसे मिलेगा?"],
+    expect: (s) => {
+      expect(s.flags.profileOk).toBe(true);
+      door1Top("mudra_shishu")(s);
+    },
+  },
+  { name: "Silence after three reprompts gets no new line", open: ["पुराना loan", "", "", "", "", ""], expect: door2Fair },
 ];
 
 describe("C8: conversation stress suite", () => {
