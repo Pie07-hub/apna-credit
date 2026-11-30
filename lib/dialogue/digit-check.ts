@@ -44,7 +44,9 @@ export function allowedNumbers(s: Session): Set<number> {
   }
   if (s.repair) raw.push(s.repair.value, s.repair.value / 10);
   // "₹1 सुना, सही है?": the value held for a check.
-  if (s.unsure) raw.push(s.unsure.heard);
+  if (s.unsure) raw.push(s.unsure.heard, ...(s.unsure.prev !== undefined ? [s.unsure.prev] : []));
+  // "₹7,000 किस चीज़ का?": the bare number held at the read-back.
+  if (s.loose !== undefined) raw.push(s.loose);
   // Amounts the user said that wait for "रोज़ का / महीने का".
   if (s.pendingAmounts) raw.push(...Object.values(s.pendingAmounts).filter((x): x is number => x !== undefined));
   const set = new Set<number>(CONSTANT_NUMBERS);

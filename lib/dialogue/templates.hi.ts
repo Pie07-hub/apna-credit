@@ -316,6 +316,17 @@ export const T = {
 
   // ----- clarify, repair and safety -----
   notUnderstood: () => line("माफ़ कीजिए, मैं समझ नहीं पाई।", "Sorry, I didn't catch that."),
+  /** Phase 4.4: "पहले ₹1,00,000 बताया था, अब ₹2,000 सुना। कौन सा सही है?" A principal is never replaced silently. */
+  conflict: (before: number, now: number) =>
+    line(`पहले ${rupees(before)} बताया था, अब ${rupees(now)} सुना। कौन सा सही है?`, `You said ${rupees(before)} earlier, and now I heard ${rupees(now)}. Which is right?`),
+  /** Phase 4.4: the sanity gate before any verdict. */
+  tooHigh: () => line("ये हिसाब बहुत ज़्यादा आ रहा है। एक बार नंबर पक्का कर लें?", "This works out very high. Shall we check the numbers once?"),
+  /** Phase 4.4: a bare number at the read-back that matches a slot. */
+  numberOk: (what: string, whatEn: string) => line(`जी, ${what}, सही। बाकी सब ठीक है?`, `Yes, ${whatEn}, right. Is the rest correct?`),
+  /** Phase 4.4: a bare number at the read-back that matches nothing. */
+  whichNumber: (n: number) => line(`${rupees(n)} किस चीज़ का, किस्त या लिए हुए पैसे?`, `What is ${rupees(n)} for, the instalment or the amount borrowed?`),
+  /** Phase 4.4: "मैंने" alone; they are still starting. */
+  goAhead: () => line("जी, बताइए…", "Yes, go on…"),
   /** Phase 4.3: the user stopped on "और", so they are still talking. */
   goOn: () => line("जी, और…?", "Yes, and…?"),
   /** Phase 4.3: "कोई offer नहीं है" after an earlier yes. */

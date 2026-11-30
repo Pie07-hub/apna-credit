@@ -261,3 +261,50 @@ describe("C7: saving a result on the phone", () => {
     expect(r.replies[0].endCall).toBe(true);
   });
 });
+
+describe("Phase 4.4: last fixes before lock", () => {
+  const purana = () => go(atDoor(), "पुराना loan").session;
+
+  it("a second principal is never taken silently: 'पहले … बताया था, अब … सुना। कौन सा सही है?'", () => {
+    let s = go(purana(), "एक लाख लिए थे").session;
+    const r = go(s, "दो हज़ार लिए थे, रोज़ सौ देता हूँ");
+    expect(r.replies[0].display).toContain("पहले ₹1,00,000 बताया था, अब ₹2,000 सुना। कौन सा सही है?");
+    expect(r.session.slots.loan.principal).toBe(100000);
+    s = go(r.session, "पहले वाला").session;
+    expect(s.slots.loan.principal).toBe(100000);
+    const r2 = go(r.session, "दो हज़ार");
+    expect(r2.session.slots.loan.principal).toBe(2000);
+  });
+
+  it("the sanity gate stops an absurd yearly cost, then asks what to change", () => {
+    let s = purana();
+    // Every number is plausible on its own, but ₹48,000 back on ₹10,000 is 4.8 times the loan.
+    for (const t of ["दस हज़ार लिए थे", "हर महीने दो हज़ार", "चौबीस महीने", "नहीं"]) s = go(s, t).session;
+    expect(s.ask).toBe("confirm");
+    const r = go(s, "हाँ");
+    expect(r.replies.map((x) => x.display).join(" ")).toContain("ये हिसाब बहुत ज़्यादा आ रहा है। एक बार नंबर पक्का कर लें?");
+    expect(r.session.results?.door2).toBeUndefined();
+    expect(r.replies.map((x) => x.display).join(" ")).not.toMatch(/\d{3,}%/);
+    const again = go(r.session, "हाँ");
+    expect(again.session.ask).toBe("confirm.what");
+    expect(again.session.results?.door2).toBeUndefined();
+  });
+
+  it("a bare number at the read-back that fits no slot asks what it is for", () => {
+    let s = purana();
+    for (const t of ["बीस हज़ार लिए थे", "रोज़ 220 देता हूँ", "सौ दिन", "नहीं"]) s = go(s, t).session;
+    expect(s.ask).toBe("confirm");
+    const r = go(s, "₹250");
+    expect(r.replies[0].display).toBe("₹250 किस चीज़ का, किस्त या लिए हुए पैसे?");
+    const k = go(r.session, "किस्त");
+    expect(k.session.slots.loan.instalment).toBe(250);
+    expect(k.session.ask).toBe("confirm");
+  });
+
+  it("'मैंने' alone is not a miss", () => {
+    const r = go(purana(), "मैंने");
+    expect(r.replies[0].display).toBe("जी, बताइए…");
+    expect(r.missed).toBeUndefined();
+    expect(r.session.ask).toBe("loan.principal");
+  });
+});

@@ -214,6 +214,51 @@ const SCRIPTS: Script[] = [
     },
   },
   { name: "Silence after three reprompts gets no new line", open: ["पुराना loan", "", "", "", "", ""], expect: door2Fair },
+  // Round 5 (Mon 30 Nov 4:30 to 5:00 PM, live), word for word from Sarvam's transcripts.
+  {
+    name: "Live call D: the ₹2,000 fee must never become the principal, and Sakshi is never the lender",
+    start: { type: "start" },
+    open: [
+      "हाँ।", "क्या हाल चाल हैं साक्षी जी? कैसी हैं आप?", "मैं अभी ठीक हूँ साक्षी जी, मुझे एक पुराने loan के बारे में बात करनी है आपसे।", "मैंने",
+      "मैंने ₹1,00,000 लिए थे CLAD platform से, Cred से।", "महीने की ₹7000 की किस्त है और 18 महीने तक देनी है।",
+      "हाँ, मेरे से इन्होंने processing fee के नाम पे ₹2000 लिए थे।", "₹7000.", "₹7,000.", "हाँ जी बोलिए क्या कह रहे हैं आप?", "हाँ, एक FD पड़ी हुई है।",
+    ],
+    expect: (s, seen) => {
+      expect(s.results?.door2?.terms).toMatchObject({ principal: 100000, instalment: 7000, frequency: "monthly", count: 18, fees: 2000 });
+      expect(s.results?.door2?.lenderName).toBe("Cred");
+      const pct = s.results!.door2!.cost.nominalAnnualPct;
+      expect(pct).toBeGreaterThan(25);
+      expect(pct).toBeLessThan(45);
+      expect(seen.join(" ")).not.toContain("साक्षी जी से");
+      expect(seen[seen.indexOf("U: मैंने") + 1]).toBe("जी, बताइए…");
+      expect(seen[seen.indexOf("U: ₹7000.") + 1]).toBe("जी, ₹7,000 की किस्त, सही। बाकी सब ठीक है?");
+      expect(s.slots.assets?.fd).toBe(true);
+    },
+  },
+  {
+    name: "Live call F: a wedding loan names the bank loan first, and 'सबसे सही रास्ता क्या है?' gets it again",
+    open: [
+      "नया loan चाहिए", "₹2,00,000 चाहिए और शादी है मेरी बेटी की।", "नहीं", "हाँ", "नहीं", "महीने की 40,000 कमाई है", "घर का खर्च 20,000 महीने का",
+      "कुछ नहीं", "हाँ, bank से लिया था, समय पर चुकाया", "750 से ऊपर", "हाँ", "तो सबसे सही रास्ता क्या है ये 2,00,000 रुपये पाने का?",
+    ],
+    expect: (s, seen) => {
+      expect(s.slots.need.purpose).toBe("personal");
+      expect(s.results?.door1?.top?.id).toBe("bank_unsecured");
+      expect(s.results!.door1!.rank.options.map((o) => o.id)).not.toContain("mudra_shishu");
+      const again = seen[seen.indexOf("U: तो सबसे सही रास्ता क्या है ये 2,00,000 रुपये पाने का?") + 1];
+      expect(again.startsWith("सबसे सस्ता सही रास्ता: बैंक का बिना गारंटी लोन")).toBe(true);
+    },
+  },
+  {
+    name: "Live call G: a door with a greeting, then weekly terms",
+    open: ["मुझे एक पुराने loan का हिसाब समझना है। Hello साक्षी।", "₹30,000 लिए थे, हर हफ़्ते ₹1,000 देता हूँ।"],
+    answers: { "loan.count": "40 हफ़्ते" },
+    expect: (s, seen) => {
+      expect(seen[2]).toContain("कितने पैसे लिए थे?");
+      expect(seen[4]).toContain("कुल कितने हफ़्ते देने हैं?");
+      expect(s.results?.door2?.terms).toMatchObject({ principal: 30000, instalment: 1000, frequency: "weekly" });
+    },
+  },
 ];
 
 describe("C8: conversation stress suite", () => {

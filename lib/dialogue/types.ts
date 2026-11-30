@@ -79,7 +79,9 @@ export type Ask =
   /** "₹1 सुना, सही है?": a value outside the plausible range, not stored until confirmed (Phase 4.2 C1). */
   | "check"
   /** "ये हिसाब इसी phone पर सेव कर दूँ?" before goodbye, after a call with a result (Phase 4.2 C7). */
-  | "save";
+  | "save"
+  /** "₹7,000 किस चीज़ का, किस्त या लिए हुए पैसे?" (Phase 4.4). */
+  | "which";
 
 export interface ExistingLoan {
   instalment: number;
@@ -140,6 +142,10 @@ export interface Flags {
   valueKind?: "gold" | "fd";
   /** "सेव कर दूँ?" asked once per call. */
   saveAsked?: boolean;
+  /** The sanity gate already asked to check the numbers once (Phase 4.4). */
+  sanityAsked?: boolean;
+  /** The last bare number confirmed at the read-back. */
+  matchedNumber?: number;
 }
 
 export type ProfileKey = "existing" | "earnings" | "assets" | "assetValue" | "history" | "score";
@@ -218,7 +224,9 @@ export interface Session {
   /** Set when the call started from a scheme's "पूछें" button (data/schemes.json id). */
   schemeId?: string;
   /** A value heard outside the plausible range: held here, not in the slots, until the user confirms it. */
-  unsure?: { slot: SlotKey; value: number; heard: number };
+  unsure?: { slot: SlotKey; value: number; heard: number; prev?: number };
+  /** A bare number at the read-back that matched no slot (Phase 4.4). */
+  loose?: number;
   /** Slots the previous turn filled, so "ऐसा नहीं कहा" can drop them (Phase 4.2 C1). */
   lastSet?: string[];
   /** A turn that stopped on "और": joined to the next one (Phase 4.3). */

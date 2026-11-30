@@ -117,6 +117,14 @@ const LENDER: [Set<string>, LenderType][] = [
   [lexicon("card", "कार्ड"), "card"],
   [lexicon("bhai", "bhaiya", "bhaiyya", "sahukar", "seth", "sethji", "mahajan", "byajvala", "भाई", "भैया", "साहूकार", "सेठ", "महाजन"), "moneylender"],
 ];
+/** Sakshi's own name (Sarvam sometimes hears "सैकड़ा जी") and yes words are never a lender (Phase 4.4). */
+const NOT_LENDER = lexicon("sakshi", "saakshi", "साक्षी", "सैकड़ा", "सैकडा", "saikda", "haan", "han", "ha", "हाँ", "हां", "हा", "जी", "ji", "aap", "आप", "बोलिए");
+/** Words before "से" that are not a lender name: "मेरे से", "platform से". */
+const NOT_SE_NAME = lexicon(
+  "mere", "mujh", "un", "in", "unhone", "inhone", "aap", "hum", "kis", "jis", "platform", "app", "pehle", "baad", "kab", "tab", "abhi", "ghar", "dukan",
+  "मेरे", "मुझ", "उन", "इन", "उन्होंने", "इन्होंने", "आप", "हम", "किस", "जिस", "पहले", "बाद", "कब", "तब", "अभी", "घर", "दुकान", "दिन", "महीने", "हफ्ते", "साल", "ऐप",
+);
+const SE = lexicon("se", "से");
 const HONORIFIC = lexicon("bhai", "bhaiya", "bhaiyya", "seth", "sethji", "ji", "chacha", "भाई", "भैया", "सेठ", "जी", "चाचा");
 
 const BUSINESS_WORD = lexicon(
@@ -269,12 +277,24 @@ function detectLender(tokens: Token[]): { type?: LenderType; name?: string } {
   for (let i = 1; i < tokens.length; i++) {
     if (HONORIFIC.has(tokens[i].norm)) {
       const prev = tokens[i - 1];
-      const known = /^\d/.test(prev.norm) || NO_WORD.has(prev.norm) || LENDER.some(([s]) => s.has(prev.norm));
+      const known = /^\d/.test(prev.norm) || NO_WORD.has(prev.norm) || NOT_LENDER.has(prev.norm) || LENDER.some(([s]) => s.has(prev.norm));
       if (!known && prev.raw.length > 1) {
         name = `${titleCase(prev.raw)} ${tokens[i].raw.toLowerCase()}`;
         if (tokens[i].norm !== normWord("ji") && tokens[i].norm !== normWord("जी")) type = type ?? "moneylender";
         break;
       }
+    }
+  }
+  // "Cred से लिए थे": a name right before "से" in a sentence about borrowing. The last one wins
+  // ("CLAD platform से, Cred से" is Cred).
+  if (!name && tokens.some((t) => PRINCIPAL_AFTER.has(t.norm))) {
+    for (let i = tokens.length - 2; i >= 0; i--) {
+      const t = tokens[i];
+      if (!SE.has(tokens[i + 1].norm)) continue;
+      if (/^\d/.test(t.norm) || t.raw.length < 2 || NOT_SE_NAME.has(t.norm) || NOT_LENDER.has(t.norm) || NO_WORD.has(t.norm)) continue;
+      if (LENDER.some(([set]) => set.has(t.norm))) break;
+      name = titleCase(t.raw);
+      break;
     }
   }
   return { type, name };

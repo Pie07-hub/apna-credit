@@ -8,6 +8,8 @@ import {
   detectIntent,
   detectPurpose,
   extractSlots,
+  findNumbers,
+  tokenize,
   hasPhrase,
   isNo,
   isYes,
@@ -20,6 +22,8 @@ import {
 import { ltvFor, getOption, rank, refinance, type RankInput } from "../recommend";
 import { getScheme, isBusinessScheme } from "../schemes";
 import {
+  asksBestRoute,
+  isFragment,
   endsOpen,
   ownedAssets,
   takesBack,
@@ -222,7 +226,8 @@ function askLine(s: Session, a: Ask): Line {
     case "openOffer": return T.whatAbout();
     case "resume": return T.redFlagResume();
     case "save": return T.askSave();
-    case "check": return s.unsure ? T.checkHeard(s.unsure.heard, COUNT_SLOTS.has(s.unsure.slot)) : T.notUnderstood();
+    case "which": return s.loose !== undefined ? T.whichNumber(s.loose) : T.notUnderstood();
+    case "check": return s.unsure?.prev !== undefined ? T.conflict(s.unsure.prev, s.unsure.heard) : s.unsure ? T.checkHeard(s.unsure.heard, COUNT_SLOTS.has(s.unsure.slot)) : T.notUnderstood();
   }
 }
 
@@ -425,6 +430,16 @@ function numbers(s: Session): Partial<Record<NumKey, number>> {
 function absorb(s: Session, x: Extraction): boolean {
   const nums = numbers(s);
   const changed = fold(s, x);
+  // Phase 4.4: an amount borrowed or needed is never replaced silently, except in answer to its own question.
+  for (const k of ["loan.principal", "offer.principal", "need.amount"] as const) {
+    const was = nums[k];
+    const now = getNum(s, k);
+    const own = s.ask === k || (k === "need.amount" && s.ask === "need.amountPurpose");
+    if (was === undefined || now === undefined || now === was || own) continue;
+    setNum(s, k, was);
+    if (!s.unsure) s.unsure = { slot: k, value: now, heard: now, prev: was };
+    return true;
+  }
   return screen(s, nums) || changed;
 }
 
@@ -756,6 +771,15 @@ function onCheck(c: Ctx, text: string) {
   const s = c.s;
   const u = s.unsure!;
   delete s.unsure;
+  if (u.prev !== undefined) {
+    // "पहले ₹1,00,000 बताया था, अब ₹2,000 सुना। कौन सा सही है?"
+    const said = valueFor(extractSlots(text, { expects: nluSlot(u.slot as SlotKey), door: s.door }), u.slot as SlotKey);
+    const later = hasPhrase(normalise(text), ["dusra", "doosra", "baad wala", "ab wala", "naya", "दूसरा", "बाद वाला", "अब वाला", "नया", "अभी वाला"]);
+    const v = said !== undefined && plausible(s, u.slot, said) ? said : later ? u.heard : u.prev;
+    setNum(s, u.slot, v);
+    c.answered = true;
+    return advance(c);
+  }
   const x = extractSlots(text, { expects: nluSlot(u.slot as SlotKey), door: s.door });
   const v = valueFor(x, u.slot as SlotKey);
   if (v !== undefined && v !== u.heard) {
@@ -904,6 +928,16 @@ function computeDoor2(c: Ctx) {
     s.phase = "REPAIR";
     return say(c, T.negativeCost(), { ask: "loan.instalment" });
   }
+  // Phase 4.4: a sanity gate before any verdict. Never show or say an absurd yearly cost.
+  if (a.cost.nominalAnnualPct > 300 || a.cost.totalRepay / terms.principal > 4) {
+    delete s.confirmedSnapshot;
+    s.phase = "CONFIRM";
+    if (!s.flags.sanityAsked) {
+      s.flags.sanityAsked = true;
+      return ask(c, "confirm", T.tooHigh());
+    }
+    return say(c, T.confirmWhat(), { ask: "confirm.what" });
+  }
   const b = a.balance;
   // An expensive loan gets the assets question and the cheapest switch: closing it early if days are
   // left, or "next time" if we don't know how much is left (Phase 4.1 A2.5).
@@ -996,6 +1030,17 @@ function computeDoor1(c: Ctx) {
     existingDaily,
     existingName: sl.existing.length === 1 ? sl.existing[0].lenderName : undefined,
   };
+  // Phase 4.4: the same sanity gate for an offer before it is compared.
+  const oc = result.offerRow?.cost;
+  if (oc && (oc.nominalAnnualPct > 300 || oc.totalRepay / result.offerRow!.terms.principal > 4)) {
+    delete s.confirmedSnapshot;
+    s.phase = "CONFIRM";
+    if (!s.flags.sanityAsked) {
+      s.flags.sanityAsked = true;
+      return ask(c, "confirm", T.tooHigh());
+    }
+    return say(c, T.confirmWhat(), { ask: "confirm.what" });
+  }
   s.results = { ...s.results, door1: result };
   s.phase = "RESULT";
 
@@ -1255,6 +1300,8 @@ function onCapture(c: Ctx, text: string) {
       if (yes || hasPhrase(norm, [normalise("batao"), normalise("bataiye"), normalise("बताओ"), normalise("बताइए"), normalise("कैसे मिलेगा"), normalise("kaise milega")])) {
         s.flags.profileOk = true;
         if (s.door === "purana" && s.results?.door2) {
+          // "हाँ, एक FD पड़ी हुई है।": the assets came with the yes.
+          if (s.slots.assets) return afterProfile(c);
           s.flags.asked = [...new Set([...(s.flags.asked ?? []), "assets" as const])];
           return ask(c, "assets", T.thanksYes());
         }
@@ -1417,6 +1464,18 @@ function onCapture(c: Ctx, text: string) {
   }
 
   const x = extractSlots(text, { expects: a ? NLU_EXPECTS[a] : undefined, door: s.door });
+  // Phase 4.4: the pending question decides. An amount said to the fees question is the fee, even with "लिए थे".
+  if (a === "loan.fees" || a === "offer.fees") {
+    const t = a === "loan.fees" ? x.loan : x.offer.principal !== undefined || x.offer.fees !== undefined ? x.offer : x.loan;
+    if (t.fees === undefined && t.principal !== undefined) {
+      t.fees = t.principal;
+      delete t.principal;
+    }
+    if (a === "offer.fees" && t === x.loan && t.fees !== undefined) {
+      x.offer.fees = t.fees;
+      delete t.fees;
+    }
+  }
   // Earnings said per month are turned into a day.
   if (a?.startsWith("profile.") && saidMonthly(text)) {
     if (x.profile.dailyEarnings !== undefined) x.profile.dailyEarnings = Math.round(x.profile.dailyEarnings / 30);
@@ -1470,8 +1529,10 @@ function applyCorrection(s: Session, x: Extraction): boolean {
 
 function onConfirm(c: Ctx, text: string) {
   const s = c.s;
+  const bare = bareNumber(text);
+  if (bare !== undefined) return onBareNumber(c, bare);
   const intent = detectIntent(text).intent;
-  if (intent === "yes") {
+  if (intent === "yes" || (parseYesNo(text) === "yes" && !numbersIn(text).length && !extractSlots(text, { door: s.door }).unbound.length)) {
     s.confirmedSnapshot = snapshot(s);
     compute(c);
     return;
@@ -1487,6 +1548,50 @@ function onConfirm(c: Ctx, text: string) {
   }
   miss(c);
   reask(c, T.notUnderstood());
+}
+
+/** "₹7000." alone: one number and nothing else (currency words aside). */
+function bareNumber(text: string): number | undefined {
+  const tokens = tokenize(text);
+  const spans = findNumbers(tokens);
+  if (spans.length !== 1 || spans[0].start !== 0 || spans[0].end !== tokens.length) return undefined;
+  return spans[0].value;
+}
+
+/** Phase 4.4: a number at the read-back confirms the slot it matches, or Sakshi asks what it is for. */
+function onBareNumber(c: Ctx, v: number) {
+  const s = c.s;
+  const l = s.door === "purana" ? s.slots.loan : s.slots.offer;
+  const r = rupeesFor(v);
+  const match: [string, string] | undefined =
+    l.instalment === v ? [`${r} की किस्त`, `${r} instalment`]
+    : l.principal === v || (s.door !== "purana" && s.slots.need.amount === v) ? [`${r} लिए हुए पैसे`, `${r} borrowed`]
+    : l.fees === v ? [`${r} फ़ीस`, `${r} fee`]
+    : l.count === v ? [`${v} किस्तें`, `${v} instalments`]
+    : undefined;
+  if (match) {
+    if (s.flags.matchedNumber === v) return ask(c, "confirm");
+    s.flags.matchedNumber = v;
+    return say(c, T.numberOk(match[0], match[1]), { ask: "confirm", chips: CHIPS.confirm });
+  }
+  s.loose = v;
+  say(c, T.whichNumber(v), { ask: "which", chips: ["किस्त", "लिए हुए पैसे"] });
+}
+
+/** "किस्त" or "लिए हुए पैसे" after "₹7,000 किस चीज़ का?" Then the read-back again. */
+function onWhich(c: Ctx, text: string) {
+  const s = c.s;
+  const v = s.loose!;
+  delete s.loose;
+  const n = normalise(text);
+  const l = s.door === "purana" ? s.slots.loan : s.slots.offer;
+  if (hasPhrase(n, ["kist", "kisht", "installment", "किस्त", "क़िस्त"])) l.instalment = v;
+  else if (hasPhrase(n, ["liye", "paise", "loan", "लिए", "पैसे", "लोन"])) {
+    if (s.door === "purana" || s.slots.offer.principal !== undefined) l.principal = v;
+    else s.slots.need.amount = v;
+  } else if (hasPhrase(n, ["fee", "fees", "फ़ीस", "फीस"])) l.fees = v;
+  delete s.confirmedSnapshot;
+  advance(c);
 }
 
 /** The old loan just checked counts as a running loan for the new one. */
@@ -1625,6 +1730,11 @@ function onText(c: Ctx, raw: string, shown?: string) {
     delete s.flags.waiting;
   }
   if (s.ask === "save") return onSave(c, text);
+  // Phase 4.4: "मैंने" alone is a start, not a miss.
+  if (s.ask && s.ask !== "consent" && isFragment(text)) return say(c, T.goAhead(), { ask: s.ask, chips: CHIPS[s.ask] ?? [] });
+  // "तो सबसे सही रास्ता क्या है?" after a new-loan result: the recommendation again, in two lines.
+  const d1 = s.results?.door1;
+  if (d1?.top && (s.ask === "howTo" || s.ask === "openOffer" || s.ask === "productOffer") && asksBestRoute(text)) return reask(c, door1Top(d1, false));
   // Phase 4.3: after three reprompts, silence gets no new line. The question and chips stay on screen
   // and the mic keeps listening, instead of the same reprompt over and over.
   if (!text.trim() && s.ask && s.misses?.ask === s.ask && s.misses.n >= 3) return;
@@ -1702,6 +1812,7 @@ function onText(c: Ctx, raw: string, shown?: string) {
   }
 
   if (s.unsure) return onCheck(c, text);
+  if (s.ask === "which") return onWhich(c, text);
   if (s.repair) return onRepair(c, text);
   if (s.ask === "productOffer") return onProductOffer(c, text);
   switch (s.phase) {

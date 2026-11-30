@@ -403,7 +403,27 @@ export function endsOpen(text: string): boolean {
 
 /** "मेरे पास एक FD भी है": assets said as owned, in any turn. */
 export function ownedAssets(text: string): ("gold" | "fd" | "property")[] {
-  if (!has(text, ["mere paas", "mere pas", "मेरे पास", "bhi hai", "भी है", "pada hai", "पड़ा है", "पड़ा हुआ"])) return [];
+  if (!has(text, ["mere paas", "mere pas", "मेरे पास", "bhi hai", "भी है", "pada hai", "padi hai", "पड़ा है", "पड़ा हुआ", "पड़ी है", "पड़ी हुई", "रखी है", "रखा है"])) return [];
   if (has(text, ["nahi hai", "नहीं है"])) return [];
   return namedAssets(text);
+}
+
+// ---------- Phase 4.4 ----------
+
+const FRAGMENT = ["maine", "main", "mai", "vo", "voh", "to", "a", "hum", "humne", "mera", "meri", "मैंने", "मैने", "मैं", "वो", "वह", "तो", "अ", "हम", "हमने", "मेरा", "मेरी", "ये", "यह"];
+
+/** "मैंने" alone: a turn that is only a pronoun or filler is not finished. */
+export function isFragment(text: string): boolean {
+  const words = tokenize(text).map((t) => t.norm);
+  return words.length > 0 && words.length <= 2 && words.every((w) => FRAGMENT.map((x) => normalise(x)).includes(w));
+}
+
+const BEST = [
+  "sabse sahi rasta", "sabse accha rasta", "sabse achha rasta", "sabse sasta rasta", "best option", "best way", "kaun sa sahi",
+  "सबसे सही रास्ता", "सबसे अच्छा रास्ता", "सबसे सस्ता रास्ता", "सबसे बढ़िया रास्ता", "कौन सा सही रहेगा", "क्या करना चाहिए",
+];
+
+/** "तो सबसे सही रास्ता क्या है?": the user wants the recommendation again. */
+export function asksBestRoute(text: string): boolean {
+  return has(text, BEST);
 }
