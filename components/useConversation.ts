@@ -189,7 +189,8 @@ export function useConversation() {
     setTurn("idle");
   };
 
-  const speakReplies = async (replies: Reply[], my: number, t: TurnTiming, t0: number) => {
+  /** greeting: the call's opening line always plays in full; only a tap stops it (Phase 4.2 C5). */
+  const speakReplies = async (replies: Reply[], my: number, t: TurnTiming, t0: number, greeting = false) => {
     if (!replies.length) return afterSpeaking();
     if (replies.some((r) => r.slower)) speakSlower();
     const think = setTimeout(() => my === token.current && setTurn("thinking"), THINK_SHOW_MS);
@@ -200,7 +201,7 @@ export function useConversation() {
       if (my !== token.current) return;
       setTurn("speaking");
       setAnalyser(st.provider === "elevenlabs" ? playbackAnalyser() : null);
-      startWatch(my);
+      if (!greeting) startWatch(my);
       if (DEV) {
         Object.assign(t, { tts: st.provider, ttsFirstByteMs: st.ttsFirstByteMs, toFirstAudioMs: Math.round(performance.now() - t0) });
         console.info("[voice turn]", t);
@@ -266,7 +267,7 @@ export function useConversation() {
 
     apply(prev, input, res, via);
     // A misunderstanding is not a voice failure: Sakshi rephrases with chips and the mic stays open (C3).
-    await speakReplies(res.replies, my, t, t0);
+    await speakReplies(res.replies, my, t, t0, input.type === "start");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
