@@ -7,13 +7,14 @@ import { createMicAnalyser } from "@/lib/voice-sphere/audio";
 import { isDegrading, llmAvailable, PROVIDER_TIMEOUT_MS, sttProvider } from "@/lib/voice/chain";
 import { safeCaption } from "@/lib/voice/caption";
 import { canonicalText, isLlmAsk, validateUnderstood, type Understood } from "@/lib/voice/understand";
+import { rmsOf, vadInit, vadStep } from "@/lib/voice/vad";
 import { listenBrowser, listenSarvam, VoiceError, type Capture } from "./voice/listen";
 import { playbackAnalyser, primeAudio, resetPace, Speaker, speakSlower, type SpeakTiming } from "./voice/speaker";
 import { degradeProvider, getChain } from "./voice/status";
 
 export type Item =
   | { id: number; who: "user"; text: string; via: "text" | "voice" }
-  | { id: number; who: "app"; reply: Reply; batch: number };
+  | { id: number; who: "app"; reply: Reply; batch: number; cut?: boolean };
 export type AppItem = Extract<Item, { who: "app" }>;
 
 /** thinking: working on a reply (shown only after THINK_SHOW_MS). speaking: Sakshi talks. listening: the mic is open, or typing is awaited. */
@@ -80,6 +81,10 @@ export function useConversation() {
   const micNow = useRef<Mic | null>(null);
   const listenFn = useRef<() => void>(() => {});
   const farewell = useRef<(() => void) | null>(null);
+  /** Barge-in: the detector loop and the standby recording while Sakshi speaks (Phase 4.1 A2.7). */
+  const watch = useRef<ReturnType<typeof setInterval> | null>(null);
+  const standby = useRef<Capture | null>(null);
+  const interruptFn = useRef<(voice: boolean) => void>(() => {});
 
   const setTurn = (t: TurnState) => {
     turnRef.current = t;
@@ -97,6 +102,37 @@ export function useConversation() {
     capture.current.abort();
     capture.current = null;
     setInterim("");
+  };
+
+  const stopWatch = (keepStandby = false) => {
+    if (watch.current) clearInterval(watch.current);
+    watch.current = null;
+    if (!keepStandby) standby.current?.abort();
+    if (!keepStandby) standby.current = null;
+  };
+
+  /** While Sakshi speaks: a voice-activity detector on the open mic. Headphones keep her out of it. */
+  const startWatch = (my: number) => {
+    stopWatch();
+    const m = micNow.current;
+    const health = getChain().health as { bargeIn?: boolean } | null;
+    if (!m?.analyser || health?.bargeIn === false || inputRef.current !== "voice" || mutedRef.current || !live.current) return;
+    // Sarvam: record from now, so the user's first words survive as pre-roll.
+    if (sttProvider(getChain()) === "sarvam") standby.current = listenSarvam(m.stream, m.analyser, { standby: true });
+    standby.current?.result.catch(() => {});
+    const buf = new Float32Array(m.analyser.fftSize);
+    let vs = vadInit();
+    let last = performance.now();
+    watch.current = setInterval(() => {
+      if (my !== token.current) return stopWatch();
+      m.analyser!.getFloatTimeDomainData(buf);
+      const now = performance.now();
+      const since = now - (speaker.current?.sentenceStartedAt ?? 0);
+      const r = vadStep(vs, rmsOf(buf), now - last, since);
+      vs = r.state;
+      last = now;
+      if (r.fire) interruptFn.current(true);
+    }, 30);
   };
 
   const stopMic = () => {
@@ -137,6 +173,7 @@ export function useConversation() {
       if (my !== token.current) return;
       setTurn("speaking");
       setAnalyser(st.provider === "elevenlabs" ? playbackAnalyser() : null);
+      startWatch(my);
       if (DEV) {
         Object.assign(t, { tts: st.provider, ttsFirstByteMs: st.ttsFirstByteMs, toFirstAudioMs: Math.round(performance.now() - t0) });
         console.info("[voice turn]", t);
@@ -146,6 +183,7 @@ export function useConversation() {
     });
     clearTimeout(think);
     if (my !== token.current) return;
+    stopWatch();
     setListened(true);
     // After the goodbye the call ends; the mic is not reopened.
     if (replies.some((r) => r.endCall)) {
@@ -232,7 +270,7 @@ export function useConversation() {
     return mic.current;
   };
 
-  const listen = async () => {
+  const listen = async (existing?: Capture) => {
     const my = ++token.current;
     // The first listen waits on the permission prompt. Rest meanwhile; if nobody answers in 8 s, type instead
     // (a later "allow" still works: the call bar mic switches back to voice).
@@ -251,7 +289,8 @@ export function useConversation() {
     setTurn("listening");
     setInterim("");
     setAnalyser(m.analyser);
-    const cap = prov === "sarvam" ? listenSarvam(m.stream, m.analyser) : listenBrowser((x) => my === token.current && setInterim(safeCaption(x)));
+    const cap =
+      existing ?? (prov === "sarvam" ? listenSarvam(m.stream, m.analyser) : listenBrowser((x) => my === token.current && setInterim(safeCaption(x))));
     capture.current = cap;
     try {
       const heard = await cap.result;
@@ -299,6 +338,7 @@ export function useConversation() {
   }, []);
 
   const endCall = useCallback(() => {
+    stopWatch();
     live.current = false;
     token.current++;
     speaker.current?.stop();
@@ -311,14 +351,41 @@ export function useConversation() {
   }, []);
 
   /** Tap on the sphere or "बोलना रोकें": stop Sakshi at once and listen. */
-  const bargeIn = useCallback(() => {
+  /**
+   * Interrupt Sakshi (a tap on the sphere, "बोलना रोकें", or the user's voice): fade her out, cancel the
+   * queued sentences, mark her line cut with "…", and listen against the question that was pending.
+   */
+  const interrupt = (voice: boolean) => {
     if (!live.current) return;
+    const keep = voice ? standby.current : null;
+    stopWatch(!!keep);
+    standby.current = null;
     token.current++;
-    speaker.current?.stop();
+    speaker.current?.stop(true);
     setAnalyser(null);
-    if (inputRef.current === "text" || mutedRef.current) return setTurn(inputRef.current === "text" ? "listening" : "idle");
+    const b = batchRef.current;
+    setItems((xs) => {
+      const i = xs.findLastIndex((x) => x.who === "app" && x.batch === b);
+      if (i < 0) return xs;
+      const ys = xs.slice();
+      ys[i] = { ...(ys[i] as AppItem), cut: true };
+      return ys;
+    });
+    if (inputRef.current === "text" || mutedRef.current) {
+      keep?.abort();
+      return setTurn(inputRef.current === "text" ? "listening" : "idle");
+    }
+    if (keep) {
+      keep.activate?.();
+      return void listen(keep);
+    }
     listenFn.current();
-  }, []);
+  };
+  useEffect(() => {
+    interruptFn.current = interrupt;
+  });
+
+  const bargeIn = useCallback(() => interruptFn.current(false), []);
 
   /** The call bar mic (tap to talk): finish the turn if listening, barge in if speaking, else listen. */
   const tapMic = useCallback(() => {

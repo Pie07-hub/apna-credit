@@ -148,7 +148,11 @@ function AgentLine({ item, subtitles, actions }: { item: AppItem; subtitles: boo
         <SphereStill size={30} state="speaking" background="#FFFFFF" className="mt-0.5" />
         <div>
           <div className="text-[14px] font-semibold text-primary">{AGENT}</div>
-          <div className="text-[17px] leading-snug">{reply.display}</div>
+          <div className="text-[17px] leading-snug">
+            {reply.display}
+            {/* Interrupted mid-sentence (barge-in). */}
+            {item.cut && <span aria-label="बीच में रोका">…</span>}
+          </div>
           {subtitles && <div className="mt-0.5 text-[14px] leading-snug text-ink-3">{reply.en}</div>}
         </div>
       </div>

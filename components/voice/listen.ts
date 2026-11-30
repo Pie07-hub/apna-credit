@@ -29,6 +29,8 @@ export class VoiceError extends Error {
 
 export interface Capture {
   result: Promise<Heard>;
+  /** Standby recordings only: the user started talking over Sakshi; count from now. */
+  activate?: () => void;
   /** End the turn now and use what was heard. */
   finish(): void;
   /** Drop the turn (mute, barge-in, end call). result resolves with empty text. */
@@ -150,7 +152,11 @@ function pickMime(): string | undefined {
   return undefined;
 }
 
-export function listenSarvam(stream: MediaStream, analyser: AnalyserNode | null): Capture {
+/**
+ * standby: record while Sakshi speaks, without ending on silence, so a barge-in keeps the user's first
+ * words (pre-roll). activate() turns it into a normal turn. Recordings stay under Sarvam's 30 s limit.
+ */
+export function listenSarvam(stream: MediaStream, analyser: AnalyserNode | null, opts: { standby?: boolean } = {}): Capture {
   const mime = pickMime();
   let rec: MediaRecorder;
   try {
@@ -163,7 +169,9 @@ export function listenSarvam(stream: MediaStream, analyser: AnalyserNode | null)
   let stopped = false;
   let speechMs = 0;
   let quietSince = 0;
-  const startAt = Date.now();
+  let armed = !opts.standby;
+  let startAt = Date.now();
+  const recStart = Date.now();
   const buf = analyser ? new Float32Array(analyser.fftSize) : null;
 
   const stop = () => {
@@ -175,6 +183,8 @@ export function listenSarvam(stream: MediaStream, analyser: AnalyserNode | null)
 
   const tick = setInterval(() => {
     const now = Date.now();
+    if (now - recStart >= 25_000) return stop();
+    if (!armed) return;
     if (now - startAt >= MAX_TURN_MS) return stop();
     if (!analyser || !buf) return;
     analyser.getFloatTimeDomainData(buf);
@@ -215,6 +225,12 @@ export function listenSarvam(stream: MediaStream, analyser: AnalyserNode | null)
   rec.start(250);
   return {
     result,
+    activate: () => {
+      armed = true;
+      startAt = Date.now();
+      // The detector already heard about 250 ms of speech.
+      speechMs = Math.max(speechMs, MIN_SPEECH_MS);
+    },
     finish: stop,
     abort: () => {
       aborted = true;

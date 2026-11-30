@@ -19,6 +19,8 @@ export interface ServerEnv {
   llmProvider: "none" | "sarvam";
   sarvamLlmModel: string;
   logTranscripts: boolean;
+  /** Voice barge-in while Sakshi speaks (BARGE_IN, default on). A tap always works. */
+  bargeIn: boolean;
 }
 
 export const SPEED_DEFAULT = 0.94;
@@ -43,6 +45,7 @@ export function readEnv(): ServerEnv {
     llmProvider: val("LLM_PROVIDER")?.toLowerCase() === "sarvam" ? "sarvam" : "none",
     sarvamLlmModel: val("SARVAM_LLM_MODEL") ?? "sarvam-105b-conversations",
     logTranscripts: val("LOG_TRANSCRIPTS")?.toLowerCase() === "true",
+    bargeIn: val("BARGE_IN")?.toLowerCase() !== "false",
   };
 }
 
@@ -51,6 +54,7 @@ export type KeyStatus = "configured" | "key not set";
 export interface HealthBody {
   ok: true;
   demoMode: boolean;
+  bargeIn: boolean;
   providers: {
     stt: "sarvam" | "browser";
     tts: "elevenlabs" | "browser";
@@ -67,6 +71,7 @@ export function health(env: ServerEnv = readEnv()): HealthBody {
   return {
     ok: true,
     demoMode: env.demoMode,
+    bargeIn: env.bargeIn,
     providers: {
       stt: sarvam ? "sarvam" : "browser",
       tts: eleven ? "elevenlabs" : "browser",

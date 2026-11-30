@@ -23,6 +23,14 @@ export interface SpeakTiming {
 
 /** A short breath between sentences (Phase 4 A1). Never before the first, so first audio is not delayed. */
 export const SENTENCE_GAP_MS = 200;
+/**
+ * Silence before the first sentence of a reply (Phase 4.1 A2.6). ElevenLabs starts speaking about 50 ms
+ * into the file, so an output that is still waking (AudioContext resume, Bluetooth headphones) clipped
+ * the start of "नमस्ते". We wait for the context to run, then leave this much room.
+ */
+export const LEAD_MS = 150;
+/** Fade on interruption, so she stops at once without a click. */
+const FADE_MS = 60;
 const CACHE_MAX = 40;
 const cache = new Map<string, Promise<Blob>>();
 
@@ -64,7 +72,7 @@ export function resetPace() {
   slowerSteps = 0;
 }
 
-function fetchAudio(text: string, onFirstByte?: (ms: number) => void): Promise<Blob> {
+function fetchAudio(text: string, onFirstByte?: (ms: number) => void, signal?: AbortSignal): Promise<Blob> {
   const hit = cache.get(text);
   if (hit) {
     onFirstByte?.(0);
@@ -80,9 +88,10 @@ function fetchAudio(text: string, onFirstByte?: (ms: number) => void): Promise<B
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text, slower: slowerSteps }),
-        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(PROVIDER_TIMEOUT_MS)]) : AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       });
     } catch (e) {
+      if (signal?.aborted) throw new TtsFailed("cancelled");
       throw new TtsFailed(e instanceof Error && e.name === "TimeoutError" ? "timeout" : "network");
     }
     if (!res.ok) throw new TtsFailed(String(res.status));
@@ -102,16 +111,46 @@ export function prefetchSpeech(text: string) {
   if (first) fetchAudio(first).catch(() => {});
 }
 
+/** Wait until the audio output is really running (it may still be resuming after the tap). */
+async function outputReady() {
+  if (!ctx || ctx.state === "running") return;
+  try {
+    await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 500))]);
+  } catch {}
+}
+
 export class Speaker {
   private token = 0;
   private wake: (() => void) | null = null;
+  private abort: AbortController | null = null;
+  /** When the current sentence started playing (for the barge-in detector's ignore window). */
+  sentenceStartedAt = 0;
 
-  /** Stop at once (barge-in, mute, end call). */
-  stop() {
+  /** Stop (barge-in, mute, end call). With fade, the voice ramps down over 60 ms instead of cutting. */
+  stop(fade = false) {
     this.token++;
+    this.abort?.abort();
+    this.abort = null;
     if (audioEl) {
-      audioEl.pause();
-      audioEl.removeAttribute("src");
+      const a = audioEl;
+      if (fade && !a.paused) {
+        const v0 = a.volume;
+        const t0 = performance.now();
+        const step = () => {
+          const k = Math.min(1, (performance.now() - t0) / FADE_MS);
+          a.volume = v0 * (1 - k);
+          if (k < 1) requestAnimationFrame(step);
+          else {
+            a.pause();
+            a.removeAttribute("src");
+            a.volume = v0;
+          }
+        };
+        requestAnimationFrame(step);
+      } else {
+        a.pause();
+        a.removeAttribute("src");
+      }
     }
     if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
     this.wake?.();
@@ -141,8 +180,10 @@ export class Speaker {
     }
 
     if (ttsProvider(getChain()) === "elevenlabs" && audioEl) {
-      // Request every chunk now: sentence 1 plays while the rest downloads.
-      const pending = chunks.map((c, i) => fetchAudio(c, i === 0 ? (ms) => (timing.ttsFirstByteMs = ms) : undefined));
+      // Request every chunk now: sentence 1 plays while the rest downloads. An interruption cancels them.
+      this.abort = new AbortController();
+      const sig = this.abort.signal;
+      const pending = chunks.map((c, i) => fetchAudio(c, i === 0 ? (ms) => (timing.ttsFirstByteMs = ms) : undefined, sig));
       pending.forEach((p) => p.catch(() => {}));
       let i = 0;
       try {
@@ -150,14 +191,20 @@ export class Speaker {
           const blob = await pending[i];
           if (!live()) return timing;
           if (i > 0) await this.sleep(SENTENCE_GAP_MS, my);
+          else {
+            await outputReady();
+            await this.sleep(LEAD_MS, my);
+          }
           if (!live()) return timing;
           start("elevenlabs");
+          this.sentenceStartedAt = performance.now();
           await this.playBlob(blob, my);
           if (!live()) return timing;
         }
         return timing;
       } catch (e) {
         const reason = e instanceof TtsFailed ? e.message : "play failed";
+        if (reason === "cancelled" || !live()) return timing;
         if (reason === "503" || isDegrading(Number(reason)) || reason === "timeout" || reason === "network") degradeProvider("elevenlabs", reason);
         if (!live()) return timing;
         chunks = chunks.slice(i);
@@ -170,6 +217,7 @@ export class Speaker {
         if (i > 0) await this.sleep(SENTENCE_GAP_MS, my);
         if (!live()) return timing;
         start("browser");
+        this.sentenceStartedAt = performance.now();
         await this.utter(s, voice, my);
       }
       return timing;
@@ -177,6 +225,7 @@ export class Speaker {
 
     // Text only: hold the caption for about reading time.
     start("none");
+    this.sentenceStartedAt = performance.now();
     await this.sleep(speakMs(display), my);
     return timing;
   }
@@ -201,7 +250,7 @@ export class Speaker {
       };
       a.src = url;
       if (my !== this.token) return done();
-      void ctx?.resume();
+      a.volume = 1;
       a.play().catch(() => {
         a.onended = a.onerror = null;
         URL.revokeObjectURL(url);

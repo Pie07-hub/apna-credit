@@ -55,7 +55,7 @@ export function CallView(p: CallProps) {
   if (turn !== "thinking" && cards.some((c) => c.type === "readBack")) {
     return (
       <Stage turn={turn}>
-        <MiniHeader turn={turn} since={p.since} />
+        <MiniHeader turn={turn} since={p.since} onStop={conv.bargeIn} />
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
           {/* The card first: what to check and the buttons stay on screen while Sakshi reads it out. */}
           <div className="pt-3">
@@ -77,7 +77,7 @@ export function CallView(p: CallProps) {
   if (turn !== "thinking" && cards.some((c) => RESULT_CARDS.has(c.type))) {
     return (
       <Stage turn={turn}>
-        <MiniHeader turn={turn} since={p.since} />
+        <MiniHeader turn={turn} since={p.since} onStop={conv.bargeIn} />
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-4 pt-4">
           {cards.map((c, i) => (
             <CardView key={i} card={c} subtitles={p.subtitles} actions={actionsFor(p, true)} />
@@ -188,11 +188,20 @@ function Stage({ children, turn }: { children: React.ReactNode; turn: TurnState 
   );
 }
 
-function MiniHeader({ turn, since }: { turn: TurnState; since: number }) {
+function MiniHeader({ turn, since, onStop }: { turn: TurnState; since: number; onStop: () => void }) {
   const st = sphereState(turn);
   return (
     <header className="flex items-center gap-3 px-5 pt-4">
-      <SphereStill size={48} state={st} background="#E6DDFB" />
+      {/* Tapping the sphere interrupts her on every screen (A2.7). */}
+      <button
+        type="button"
+        onClick={turn === "speaking" ? onStop : undefined}
+        aria-label={turn === "speaking" ? "बोलना रोकें" : AGENT}
+        tabIndex={turn === "speaking" ? 0 : -1}
+        className="grid size-12 shrink-0 place-items-center rounded-full"
+      >
+        <SphereStill size={48} state={st} background="#E6DDFB" />
+      </button>
       <div className="flex-1 leading-tight">
         <AgentName size={17} />
         <div className="text-[14px]" style={{ color: STATUS_COLOR[st] }} role="status">
