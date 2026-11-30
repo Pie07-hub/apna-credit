@@ -127,11 +127,12 @@ export function useConversation() {
     standby.current?.result.catch(() => {});
     const buf = new Float32Array(m.analyser.fftSize);
     let vs = vadInit();
-    let last = performance.now();
+    let last = 0;
     watch.current = setInterval(() => {
       if (my !== token.current) return stopWatch();
       m.analyser!.getFloatTimeDomainData(buf);
       const now = performance.now();
+      last ||= now;
       const since = now - (speaker.current?.sentenceStartedAt ?? 0);
       const r = vadStep(vs, rmsOf(buf), now - last, since);
       vs = r.state;
