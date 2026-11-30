@@ -1,36 +1,114 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Apna Credit
 
-## Getting Started
+Apna Credit is a Hindi-first voice helper for small shopkeepers and street vendors. You talk to Sakshi, its AI loan expert, the way you would on a phone call. She works out what a loan really costs per ₹100 a year, whether the instalments fit your daily earnings, and the cheapest safe formal option to ask a bank about, such as a loan against an FD, a bank gold loan or a Mudra or SVANidhi loan. **Apna Credit never lends money.** It never applies on your behalf and never promises approval.
 
-First, run the development server:
+**बोलकर जानिए: loan का असली खर्च, हाथ तंग तो नहीं होगा, और सबसे सस्ता सही रास्ता।**
+
+Built for Scaler x Wispr Flow Build Out Loud, Round 2 (27 to 30 Nov 2026). Theme: livelihoods and small business.
+
+## Quick start (about 60 seconds)
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone https://github.com/Pie07-hub/apna-credit.git
+cd apna-credit
+docker compose up --build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. No `.env` file is needed.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- **With no keys** the whole app works on browser speech: Chrome or Edge listen through the Web Speech API (hi-IN) and speak with a Hindi browser voice. Other browsers can type. The pill on Home says "Browser आवाज़".
+- **With keys** (server side only) Sarvam Saaras v4 listens and ElevenLabs speaks as Sakshi. The pill says "आवाज़: Sarvam + ElevenLabs". If a provider fails during a call, the app falls back to the browser and the pill says so.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Without Docker: `npm ci && npm run dev` (Node 24).
 
-## Learn More
+## Try this
 
-To learn more about Next.js, take a look at the following resources:
+1. **Demo, no mic:** tap "डेमो वीडियो देखें". Ramesh's loan from Pappu bhai sounds like "दस सैकड़ा" but costs about ₹70 per ₹100 a year; then an app's offer is checked and a cheaper Mudra Shishu loan is found. Every number comes from the engine, not from a language model.
+2. **Your own call:** tap the call button, allow the mic, and say "मुझे एक पुराने loan के बारे में बात करनी है", then "पप्पू भाई से बीस हज़ार लिए थे, रोज़ दो सौ बीस देता हूँ, बासठ दिन दे चुका हूँ".
+3. **Talk over her:** with headphones, start speaking while Sakshi talks and she stops to listen. Tapping the sphere always stops her.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Environment variables
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+All optional. Copy `.env.example` to `.env.local` (never commit it). Keys are read only on the server, at request time; none reaches the browser.
 
-## Deploy on Vercel
+| Name | Required? | Default | What it does |
+|---|---|---|---|
+| `SARVAM_API_KEY` | No | (empty) | Sarvam Saaras v4 speech-to-text, and the Sarvam LLM helper when `LLM_PROVIDER=sarvam` |
+| `LLM_PROVIDER` | No | `none` | `sarvam` turns on the optional understanding helper (`/api/understand`), used only when the rules miss |
+| `SARVAM_LLM_MODEL` | No | `sarvam-105b-conversations` | Model for the helper. It only classifies and extracts; it never writes Sakshi's words |
+| `ELEVENLABS_API_KEY` | No | (empty) | ElevenLabs text-to-speech. Give the key the `voices_read` permission so the voice's own settings are kept |
+| `ELEVENLABS_VOICE_ID` | No | (empty) | The ElevenLabs voice for Sakshi |
+| `ELEVENLABS_MODEL_ID` | No | `eleven_flash_v2_5` | ElevenLabs model |
+| `ELEVENLABS_SPEED` | No | `0.94` | Speaking speed, clamped to 0.88 to 1.0 |
+| `BARGE_IN` | No | `true` | Interrupt Sakshi by talking over her (best with headphones). `false` leaves only the tap |
+| `DEMO_MODE` | No | `true` | Reported by `/api/health` |
+| `LOG_TRANSCRIPTS` | No | `false` | `true` logs speech-to-text results on the server, for local debugging only |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+`/api/health` reports only whether each provider is configured, never a key.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Tests
+
+```bash
+npm test                                      # Vitest: engine, parser, conversation, routes
+npx tsc --noEmit                              # types
+npm run lint                                  # ESLint
+npm run secrets-check                         # no keys in tracked files
+docker compose --profile test run --rm test   # the same tests inside Docker
+```
+
+The tests replay real test calls (for example "हाँ, मेरे पास है दोनों।" or a question about Mudra in the middle of the earnings question) and the full 34-line demo.
+
+## How the voice works
+
+```mermaid
+flowchart LR
+  U((User)) -->|speech| STT{Speech to text}
+  STT -->|key set| SV[Sarvam Saaras v4]
+  STT -->|no key or failure| WS[Browser Web Speech hi-IN]
+  STT -->|no mic| TX[Text box and chips]
+  SV --> R[Rules: lib/nlu and lib/dialogue]
+  WS --> R
+  TX --> R
+  R -->|rules missed| LLM[Sarvam LLM helper: classify and extract, validated]
+  LLM --> R
+  R --> E[Engine: lib/finance and lib/recommend]
+  E --> T[Templates: every word Sakshi says]
+  T --> TTS{Text to speech}
+  TTS -->|key set| EL[ElevenLabs]
+  TTS -->|no key or failure| BS[Browser speechSynthesis]
+  TTS -->|no Hindi voice| CAP[Captions only]
+```
+
+- The conversation runs in the browser as a pure reducer. Server routes exist only to keep keys secret.
+- A provider that answers 401, 402, 403, 429 or 5xx, or takes over 6 seconds, is dropped for the rest of the call and the next one takes over.
+- Every number Sakshi says is checked against the engine's output before it is spoken.
+
+## Privacy
+
+- No audio is stored anywhere. A recording is sent once for transcription and dropped.
+- Transcripts stay in the browser for the current call only. Server logging of transcripts is off by default.
+- Sakshi never asks for Aadhaar, PAN, OTP, card or bank account numbers. If one is said, it is removed from captions and the session.
+
+## Data sources
+
+Every rate is a **sample** for comparison, not a quote: "सैंपल रेट, बैंक से पक्का करें". Sources and check dates live in `data/options.json` and `data/schemes.json`.
+
+| Option | Sample rate (per ₹100 a year) | Source | Last checked |
+|---|---|---|---|
+| Loan against FD | 7.25 (SBI deposit rate 6.25 + 1) | [SBI loan against FD](https://sbi.co.in/web/yono/loan-against-fixed-deposit) | 2026-11-29 |
+| Mudra Shishu, Kishore | 9 to 12 | [Mudra](https://www.mudra.org.in/) | 2026-11-28 |
+| PM SVANidhi | 12, with 7 interest subsidy on timely repayment | [PM SVANidhi](https://pmsvanidhi.mohua.gov.in/) | 2026-11-28 |
+| Bank gold loan | 9 to 10; loan-to-value 85 / 80 / 75 percent by size | [RBI gold and silver lending directions, 2025](https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12859) | 2026-11-29 |
+| Bank or NBFC unsecured | 10 to 15 | [SBI personal loan rates](https://sbi.co.in/web/interest-rates/interest-rates/loan-schemes-interest-rates/personal-loans-schemes) | 2026-11-29 |
+| Government schemes (8) | Limits and facts only | Official scheme portals, listed per scheme | 2026-11-29 |
+
+## Limits
+
+- Hindi and Hinglish only.
+- One running loan and one offer per conversation.
+- Sample rates, not live quotes.
+- Not a lender, and not a replacement for a bank or a credit counsellor.
+
+## Licence
+
+MIT. Copyright (c) 2026 Payash Gaur. See `LICENSE`.
