@@ -162,3 +162,23 @@ describe("A6: copy transcript text", () => {
     expect(t).toBe("आप (voice): पुराना लोन\nसाक्षी: कितने पैसे लिए थे?\n\nTimings (ms) per turn:\n1. stt=sarvam sttMs=300 tts=elevenlabs toFirstAudioMs=420");
   });
 });
+
+describe("A2.2: the LLM fallback understands, the templates speak", () => {
+  const door = () => step(newSession(), { type: "start", consented: true }).session;
+  it("small talk the rules missed is answered by our own line", () => {
+    const s = door();
+    const t = canonicalText("door", validateUnderstood({ intent: "small_talk", smallTalk: "how_are_you" }))!;
+    expect(step(s, { type: "text", text: t }).replies[0].display.startsWith("मैं ठीक हूँ, धन्यवाद!")).toBe(true);
+  });
+  it("a product question is answered from our data", () => {
+    const t = canonicalText("door", validateUnderstood({ intent: "product_question", topic: "fd" }))!;
+    expect(step(door(), { type: "text", text: t }).replies[0].display).toContain("FD पर लोन");
+  });
+  it("assets, period and history are validated, then read by the rules", () => {
+    expect(validateUnderstood({ assets: ["gold", "car", "fd"], period: "yearly", history: "late" })).toEqual({ assets: ["gold", "fd"], history: "late" });
+    expect(canonicalText("assets", { assets: ["gold", "fd"] })).toBe("सोना और FD है");
+    expect(canonicalText("assets", { assets: [] })).toBe("कुछ नहीं");
+    expect(canonicalText("profile.period", { period: "monthly" })).toBe("महीने का");
+    expect(canonicalText("profile.dailyEarnings", { amount: 30000, period: "monthly" })).toBe("महीने की कमाई ₹30000");
+  });
+});

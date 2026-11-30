@@ -1,14 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { newSession, step, type Ask, type Input, type Reply, type Session, type StepResult } from "@/lib/dialogue";
+import { answerType, newSession, step, type Ask, type Input, type Reply, type Session, type StepResult } from "@/lib/dialogue";
 import { formatINR } from "@/lib/finance";
 import { createMicAnalyser } from "@/lib/voice-sphere/audio";
 import { isDegrading, llmAvailable, PROVIDER_TIMEOUT_MS, sttProvider } from "@/lib/voice/chain";
 import { safeCaption } from "@/lib/voice/caption";
 import { canonicalText, isLlmAsk, validateUnderstood, type Understood } from "@/lib/voice/understand";
 import { listenBrowser, listenSarvam, VoiceError, type Capture } from "./voice/listen";
-import { playbackAnalyser, primeAudio, Speaker, type SpeakTiming } from "./voice/speaker";
+import { playbackAnalyser, primeAudio, resetPace, Speaker, speakSlower, type SpeakTiming } from "./voice/speaker";
 import { degradeProvider, getChain } from "./voice/status";
 
 export type Item =
@@ -128,6 +128,7 @@ export function useConversation() {
 
   const speakReplies = async (replies: Reply[], my: number, t: TurnTiming, t0: number) => {
     if (!replies.length) return afterSpeaking();
+    if (replies.some((r) => r.slower)) speakSlower();
     const think = setTimeout(() => my === token.current && setTurn("thinking"), THINK_SHOW_MS);
     const speak = replies.map((r) => r.speak).join(" ");
     const display = replies.map((r) => r.display).join(" ");
@@ -187,7 +188,7 @@ export function useConversation() {
     if (res.missed && input.type === "text" && input.text.trim() && isLlmAsk(res.missed) && llmAvailable(getChain())) {
       const think = setTimeout(() => my === token.current && setTurn("thinking"), THINK_SHOW_MS);
       const u0 = performance.now();
-      const u = await understandRemote(input.text, res.missed);
+      const u = await understandRemote(input.text, res.missed, prev);
       clearTimeout(think);
       t.understandMs = Math.round(performance.now() - u0);
       if (my !== token.current) return;
@@ -287,6 +288,7 @@ export function useConversation() {
   const startCall = useCallback((input: Extract<Input, { type: "start" }>) => {
     live.current = true;
     misses.current = 0;
+    resetPace();
     primeAudio();
     stopMic();
     const voiceIn = sttProvider(getChain()) !== "text" && !!navigator.mediaDevices?.getUserMedia;
@@ -398,12 +400,16 @@ export function useConversation() {
 export type Conversation = ReturnType<typeof useConversation>;
 
 /** /api/understand with the 6 s budget. Degrades the helper on auth, quota and server errors. */
-async function understandRemote(text: string, ask: Ask): Promise<Understood | null> {
+async function understandRemote(text: string, ask: Ask, s: Session): Promise<Understood | null> {
   try {
+    // Context (Phase 4.1 A2.2): the question asked, its answer type, the last two user turns, pending values.
+    const question = s.last?.map((r) => r.display).join(" ");
+    const history = s.history.filter((t) => t.who === "user").slice(-2).map((t) => t.display);
+    const pending = s.pendingAmounts as Record<string, number> | undefined;
     const res = await fetch("/api/understand", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, expectedSlots: [ask] }),
+      body: JSON.stringify({ text, expectedSlots: [ask], question, answerType: answerType(ask), history, pending }),
       signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     });
     if (!res.ok) {

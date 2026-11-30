@@ -3,7 +3,7 @@
 // (401/402/429/5xx degrade that provider), with a generic body that never echoes upstream text.
 
 import "server-only";
-import { parseModelJson, UNDERSTAND_SCHEMA, understandPrompt, validateUnderstood, type Understood } from "../voice/understand";
+import { parseModelJson, UNDERSTAND_SCHEMA, understandPrompt, validateUnderstood, type UnderstandContext, type Understood } from "../voice/understand";
 import type { ServerEnv } from "./env";
 
 export const UPSTREAM_TIMEOUT_MS = 6000;
@@ -118,7 +118,7 @@ export async function elevenTts(env: ServerEnv, text: string): Promise<Response>
 }
 
 /** Sarvam-105B as a field extractor: temperature 0, JSON schema, and every field checked in code. */
-export async function sarvamUnderstand(env: ServerEnv, text: string, ask: string): Promise<Understood> {
+export async function sarvamUnderstand(env: ServerEnv, text: string, ask: string, ctx: UnderstandContext = {}): Promise<Understood> {
   const res = await call("llm", "https://api.sarvam.ai/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -131,7 +131,7 @@ export async function sarvamUnderstand(env: ServerEnv, text: string, ask: string
       temperature: 0,
       max_tokens: 200,
       messages: [
-        { role: "system", content: understandPrompt(ask) },
+        { role: "system", content: understandPrompt(ask, ctx) },
         { role: "user", content: text },
       ],
       response_format: { type: "json_schema", json_schema: { name: "slots", schema: UNDERSTAND_SCHEMA, strict: false } },

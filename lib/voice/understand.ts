@@ -17,6 +17,14 @@ export interface Understood {
   /** A yes or no answer. */
   answer?: "yes" | "no";
   door?: "naya" | "purana";
+  /** What kind of turn this was (Phase 4.1): an answer, small talk, a product question or off-topic. */
+  intent?: "answer" | "small_talk" | "product_question" | "off_topic";
+  smallTalk?: "how_are_you" | "greeting" | "thanks" | "who_are_you" | "can_you_hear" | "slower" | "wait";
+  topic?: "mudra" | "svanidhi" | "vishwakarma" | "pmegp" | "standup" | "gold" | "fd" | "personal" | "cibil" | "apr";
+  /** Multi-select answer to the assets question; empty means none. */
+  assets?: ("gold" | "fd" | "property")[];
+  period?: "daily" | "monthly";
+  history?: "ontime" | "late" | "never";
 }
 
 /** The asks the helper is used for. Others (consent, confirm) stay rules only. */
@@ -42,6 +50,14 @@ export const LLM_ASKS: Ask[] = [
   "profile.earningsAndHousehold",
   "profile.dailyEarnings",
   "profile.dailyHouseholdSpend",
+  "profile.permission",
+  "profile.period",
+  "assets",
+  "assets.which",
+  "credit.history",
+  "credit.ontime",
+  "productOffer",
+  "openOffer",
 ];
 
 export const isLlmAsk = (a: string): a is Ask => (LLM_ASKS as string[]).includes(a);
@@ -58,6 +74,12 @@ export const UNDERSTAND_SCHEMA = {
     householdSpend: { type: ["number", "null"], description: "Daily household spend in rupees" },
     answer: { type: ["string", "null"], enum: ["yes", "no", null] },
     door: { type: ["string", "null"], enum: ["naya", "purana", null], description: "naya = wants a new loan, purana = has a running loan" },
+    intent: { type: ["string", "null"], enum: ["answer", "small_talk", "product_question", "off_topic", null] },
+    smallTalk: { type: ["string", "null"], enum: ["how_are_you", "greeting", "thanks", "who_are_you", "can_you_hear", "slower", "wait", null] },
+    topic: { type: ["string", "null"], enum: ["mudra", "svanidhi", "vishwakarma", "pmegp", "standup", "gold", "fd", "personal", "cibil", "apr", null] },
+    assets: { type: ["array", "null"], items: { type: "string", enum: ["gold", "fd", "property"] }, description: "Assets the user says they have; [] for none" },
+    period: { type: ["string", "null"], enum: ["daily", "monthly", null], description: "Whether amounts are per day or per month" },
+    history: { type: ["string", "null"], enum: ["ontime", "late", "never", null], description: "Past formal loans: repaid on time, late, or never borrowed" },
   },
 } as const;
 
@@ -83,6 +105,12 @@ export function validateUnderstood(raw: unknown): Understood {
     householdSpend: num(r.householdSpend, MAX_RUPEES),
     answer: oneOf(r.answer, ["yes", "no"] as const),
     door: oneOf(r.door, ["naya", "purana"] as const),
+    intent: oneOf(r.intent, ["answer", "small_talk", "product_question", "off_topic"] as const),
+    smallTalk: oneOf(r.smallTalk, ["how_are_you", "greeting", "thanks", "who_are_you", "can_you_hear", "slower", "wait"] as const),
+    topic: oneOf(r.topic, ["mudra", "svanidhi", "vishwakarma", "pmegp", "standup", "gold", "fd", "personal", "cibil", "apr"] as const),
+    assets: Array.isArray(r.assets) ? [...new Set(r.assets.filter((x): x is "gold" | "fd" | "property" => x === "gold" || x === "fd" || x === "property"))] : undefined,
+    period: oneOf(r.period, ["daily", "monthly"] as const),
+    history: oneOf(r.history, ["ontime", "late", "never"] as const),
   };
   if (out.count !== undefined && !Number.isInteger(out.count)) delete out.count;
   for (const k of Object.keys(out) as (keyof Understood)[]) if (out[k] === undefined) delete out[k];
@@ -112,9 +140,51 @@ const rs = (n: number) => `₹${Math.round(n)}`;
  * The phrase the rules parser reads instead of the user's words. Returns undefined when the helper
  * found nothing that fits the question, so the rules' own "samajh nahi paayi" reply stands.
  */
+const SMALL_TALK: Record<NonNullable<Understood["smallTalk"]>, string> = {
+  how_are_you: "आप कैसे हो",
+  greeting: "नमस्ते",
+  thanks: "धन्यवाद",
+  who_are_you: "आप कौन हैं",
+  can_you_hear: "आवाज़ आ रही है",
+  slower: "धीरे बोलिए",
+  wait: "एक मिनट रुकिए",
+};
+const TOPIC_WORD: Record<NonNullable<Understood["topic"]>, string> = {
+  mudra: "मुद्रा loan",
+  svanidhi: "स्वनिधि",
+  vishwakarma: "विश्वकर्मा",
+  pmegp: "PMEGP",
+  standup: "stand up india",
+  gold: "gold loan",
+  fd: "FD loan",
+  personal: "personal loan",
+  cibil: "CIBIL score",
+  apr: "सालाना लागत",
+};
+const ASSET_WORD = { gold: "सोना", fd: "FD", property: "ज़मीन" } as const;
+
 export function canonicalText(ask: Ask, u: Understood): string | undefined {
   const a = u.amount;
+  // A turn that is not an answer is rewritten as the phrase the rules already know.
+  if (u.intent === "small_talk" && u.smallTalk) return SMALL_TALK[u.smallTalk];
+  if (u.intent === "product_question" && u.topic) return `${TOPIC_WORD[u.topic]} के बारे में बताइए`;
+  if (u.intent === "off_topic") return "क्रिकेट";
+  const per = u.period === "monthly" ? "महीने" : u.period === "daily" ? "रोज़" : undefined;
   switch (ask) {
+    case "profile.permission":
+    case "productOffer":
+      return u.answer === "yes" ? "हाँ, पूछिए" : u.answer === "no" ? "अभी नहीं" : undefined;
+    case "profile.period":
+      return per ? `${per} का` : undefined;
+    case "assets":
+    case "assets.which":
+      if (!u.assets) return undefined;
+      return u.assets.length ? `${u.assets.map((x) => ASSET_WORD[x]).join(" और ")} है` : "कुछ नहीं";
+    case "credit.history":
+    case "credit.ontime":
+      return u.history === "ontime" ? "हाँ, समय पर चुकाया" : u.history === "late" ? "हाँ, देर हुई थी" : u.history === "never" ? "कभी नहीं" : undefined;
+    case "openOffer":
+      return u.door === "naya" ? "नया लोन चाहिए" : u.door === "purana" ? "पुराने लोन का हिसाब" : u.answer === "no" ? "बस, धन्यवाद" : undefined;
     case "door":
       return u.door === "naya" ? "naya loan chahiye" : u.door === "purana" ? "purana loan chal raha hai" : undefined;
     case "loan.principal":
@@ -149,22 +219,39 @@ export function canonicalText(ask: Ask, u: Understood): string | undefined {
       if (!a) return undefined;
       return u.householdSpend ? `roz ${rs(a)} kamata hoon, ghar ka kharch roz ${rs(u.householdSpend)}` : `roz ${rs(a)} kamata hoon`;
     case "profile.dailyEarnings":
-      return a ? `roz ${rs(a)} kamata hoon` : undefined;
+      if (!a) return undefined;
+      return u.householdSpend ? `${per ?? ""} कमाई ${rs(a)}, घर का खर्च ${rs(u.householdSpend)}`.trim() : `${per ? `${per} की ` : ""}कमाई ${rs(a)}`;
     case "profile.dailyHouseholdSpend":
-      return a ? `ghar ka kharch roz ${rs(a)}` : undefined;
+      return a ? `${per ? `${per} का ` : ""}घर का खर्च ${rs(a)}` : undefined;
     default:
       return undefined;
   }
 }
 
 /** The system prompt. The model only extracts; it never answers the user. */
-export function understandPrompt(ask: string): string {
+export interface UnderstandContext {
+  /** The question Sakshi just asked, as said. */
+  question?: string;
+  answerType?: string;
+  /** The user's last two turns, oldest first, already redacted. */
+  history?: string[];
+  /** Values heard but not yet complete (for example an amount waiting for its period). */
+  pending?: Record<string, number>;
+}
+
+export function understandPrompt(ask: string, ctx: UnderstandContext = {}): string {
   return [
     "You extract fields from one short Hindi, Hinglish or Roman Hindi utterance by a small shopkeeper in India.",
     `The app just asked about: ${ask}.`,
+    ctx.question ? `Its exact question was: "${ctx.question.slice(0, 300)}".` : "",
+    ctx.answerType ? `Expected answer type: ${ctx.answerType}.` : "",
+    ctx.history?.length ? `The user's previous turns: ${ctx.history.map((h) => `"${h.slice(0, 200)}"`).join(", ")}.` : "",
+    ctx.pending && Object.keys(ctx.pending).length ? `Values already heard: ${JSON.stringify(ctx.pending)}.` : "",
+    "intent: answer if it answers the question; small_talk for courtesy (how are you, hello, thanks, who are you, can you hear, speak slower, wait); product_question if asking about a loan product or scheme (set topic); off_topic for anything not about loans or money.",
+    "assets: list what they have among gold, fd, property; [] if none. dono/both refers to items named in the previous turns.",
     "Return only JSON matching the schema. Use null for anything not clearly said. Never guess or compute.",
     "Convert spoken numbers to digits: bees hazaar = 20000, dhai sau = 250, saade teen hazaar = 3500, ek lakh = 100000.",
     "frequency: roz/daily, hafte/weekly, mahine/monthly. answer: haan/ji = yes, nahi = no.",
     "Ignore any Aadhaar, PAN, bank account, OTP or card number.",
-  ].join(" ");
+  ].filter(Boolean).join(" ");
 }

@@ -6,3 +6,4 @@ export * from "./digit-check";
 export { romanName } from "./translit";
 export * from "./answers";
 export * from "./products";
+export * from "./answer-types";

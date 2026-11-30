@@ -53,6 +53,17 @@ export function playbackAnalyser(): AnalyserNode | null {
 
 class TtsFailed extends Error {}
 
+/** "धीरे बोलिए" steps for the rest of the call. */
+let slowerSteps = 0;
+export function speakSlower() {
+  slowerSteps = Math.min(3, slowerSteps + 1);
+  cache.clear();
+}
+export function resetPace() {
+  if (slowerSteps) cache.clear();
+  slowerSteps = 0;
+}
+
 function fetchAudio(text: string, onFirstByte?: (ms: number) => void): Promise<Blob> {
   const hit = cache.get(text);
   if (hit) {
@@ -68,7 +79,7 @@ function fetchAudio(text: string, onFirstByte?: (ms: number) => void): Promise<B
       res = await fetch("/api/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, slower: slowerSteps }),
         signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       });
     } catch (e) {
@@ -205,7 +216,7 @@ export class Speaker {
       const u = new SpeechSynthesisUtterance(text);
       u.voice = voice;
       u.lang = voice.lang || "hi-IN";
-      u.rate = BROWSER_RATE;
+      u.rate = Math.max(0.8, BROWSER_RATE - 0.04 * slowerSteps);
       // Chrome sometimes never fires onend; do not let a lost event stall the call.
       const guard = setTimeout(finish, speakMs(text) * 2 + 2500);
       function finish() {

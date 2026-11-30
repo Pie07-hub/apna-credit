@@ -1,4 +1,4 @@
-import { keyNotSet, readEnv } from "@/lib/server/env";
+import { keyNotSet, readEnv, SPEED_MIN } from "@/lib/server/env";
 import { elevenTts, upstreamFailed } from "@/lib/server/providers";
 import { allow, clientIp, rateLimited } from "@/lib/server/ratelimit";
 
@@ -13,8 +13,12 @@ export async function POST(req: Request) {
   if (!allow("tts", clientIp(req))) return rateLimited();
 
   let text: unknown;
+  let slower = 0;
   try {
-    text = ((await req.json()) as { text?: unknown }).text;
+    const body = (await req.json()) as { text?: unknown; slower?: unknown };
+    text = body.text;
+    // "धीरे बोलिए": 0.04 slower per request, never below the floor (Phase 4.1 A2.3).
+    if (typeof body.slower === "number" && Number.isFinite(body.slower)) slower = Math.max(0, Math.min(5, Math.round(body.slower)));
   } catch {
     return Response.json({ error: "expected JSON { text }" }, { status: 400 });
   }
@@ -23,7 +27,7 @@ export async function POST(req: Request) {
 
   const t0 = performance.now();
   try {
-    const up = await elevenTts(env, text.trim());
+    const up = await elevenTts({ ...env, elevenLabsSpeed: Math.max(SPEED_MIN, env.elevenLabsSpeed - 0.04 * slower) }, text.trim());
     return new Response(up.body, {
       headers: {
         "Content-Type": "audio/mpeg",
