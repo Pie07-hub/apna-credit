@@ -5,6 +5,8 @@ import type { Door2Result } from "@/lib/dialogue";
 import { about, amt, approx, FREQ_HI, pct1, rate, UNIT_HI } from "./fmt";
 import { SampleTag } from "./Shell";
 
+const EN_UNIT = { daily: "days", weekly: "weeks", monthly: "months" } as const;
+
 /** Door 2: what the running loan really costs (the wow). Every value comes from the engine result. */
 export function Cost({ result, subtitles }: { result: Door2Result; subtitles: boolean }) {
   const [open, setOpen] = useState(false);
@@ -19,9 +21,17 @@ export function Cost({ result, subtitles }: { result: Door2Result; subtitles: bo
           <h2 id="cost-title" className="m-0 text-[19px] font-bold">
             {who} का लोन
           </h2>
+          {/* Phase 4.5: the flat figure is over the whole loan, so its period is said; never "सैकड़ा" or a year. */}
           <div className="text-[14px] text-ink-2">
-            सुनने में{" "}
-            <span className="num font-bold text-ink-4 line-through decoration-accent decoration-[3px]">{rate(cost.flatPer100Term)} सैकड़ा</span>
+            सुनने में:{" "}
+            <span className="num font-bold text-ink-4 line-through decoration-accent decoration-[3px]">
+              {cost.count} {UNIT_HI[cost.frequency]} में {Math.round(cost.flatPer100Term)}%
+            </span>
+            {subtitles && (
+              <span className="block text-[12px]">
+                Sounds like {Math.round(cost.flatPer100Term)}% over {cost.count} {EN_UNIT[cost.frequency]}
+              </span>
+            )}
           </div>
         </div>
         <div className="text-right leading-[1.05]">

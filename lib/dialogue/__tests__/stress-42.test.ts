@@ -10,7 +10,7 @@
 //   4. a reply that ends with a question is waiting for an answer, and the call ends with goodbye.
 import { describe, expect, it } from "vitest";
 import { newSession, plausible, step, type Ask, type Input, type Session } from "@/lib/dialogue";
-import { detectIntent } from "@/lib/nlu";
+import { detectIntent, extractSlots } from "@/lib/nlu";
 
 const NUM_KEYS = [
   "loan.principal", "loan.instalment", "loan.count", "offer.principal", "offer.instalment", "offer.count", "need.amount",
@@ -260,6 +260,57 @@ const SCRIPTS: Script[] = [
     },
   },
 ];
+
+// Phase 4.5: the 5:44 PM live call, and lender names.
+describe("Phase 4.5: lender names and the 'सुनने में' line", () => {
+  const go = (s: Session, t: string) => step(s, { type: "text", text: t });
+  const card = (s: Session) => s.results?.door2;
+
+  it("the 5:44 PM call: Cred, the right numbers, and still Cred after '100 होगा जी मेरे पास'", () => {
+    let s = step(newSession(), { type: "start", consented: true }).session;
+    for (const t of [
+      "नमस्कार साक्षी जी, आप कैसे हैं?", "मैं भी बिल्कुल ठीक हूँ। मैं आपसे एक पुराने loan के बारे में जानकारी चाहता हूँ।", "मैंने ₹1,00,000 लिए थे Cred platform से।",
+      "मैं ₹7000 महीने की किश्त देता हूँ।", "मुझे 18 महीने तक किस्त देनी है।", "हाँ, इन लोगों ने ₹2000 processing fee के नाम से काटे थे।", "हाँ, यह सही है, बिल्कुल सही है।",
+    ]) s = go(s, t).session;
+    const d2 = card(s)!;
+    expect(d2.lenderName).toBe("Cred");
+    expect(d2.cost.cashReceived).toBe(98000);
+    expect(d2.cost.totalRepay).toBe(126000);
+    expect(d2.cost.totalInterest).toBe(28000);
+    expect(Math.round(d2.cost.flatPer100Term)).toBe(29);
+    expect(s.last!.map((r) => r.display).join(" ")).toContain("सुनने में ये 18 महीने में लगभग उनतीस प्रतिशत लगता है");
+    for (const t of ["हाँ जी बिल्कुल।", "हाँ।", "100 होगा जी मेरे पास।"]) s = go(s, t).session;
+    expect(card(s)!.lenderName).toBe("Cred");
+    expect(s.slots.loan.lenderName).toBe("Cred");
+    expect(s.slots.loan).toMatchObject({ principal: 100000, instalment: 7000, count: 18, fees: 2000 });
+  });
+
+  it("names before a platform word, and after an honorific in a borrowing turn", () => {
+    expect(extractSlots("मैंने ₹1,00,000 लिए थे Cred platform से").loan.lenderName).toBe("Cred");
+    expect(extractSlots("KreditBee app से लिया था").loan.lenderName).toBe("KreditBee");
+    expect(extractSlots("शर्मा जी से बीस हज़ार लिए").loan.lenderName).toBe("शर्मा जी");
+    expect(extractSlots("पप्पू भाई से बीस हज़ार लिए").loan.lenderName).toBe("पप्पू भाई");
+  });
+
+  it.each(["होगा जी", "100 होगा जी मेरे पास", "ठीक है जी", "हाँ जी बिल्कुल", "बस, धन्यवाद जी", "नमस्कार साक्षी जी"])('"%s" is never a lender', (t) => {
+    expect(extractSlots(t).loan.lenderName).toBeUndefined();
+  });
+
+  it("the demo call end to end: पप्पू भाई, '100 दिन में 10%', about ₹70 a year, lender unchanged at goodbye", () => {
+    let s = step(newSession(), { type: "start", consented: true }).session;
+    for (const t of ["मुझे एक पुराने loan के बारे में बात करनी है", "पप्पू भाई से बीस हज़ार लिए, रोज़ दो सौ बीस देने हैं, सौ दिन", "नहीं, कोई fees नहीं", "हाँ, सही है"]) s = go(s, t).session;
+    const d2 = card(s)!;
+    expect(d2.lenderName).toBe("पप्पू भाई");
+    expect(Math.round(d2.cost.flatPer100Term)).toBe(10);
+    expect(d2.cost.count).toBe(100);
+    expect(Math.round(d2.cost.nominalAnnualPct)).toBe(70);
+    expect(s.last!.map((r) => r.display).join(" ")).toContain("सुनने में ये 100 दिन में लगभग दस प्रतिशत लगता है");
+    expect(s.last!.map((r) => r.display).join(" ")).not.toContain("सैकड़ा");
+    for (const t of ["रुकिए, gold loan के बारे में बताइए", "बस, धन्यवाद जी"]) s = go(s, t).session;
+    expect(card(s)!.lenderName).toBe("पप्पू भाई");
+    expect(s.slots.loan.lenderName).toBe("पप्पू भाई");
+  });
+});
 
 describe("C8: conversation stress suite", () => {
   it.each(SCRIPTS.map((x) => [x.name, x] as const))("%s", (_n, sc) => {

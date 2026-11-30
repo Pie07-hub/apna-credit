@@ -118,7 +118,14 @@ const LENDER: [Set<string>, LenderType][] = [
   [lexicon("bhai", "bhaiya", "bhaiyya", "sahukar", "seth", "sethji", "mahajan", "byajvala", "भाई", "भैया", "साहूकार", "सेठ", "महाजन"), "moneylender"],
 ];
 /** Sakshi's own name (Sarvam sometimes hears "सैकड़ा जी") and yes words are never a lender (Phase 4.4). */
-const NOT_LENDER = lexicon("sakshi", "saakshi", "साक्षी", "सैकड़ा", "सैकडा", "saikda", "haan", "han", "ha", "हाँ", "हां", "हा", "जी", "ji", "aap", "आप", "बोलिए");
+const NOT_LENDER = lexicon(
+  "sakshi", "saakshi", "साक्षी", "सैकड़ा", "सैकडा", "saikda", "haan", "han", "ha", "हाँ", "हां", "हा", "जी", "ji", "aap", "आप", "बोलिए",
+  // Phase 4.5: verbs, fillers and courtesy words are never a name ("100 होगा जी मेरे पास").
+  "hoga", "hogi", "hai", "tha", "thi", "the", "theek", "thik", "bilkul", "sahi", "accha", "achha", "dhanyavad", "dhanyawad", "shukriya", "namaste", "namaskar", "bas", "nahi", "are", "arre",
+  "होगा", "होगी", "है", "था", "थी", "थे", "ठीक", "बिल्कुल", "सही", "अच्छा", "धन्यवाद", "शुक्रिया", "नमस्ते", "नमस्कार", "बस", "नहीं", "अरे", "हूँ", "हूं", "हैं",
+);
+/** "Cred platform से", "KreditBee app से": the name is the word before these. */
+const NAME_CARRIER = lexicon("platform", "app", "application", "company", "vale", "valon", "wale", "walon", "ऐप", "एप", "एप्प", "कंपनी", "वाले", "वालों", "प्लेटफॉर्म", "प्लेटफार्म");
 /** Words before "से" that are not a lender name: "मेरे से", "platform से". */
 const NOT_SE_NAME = lexicon(
   "mere", "mujh", "un", "in", "unhone", "inhone", "aap", "hum", "kis", "jis", "platform", "app", "pehle", "baad", "kab", "tab", "abhi", "ghar", "dukan",
@@ -274,8 +281,13 @@ function detectLender(tokens: Token[]): { type?: LenderType; name?: string } {
     }
   }
   let name: string | undefined;
+  // Phase 4.5: an honorific names a lender only in a turn about borrowing ("शर्मा जी से", "X जी का loan",
+  // or a borrowing verb), never "नमस्कार साक्षी जी" or "100 होगा जी".
+  const borrowing = tokens.some((t) => PRINCIPAL_AFTER.has(t.norm) || LOAN_WORD.has(t.norm));
   for (let i = 1; i < tokens.length; i++) {
-    if (HONORIFIC.has(tokens[i].norm)) {
+    const after = tokens[i + 1]?.norm;
+    const tied = after !== undefined && (SE.has(after) || after === normWord("का") || after === normWord("ka") || after === normWord("ke") || after === normWord("के"));
+    if (HONORIFIC.has(tokens[i].norm) && (borrowing || tied)) {
       const prev = tokens[i - 1];
       const known = /^\d/.test(prev.norm) || NO_WORD.has(prev.norm) || NOT_LENDER.has(prev.norm) || LENDER.some(([s]) => s.has(prev.norm));
       if (!known && prev.raw.length > 1) {
@@ -289,11 +301,14 @@ function detectLender(tokens: Token[]): { type?: LenderType; name?: string } {
   // ("CLAD platform से, Cred से" is Cred).
   if (!name && tokens.some((t) => PRINCIPAL_AFTER.has(t.norm))) {
     for (let i = tokens.length - 2; i >= 0; i--) {
-      const t = tokens[i];
       if (!SE.has(tokens[i + 1].norm)) continue;
+      // "Cred platform से": skip the carrier word and take the name before it.
+      const j = NAME_CARRIER.has(tokens[i].norm) && i > 0 ? i - 1 : i;
+      const t = tokens[j];
       if (/^\d/.test(t.norm) || t.raw.length < 2 || NOT_SE_NAME.has(t.norm) || NOT_LENDER.has(t.norm) || NO_WORD.has(t.norm)) continue;
       if (LENDER.some(([set]) => set.has(t.norm))) break;
-      name = titleCase(t.raw);
+      // Brand names keep their own capitals ("KreditBee").
+      name = /[A-Z]/.test(t.raw.slice(1)) ? t.raw : titleCase(t.raw);
       break;
     }
   }

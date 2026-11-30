@@ -451,7 +451,8 @@ function fold(s: Session, x: Extraction): boolean {
   if (x.need.purpose) sl.need.purpose = x.need.purpose;
 
   if (s.door === "purana") {
-    mergeTerms(sl.loan, x.loan);
+    // Phase 4.5 stage lock: once the read-back is confirmed, nothing said later changes the loan or its lender.
+    if (!s.confirmedSnapshot) mergeTerms(sl.loan, x.loan);
   } else {
     const a = s.ask;
     if (a === "existing.has" || a === "existing.instalment" || a === "existing.frequency") {
@@ -460,7 +461,7 @@ function fold(s: Session, x: Extraction): boolean {
       if (x.loan.frequency) d.frequency = x.loan.frequency;
       if (x.loan.lenderName) d.lenderName = x.loan.lenderName;
       if (x.loan.lenderType) d.lenderType = x.loan.lenderType;
-    } else {
+    } else if (!s.confirmedSnapshot) {
       mergeTerms(sl.offer, x.offer);
       // Offer terms said without an offer cue ("roz 300, sau din") still describe the offer in Door 1.
       if (x.loan.instalment !== undefined || x.loan.count !== undefined) mergeTerms(sl.offer, x.loan);

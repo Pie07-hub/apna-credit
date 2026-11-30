@@ -498,15 +498,15 @@ export function door2Cost(r: Door2Result, speaksAs: G, userName?: string): Line 
   const f = c.frequency;
   const flat = c.flatPer100Term;
   const flatRound = Math.round(flat);
-  const flatHi = Number.isInteger(flat) ? toHindiWords(flat) : `लगभग ${toHindiWords(flatRound)}`;
-  const flatEn = Number.isInteger(flat) ? `${flat}` : `about ${flatRound}`;
+  // Phase 4.5: the flat figure is over the whole loan, never a year. Say its period, as a percentage.
+  const flatHi = toHindiWords(flatRound);
   const whoHi = userName ? `${userName} जी, आप` : "आप";
   const whoEn = userName ? `${romanName(userName)} ji, you'll` : "You'll";
   const rate = rupees(wholeRate(c.nominalAnnualPct));
   const bank = rupees(roundDerivedTotal(r.benchmark.benchmarkInterest));
   return line(
-    `${whoHi} ${c.count} ${UNIT_HI[f]} में ${rupees(c.totalRepay)} ${g(speaksAs, "लौटाएँगे", "लौटाएँगी")}, यानी ${rupees(roundDerivedTotal(c.totalInterest))} ब्याज। सुनने में ${flatHi} सैकड़ा लगता है, पर साल के हिसाब से ये हर सौ रुपये पे लगभग ${rate} है। बैंक के सैंपल रेट पर यही लोन लगभग ${bank} ब्याज का होता।`,
-    `${whoEn} repay ${rupees(c.totalRepay)} in ${c.count} ${unitEn(f, c.count)}: ${rupees(roundDerivedTotal(c.totalInterest))} interest. It sounds like ${flatEn} per hundred, but per year it's about ${rate} on every ₹100. At a sample bank rate, the same loan would cost about ${bank}.`,
+    `${whoHi} ${c.count} ${UNIT_HI[f]} में ${rupees(c.totalRepay)} ${g(speaksAs, "लौटाएँगे", "लौटाएँगी")}, यानी ${rupees(roundDerivedTotal(c.totalInterest))} ब्याज। सुनने में ये ${c.count} ${UNIT_HI[f]} में लगभग ${flatHi} प्रतिशत लगता है, पर साल के हिसाब से ये हर सौ रुपये पे लगभग ${rate} है, क्योंकि आप हर किस्त में पैसा लौटाते जाते हैं, पर ब्याज पूरी रकम का दे रहे हैं। बैंक के सैंपल रेट पर यही लोन लगभग ${bank} ब्याज का होता।`,
+    `${whoEn} repay ${rupees(c.totalRepay)} in ${c.count} ${unitEn(f, c.count)}: ${rupees(roundDerivedTotal(c.totalInterest))} interest. It sounds like ${flatRound}% over ${c.count} ${unitEn(f, c.count)}, but per year it's about ${rate} on every ₹100, because you keep repaying while paying interest on the full amount. At a sample bank rate, the same loan would cost about ${bank}.`,
   );
 }
 
