@@ -110,6 +110,26 @@ Every rate is a **sample** for comparison, not a quote: "सैंपल रे�
 - Sample rates, not live quotes.
 - Not a lender, and not a replacement for a bank or a credit counsellor.
 
+## Third-party
+
+Apna Credit's own code is MIT. It uses these third-party pieces:
+
+| What | Version | Licence | Use |
+|---|---|---|---|
+| Mukta font (Ek Type) | Latin and Devanagari, 400 / 600 / 700 | SIL OFL 1.1, `app/fonts/OFL-Mukta.txt` | Hindi and Latin text, bundled locally |
+| Inter font (The Inter Project Authors) | Latin, 400 / 600 / 700 | SIL OFL 1.1, `app/fonts/OFL-Inter.txt` | Numbers and Latin UI text, bundled locally |
+| Next.js | 16.4.6 | MIT | App framework and API routes |
+| React, React DOM | 19.3.0 | MIT | UI |
+| server-only | 0.0.1 | MIT | Keeps key-reading modules off the client |
+| Tailwind CSS | 4.3.3 | MIT | Styling (build time) |
+| TypeScript | 5.9 | Apache-2.0 | Types (build time) |
+| Vitest | 5.1 | MIT | Tests (dev only) |
+| ESLint, eslint-config-next | 9 / 16.4.6 | MIT | Lint (dev only) |
+
+The fonts are bundled so the Docker build never needs a font CDN; see `NOTICE`.
+
+Optional services, used only when their keys are set on the server: [Sarvam AI](https://www.sarvam.ai/) (Saaras v4 speech-to-text and the understanding helper) and [ElevenLabs](https://elevenlabs.io/) (text-to-speech). Their use is under each provider's own terms. Rates and scheme facts come from the public pages listed under Data sources.
+
 ## Licence
 
-MIT. Copyright (c) 2026 Payash Gaur. See `LICENSE`.
+MIT. Copyright (c) 2026 Payash Gaur. See `LICENSE`, and `NOTICE` for the bundled fonts.

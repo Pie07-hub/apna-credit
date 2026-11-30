@@ -1,0 +1,16 @@
+Apna Credit
+Copyright (c) 2026 Payash Gaur. Licensed under the MIT License (see LICENSE).
+
+This product bundles the following fonts, licensed under the SIL Open Font License, Version 1.1.
+The full licence text for each is included next to the font files.
+
+  Mukta (Latin and Devanagari, weights 400, 600, 700)
+    Copyright (c) 2014, Girish Dalvi, Ek Type.
+    Files: app/fonts/mukta-*.woff2. Licence: app/fonts/OFL-Mukta.txt
+
+  Inter (Latin, weights 400, 600, 700)
+    Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
+    Files: app/fonts/inter-*.woff2. Licence: app/fonts/OFL-Inter.txt
+
+The fonts are unmodified subsets in WOFF2 format and are not sold on their own. Their
+Reserved Font Names are not used for this product.
