@@ -106,3 +106,73 @@ describe("C1: '1' as an article is not an amount", () => {
     expect(r.session.slots.loan.principal).toBe(20000);
   });
 });
+
+describe("C2: switching paths mid-call", () => {
+  it("the exact sequence: 'I want a new loan', then 'नहीं, नहीं, मुझे पुराने के बारे में बात करनी है'", () => {
+    const a = go(atDoor(), "I want a new loan");
+    expect(a.session.door).toBe("naya");
+    expect(a.session.ask).toBe("need.amountPurpose");
+    const b = go(a.session, "नहीं, नहीं, मुझे पुराने के बारे में बात करनी है");
+    expect(b.session.door).toBe("purana");
+    expect(b.replies[0].display).toBe("जी, ठीक है, पुराने loan की बात करते हैं। कितने पैसे लिए थे?");
+    expect(b.session.ask).toBe("loan.principal");
+    expect(b.missed).toBeUndefined();
+  });
+
+  it("drops the slots of the old path and keeps the profile", () => {
+    let s = go(atDoor(), "नया लोन").session;
+    s = go(s, "पचास हज़ार दुकान के लिए चाहिए").session;
+    expect(s.slots.need.amount).toBe(50000);
+    const r = go(s, "नया नहीं, पुराना loan है");
+    expect(r.session.door).toBe("purana");
+    expect(r.session.slots.need.amount).toBeUndefined();
+    expect(r.session.ask).toBe("loan.principal");
+  });
+
+  it.each([
+    ["नहीं, पुराने के बारे में", "purana"],
+    ["नया नहीं", "purana"],
+    ["पुराना loan", "purana"],
+    ["दूसरी बात करनी है", "purana"],
+  ] as const)('"%s" in the new-loan path switches to %s', (t, to) => {
+    const s = go(atDoor(), "नया लोन").session;
+    const r = go(s, t);
+    expect(r.session.door).toBe(to);
+    expect(r.replies[0].display.startsWith("जी, ठीक है, पुराने loan की बात करते हैं।")).toBe(true);
+  });
+
+  it("and back: 'नहीं, नया loan चाहिए' from the old-loan path", () => {
+    let s = go(atDoor(), "पुराना loan").session;
+    s = go(s, "बीस हज़ार लिए थे").session;
+    const r = go(s, "नहीं, नया loan चाहिए");
+    expect(r.session.door).toBe("naya");
+    expect(r.session.slots.loan.principal).toBeUndefined();
+    expect(r.replies[0].display.startsWith("जी, ठीक है, नए loan की बात करते हैं।")).toBe(true);
+    expect(r.session.ask).toBe("need.amountPurpose");
+  });
+
+  it("numbers in the switch sentence are kept for the new path", () => {
+    const s = go(atDoor(), "नया लोन").session;
+    const r = go(s, "नहीं, पुराने loan में बीस हज़ार लिए थे");
+    expect(r.session.door).toBe("purana");
+    expect(r.session.slots.loan.principal).toBe(20000);
+  });
+
+  it("after a Home card opening, the switch works too", () => {
+    const r = go(card("naya"), "नहीं, नहीं, मुझे पुराने के बारे में बात करनी है");
+    expect(r.session.door).toBe("purana");
+    expect(r.session.ask).toBe("loan.principal");
+  });
+
+  it("a running loan named in answer to 'कोई और loan चल रहा है?' is not a switch", () => {
+    let s = go(atDoor(), "नया लोन").session;
+    for (const t of ["पचास हज़ार दुकान के लिए चाहिए", "नहीं", "हाँ, पूछिए"]) s = go(s, t).session;
+    expect(s.ask).toBe("existing.has");
+    const r = go(s, "हाँ, एक पुराना loan चल रहा है");
+    expect(r.session.door).toBe("naya");
+  });
+
+  it("a door said with a negation at the door question", () => {
+    expect(go(atDoor(), "नया नहीं, पुराना").session.door).toBe("purana");
+  });
+});
