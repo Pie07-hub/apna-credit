@@ -265,11 +265,19 @@ export function understandPrompt(ask: string, ctx: UnderstandContext = {}): stri
 const QUESTION_WORDS = /(^|\s)(क्या|क्यों|कैसे|कितना|कितनी|कितने|कौन|kya|kyun|kyon|kaise|kitna|kitni|kitne|kaun)(\s|$|[?।,.])/i;
 const NEGATION = /(^|\s)(नहीं|नही|ना|मत|nahi|nahin|nai|not|no)(\s|$|[?।,.])/i;
 
+/** Phase 5.1 A5: words that mean the turn may not be a plain answer, even if the rules filled the slot. */
+const CORRECTION = /(गलत|ग़लत|galat|नहीं नहीं|मतलब|matlab|बदलो|badlo|सुधार|nahi nahi|wrong|actually)/i;
+const DOOR_SWITCH = /(पुराना|पुराने|नया|नए|purana|purane|naya|naye|चल रहा|chal raha|दूसरा|doosra|dusra)/i;
+const WHY = /(^|\s)(क्यों|क्यूँ|क्यू|kyun|kyon|kyu|why)(\s|$|[?।,.])/i;
+
 /**
  * Whether the LLM helper should also read a turn the rules did understand: more than 6 words, a question
  * word, or a negation on a question that is not yes or no. The rules stay first; see `llmOverrides`.
+ * Phase 5.1 A5: when the rules filled exactly the asked slot with a plausible value (rulesFilledAsk) and
+ * the turn has no negation, correction, door switch or why, the rules' reading stands without waiting.
  */
-export function wantsSecondOpinion(text: string, answerType: string): boolean {
+export function wantsSecondOpinion(text: string, answerType: string, rulesFilledAsk = false): boolean {
+  if (rulesFilledAsk && !NEGATION.test(text) && !CORRECTION.test(text) && !DOOR_SWITCH.test(text) && !WHY.test(text)) return false;
   const words = text.trim().split(/\s+/).filter(Boolean);
   if (words.length > 6) return true;
   if (QUESTION_WORDS.test(text)) return true;

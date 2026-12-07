@@ -56,6 +56,7 @@ import {
 import { allowedNumbers, digitCheck, numbersIn } from "./digit-check";
 import { productAnswer, SCHEME_TOPICS } from "./products";
 import { asksIfHuman, hasBannedPhrase, implausible, safetyCheck } from "./guardrails";
+import { isNoiseText } from "./noise";
 import {
   T,
   confirmDoor1,
@@ -1200,9 +1201,13 @@ function afterProfile(c: Ctx) {
   advance(c, c.answered && s.flags.profileOk ? autoAck(s, true) : undefined);
 }
 
-/** "मतलब हाँ, या नहीं?" once per question, then the plainer rephrase. */
-function unclearYesNo(c: Ctx) {
+/**
+ * "मतलब हाँ, या नहीं?" once per question, then the plainer rephrase. Only after real words: an empty or
+ * noise turn is a plain miss (Phase 5.1 C, the 30 Nov glitch after the profile permission question).
+ */
+function unclearYesNo(c: Ctx, text: string) {
   const s = c.s;
+  if (isNoiseText(text)) return missReask(c);
   if (s.flags.yesNoAsked !== s.ask) {
     s.flags.yesNoAsked = s.ask;
     c.answered = false;
@@ -1292,7 +1297,7 @@ function onCapture(c: Ctx, text: string) {
   }
 
   // A bare "जी" to a yes/no question is politeness, not an answer (Phase 4.3).
-  if ((a === "offer.has" || a === "existing.has") && /^\s*(जी|ji)\s*[।.!]?\s*$/i.test(text)) return unclearYesNo(c);
+  if ((a === "offer.has" || a === "existing.has") && /^\s*(जी|ji)\s*[।.!]?\s*$/i.test(text)) return unclearYesNo(c, text);
 
   // Answers that are not numbers.
   switch (a) {
@@ -1312,7 +1317,7 @@ function onCapture(c: Ctx, text: string) {
         s.flags.profileDeclined = true;
         return afterProfile(c);
       }
-      return unclearYesNo(c);
+      return unclearYesNo(c, text);
     case "profile.period": {
       const per = parsePeriod(text);
       const fresh = parseEarningsAnswer(text, "earnings");
@@ -1404,7 +1409,7 @@ function onCapture(c: Ctx, text: string) {
         return advance(c);
       }
       if (yes) return next(c, "offer.principal");
-      if (!extractSlots(text, { door: s.door }).offer.principal && !findAmounts(text)) return unclearYesNo(c);
+      if (!extractSlots(text, { door: s.door }).offer.principal && !findAmounts(text)) return unclearYesNo(c, text);
       break;
     case "assets": {
       const prev = s.history.filter((t) => t.who === "user").at(-2)?.display;
