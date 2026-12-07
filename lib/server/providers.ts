@@ -4,6 +4,7 @@
 
 import "server-only";
 import { parseModelJson, UNDERSTAND_SCHEMA, understandPrompt, validateUnderstood, type UnderstandContext, type Understood } from "../voice/understand";
+import { elevenTtsRequest, voiceSettingsUrl, type ElevenFormat } from "./eleven";
 import type { ServerEnv } from "./env";
 
 export const UPSTREAM_TIMEOUT_MS = 6000;
@@ -80,7 +81,7 @@ export function voiceSettings(env: ServerEnv): Promise<Record<string, unknown>> 
   const id = env.elevenLabsVoiceId!;
   let p = settingsCache.get(id);
   if (!p) {
-    p = call("elevenlabs", `https://api.elevenlabs.io/v1/voices/${encodeURIComponent(id)}/settings`, {
+    p = call("elevenlabs", voiceSettingsUrl(id), {
       headers: { "xi-api-key": env.elevenLabsKey!, Accept: "application/json" },
     })
       .then((r) => r.json() as Promise<Record<string, unknown>>)
@@ -107,14 +108,10 @@ export function resetVoiceSettings() {
 }
 
 /** ElevenLabs streaming TTS. Returns the upstream response so its audio streams straight through. */
-export async function elevenTts(env: ServerEnv, text: string): Promise<Response> {
-  const voice_settings = { ...(await voiceSettings(env)), speed: env.elevenLabsSpeed };
-  const url = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(env.elevenLabsVoiceId!)}/stream?output_format=mp3_44100_128`;
-  return call("elevenlabs", url, {
-    method: "POST",
-    headers: { "xi-api-key": env.elevenLabsKey!, "Content-Type": "application/json", Accept: "audio/mpeg" },
-    body: JSON.stringify({ text, model_id: env.elevenLabsModelId, language_code: "hi", voice_settings }),
-  });
+export async function elevenTts(env: ServerEnv, text: string, format: ElevenFormat = "mp3_44100_128"): Promise<Response> {
+  const voice = { key: env.elevenLabsKey!, voiceId: env.elevenLabsVoiceId!, modelId: env.elevenLabsModelId, speed: env.elevenLabsSpeed };
+  const { url, init } = elevenTtsRequest(voice, await voiceSettings(env), text, format);
+  return call("elevenlabs", url, init);
 }
 
 /** Sarvam-105B as a field extractor: temperature 0, JSON schema, and every field checked in code. */

@@ -13,9 +13,24 @@ const GAP_MS = 500;
 
 type AudioMode = "checking" | "files" | "tts" | "silent";
 
+/** Demo clips present in public/audio: the static manifest the prerender writes, else the folder listing. */
+async function demoFiles(): Promise<string[]> {
+  for (const url of ["/audio/manifest.json", "/api/demo-audio"]) {
+    try {
+      const r = await fetch(url, { cache: "no-store" });
+      if (!r.ok) continue;
+      const { files } = (await r.json()) as { files?: unknown };
+      if (Array.isArray(files)) return files.filter((f): f is string => typeof f === "string");
+    } catch {}
+  }
+  return [];
+}
+
 /**
  * Demo (design 7): the Ramesh script (data/demo-script.json) plays by itself in the call style. No mic, no keys.
- * Audio: pre-generated files if present, else browser Hindi TTS, else silent captions.
+ * Audio (Phase 5.1 A4): every line that has a pre-rendered file plays it (Sakshi's real voice, no provider
+ * call); a line without one shows as captions only. Only when no file exists at all does Sakshi fall back
+ * to the browser's Hindi voice, else silent captions.
  */
 export function Demo({ onClose }: { onClose: (name: string) => void }) {
   const lines = useMemo(() => buildDemo(), []);
@@ -23,20 +38,19 @@ export function Demo({ onClose }: { onClose: (name: string) => void }) {
   const [playing, setPlaying] = useState(true);
   const [subtitles, setSubtitles] = useState(true);
   const [mode, setMode] = useState<AudioMode>("checking");
+  const [have, setHave] = useState<Set<string>>(() => new Set());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   const line = lines[i];
 
   useEffect(() => {
     let live = true;
-    const wanted = lines.map((l) => l.audio).filter(Boolean);
-    const probe = fetch("/api/demo-audio", { cache: "no-store" })
-      .then((r) => (r.ok ? (r.json() as Promise<{ files: string[] }>) : { files: [] }))
-      .then(({ files }) => wanted.length > 0 && wanted.every((f) => files.includes(f as string)))
-      .catch(() => false);
-    probe.then((ok) => {
+    const wanted = new Set(lines.map((l) => l.audio).filter(Boolean) as string[]);
+    demoFiles().then((files) => {
       if (!live) return;
-      if (ok) return setMode("files");
+      const present = new Set(files.filter((f) => wanted.has(f)));
+      setHave(present);
+      if (present.size) return setMode("files");
       setMode(hindiVoice() ? "tts" : "silent");
     });
     return () => {
@@ -62,7 +76,7 @@ export function Demo({ onClose }: { onClose: (name: string) => void }) {
       timer.current = setTimeout(advance, GAP_MS);
     };
     const fallbackMs = line.speaker === "app" ? speakMs(line.display) : USER_MS;
-    if (mode === "files" && line.audio) {
+    if (mode === "files" && line.audio && have.has(line.audio)) {
       const a = new Audio(`/audio/${line.audio}`);
       audio.current = a;
       a.onended = done;
@@ -81,7 +95,7 @@ export function Demo({ onClose }: { onClose: (name: string) => void }) {
       timer.current = setTimeout(done, fallbackMs);
     }
     return stop;
-  }, [i, playing, mode, line, lines.length, advance, stop]);
+  }, [i, playing, mode, have, line, lines.length, advance, stop]);
 
   const close = () => {
     stop();
