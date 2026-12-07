@@ -1,6 +1,9 @@
 import { keyNotSet, readEnv } from "@/lib/server/env";
 import { sarvamStt, upstreamFailed } from "@/lib/server/providers";
 import { allow, clientIp, rateLimited } from "@/lib/server/ratelimit";
+import { warmGet } from "@/lib/server/warm";
+
+export const GET = warmGet;
 
 const MAX_BYTES = 1_000_000;
 

@@ -1,0 +1,15 @@
+// One "[timing]" line per voice turn (Phase 5.1 A1). Numbers and ask names only: anything else the
+// browser sends is dropped, so no words a user said can reach the log.
+
+const NUMS = ["endWait", "stt", "understand", "tts", "lead", "total"] as const;
+const ms = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 120_000 ? Math.round(v) : undefined);
+const name = (v: unknown) => (typeof v === "string" && /^[a-zA-Z_.]{1,40}$/.test(v) ? v : "none");
+
+export function timingLine(raw: unknown): string | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const parts = [`ask=${name(r.ask)}`, `type=${name(r.type)}`];
+  for (const k of NUMS) parts.push(`${k}=${ms(r[k]) ?? 0}`);
+  parts.push(`cache=${r.cache === "hit" ? "hit" : "miss"}`, `filler=${r.filler ? 1 : 0}`);
+  return `[timing] ${parts.join(" ")}`;
+}

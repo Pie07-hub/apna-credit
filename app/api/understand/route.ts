@@ -1,6 +1,9 @@
 import { keyNotSet, readEnv } from "@/lib/server/env";
 import { sarvamUnderstand, upstreamFailed } from "@/lib/server/providers";
 import { allow, clientIp, rateLimited } from "@/lib/server/ratelimit";
+import { warmGet } from "@/lib/server/warm";
+
+export const GET = warmGet;
 import { isLlmAsk } from "@/lib/voice/understand";
 
 const MAX_CHARS = 500;

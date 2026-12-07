@@ -12,6 +12,8 @@ export type Remote = "sarvam" | "elevenlabs" | "llm";
 export interface Health {
   ok: boolean;
   demoMode: boolean;
+  /** Fixed lines pre-rendered in the live ElevenLabs voice (Phase 5.1 A4). */
+  voiceCache?: number;
   providers: { stt: string; tts: string; llm: string; sarvam: string; elevenlabs: string };
 }
 
