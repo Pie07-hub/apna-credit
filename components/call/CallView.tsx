@@ -44,11 +44,14 @@ export function CallView(p: CallProps) {
   const cards = conv.lastReplies.flatMap((r) => r.reply.cards).filter(isVisible);
   const last = conv.last;
   const turn = conv.turn;
+  // Stage mode (Phase 5.1 B): captions 1.4x for projectors.
+  const big = conv.stage;
 
   const controls = (
     <div className="shrink-0 pb-[18px]">
       {conv.textAssist && turn !== "speaking" && <AssistBar conv={conv} />}
       {turn === "speaking" && <StopSpeaking onClick={conv.bargeIn} />}
+      {conv.stage && turn !== "speaking" && conv.inputMode === "voice" && <StageMic conv={conv} />}
       <CallControls muted={conv.muted} onMute={() => conv.setMuted(!conv.muted)} onTranscript={p.onTranscript} onEnd={p.onEnd} />
     </div>
   );
@@ -64,7 +67,7 @@ export function CallView(p: CallProps) {
               <CardView key={i} card={c} subtitles={p.subtitles} actions={actionsFor(p, true)} />
             ))}
           </div>
-          <p className="mx-1.5 mt-4 text-[17px] leading-normal">
+          <p className={`mx-1.5 mt-4 leading-normal ${big ? "text-[24px]" : "text-[17px]"}`}>
             <BoldQuestion text={last?.display ?? ""} />
             {p.subtitles && last && <span className="mt-1 block text-[14px] text-ink-3">{last.en}</span>}
           </p>
@@ -84,7 +87,7 @@ export function CallView(p: CallProps) {
             <CardView key={i} card={c} subtitles={p.subtitles} actions={actionsFor(p, true)} />
           ))}
           {captions && last && (
-            <p className="mx-2.5 text-center text-[17px] leading-snug text-deep">
+            <p className={`mx-2.5 text-center leading-snug text-deep ${big ? "text-[24px]" : "text-[17px]"}`}>
               {last.display}
               {p.subtitles && <span className="mt-1 block text-[14px] text-ink-3">{last.en}</span>}
             </p>
@@ -110,7 +113,14 @@ export function CallView(p: CallProps) {
       <header className="flex items-start justify-between px-5 pt-[18px]">
         <div className="leading-tight">
           <AgentName size={18} />
-          <div className="text-[14px] text-ink-2">{AGENT_ROLE}</div>
+          <div className="text-[14px] text-ink-2">
+            {AGENT_ROLE}
+            {conv.stage && (
+              <span className="ml-2 rounded-md bg-accent px-1.5 py-px text-[12px] font-bold text-deep" aria-label="मंच मोड">
+                मंच
+              </span>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-2.5">
           <EnToggle on={p.subtitles} onToggle={p.onSubtitles} />
@@ -145,12 +155,12 @@ export function CallView(p: CallProps) {
           </button>
           {captions && last && turn !== "thinking" && (
             <>
-              <p className="mt-2.5 text-[20px] font-medium leading-normal text-ink">{last.display}</p>
-              {p.subtitles && <p className="mt-1.5 text-[14px] text-ink-3">{last.en}</p>}
+              <p className={`mt-2.5 font-medium leading-normal text-ink ${big ? "text-[28px]" : "text-[20px]"}`}>{last.display}</p>
+              {p.subtitles && <p className={`mt-1.5 text-ink-3 ${big ? "text-[20px]" : "text-[14px]"}`}>{last.en}</p>}
             </>
           )}
           {turn === "listening" && conv.interim && (
-            <p className="mt-3 text-[18px] leading-snug text-primary-2" aria-live="polite" data-testid="interim">
+            <p className={`mt-3 leading-snug text-primary-2 ${big ? "text-[25px]" : "text-[18px]"}`} aria-live="polite" data-testid="interim">
               {conv.interim}
             </p>
           )}
@@ -203,6 +213,29 @@ function AssistBar({ conv }: { conv: Conversation }) {
         <SendIcon className="size-5" strokeWidth={2.4} />
       </button>
     </form>
+  );
+}
+
+/**
+ * Stage mode (Phase 5.1 B): tap to talk. One tap opens the mic; the turn ends on the silence wait or a
+ * second tap. While she is still thinking, a tap adds to the same turn.
+ */
+function StageMic({ conv }: { conv: Conversation }) {
+  const listening = conv.turn === "listening";
+  return (
+    <div className="mb-3 flex justify-center">
+      <button
+        type="button"
+        onClick={conv.tapMic}
+        aria-pressed={listening}
+        className={`flex h-16 items-center gap-3 rounded-full px-7 text-[19px] font-bold shadow-[0_8px_24px_rgba(46,10,86,.18)] ${
+          listening ? "bg-accent text-deep" : "bg-primary text-white"
+        }`}
+      >
+        <MicIcon className="size-6" strokeWidth={2.2} />
+        {listening ? "बोल दिया? दबाइए" : "बोलने के लिए दबाइए"}
+      </button>
+    </div>
   );
 }
 

@@ -1,15 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { answerType, newSession, step, type Ask, type Input, type Reply, type Session, type StepResult } from "@/lib/dialogue";
+import { answerType, newSession, notATurn, step, type Ask, type Input, type Reply, type Session, type StepResult } from "@/lib/dialogue";
 import { formatINR } from "@/lib/finance";
 import { createMicAnalyser } from "@/lib/voice-sphere/audio";
 import { isDegrading, llmAvailable, PROVIDER_TIMEOUT_MS, sttProvider } from "@/lib/voice/chain";
 import { safeCaption } from "@/lib/voice/caption";
 import { canonicalText, isLlmAsk, llmOverrides, validateUnderstood, wantsSecondOpinion, type Understood } from "@/lib/voice/understand";
 import { rmsOf, vadInit, vadStep } from "@/lib/voice/vad";
-import { listenBrowser, listenSarvam, VoiceError, type Capture } from "./voice/listen";
-import { playbackAnalyser, primeAudio, resetPace, Speaker, speakSlower, type SpeakTiming } from "./voice/speaker";
+import { autoListen, canLateMerge, FILLER_AFTER_MS, mergeTurnText, pickFiller, silenceMsFor, voiceBargeIn } from "@/lib/voice/turn";
+import { LISTENING_LINE, type Filler } from "@/lib/voice/voice-cache";
+import { isStage } from "./stage";
+import { listenBrowser, listenSarvam, VoiceError, type Capture, type Heard } from "./voice/listen";
+import { loadVoiceManifest, playbackAnalyser, primeAudio, resetPace, Speaker, speakSlower, type SpeakTiming } from "./voice/speaker";
+import { warmRoutes } from "./voice/warm";
 import { degradeProvider, getChain } from "./voice/status";
 import { saveResult } from "./saved";
 
@@ -38,7 +42,10 @@ interface Mic {
   stop: () => void;
 }
 
-/** Per-turn timings, logged in development only. */
+/**
+ * Per-turn timings (Phase 5.1 A1). In development they go to the Copy transcript output; in production one
+ * "[timing]" line per turn goes to the server log (numbers and ask names only).
+ */
 interface TurnTiming {
   via: "voice" | "text";
   stt?: string;
@@ -48,6 +55,31 @@ interface TurnTiming {
   ttsFirstByteMs?: number;
   /** End of the user's turn to Sakshi's first sound. */
   toFirstAudioMs?: number;
+  /** The question pending when the user answered, and its answer type. */
+  ask?: string;
+  type?: string;
+  /** Silence wait that ended the turn. */
+  endWaitMs?: number;
+  /** performance.now() when the turn ended. */
+  endedAt?: number;
+  leadMs?: number;
+  /** Last speech sample to first audio. */
+  totalMs?: number;
+  cache?: "hit" | "miss";
+  filler?: 0 | 1;
+}
+
+/** One voice turn from the end of capture to Sakshi's first sound: fillers and late merge (A2, A3). */
+interface VoiceTurn {
+  text?: string;
+  textP: Promise<string>;
+  speechMs?: number;
+  understanding: boolean;
+  replyStarted: boolean;
+  cancelled: boolean;
+  filler: boolean;
+  /** What to restore when the user adds more before the reply starts. */
+  snap?: { session: Session; itemsLen: number; batch: number };
 }
 
 const DEV = process.env.NODE_ENV === "development";
@@ -75,6 +107,7 @@ export function useConversation() {
   const [textReason, setTextReason] = useState<TextReason>("unsupported");
   /** Two voice failures in a row: a text box shows under the mic as an extra option. */
   const [textAssist, setTextAssist] = useState(false);
+  const [stageOn, setStageOn] = useState(false);
 
   const batchRef = useRef(0);
   const nextId = useRef(1);
@@ -96,6 +129,16 @@ export function useConversation() {
   const watch = useRef<ReturnType<typeof setInterval> | null>(null);
   const standby = useRef<Capture | null>(null);
   const interruptFn = useRef<(voice: boolean) => void>(() => {});
+  /** Phase 5.1 B: tap to talk, no voice barge-in. Read at call start. */
+  const stage = useRef(false);
+  /** Phase 5.1 C: empty or noise captures in a row, and listening lines said since the last real turn. */
+  const emptyTurns = useRef(0);
+  const listeningLines = useRef(0);
+  const lastFiller = useRef<Filler | undefined>(undefined);
+  const vturn = useRef<VoiceTurn | null>(null);
+  const tail = useRef<{ timer: ReturnType<typeof setInterval>; standby: Capture | null } | null>(null);
+  const itemCount = useRef(0);
+  const lateMergeFn = useRef<() => boolean>(() => false);
 
   const setTurn = (t: TurnState) => {
     turnRef.current = t;
@@ -143,7 +186,8 @@ export function useConversation() {
       return;
     }
     const health = getChain().health as { bargeIn?: boolean } | null;
-    if (!m?.analyser || health?.bargeIn === false || inputRef.current !== "voice" || mutedRef.current || !live.current) return;
+    const allowed = voiceBargeIn({ stage: stage.current, bargeIn: health?.bargeIn, voiceInput: inputRef.current === "voice", muted: mutedRef.current });
+    if (!m?.analyser || !allowed || !live.current) return;
     // Sarvam: record from now, so the user's first words survive as pre-roll.
     if (sttProvider(getChain()) === "sarvam") standby.current = listenSarvam(m.stream, m.analyser, { standby: true });
     standby.current?.result.catch(() => {});
@@ -161,6 +205,49 @@ export function useConversation() {
       last = now;
       if (r.fire) interruptFn.current(true);
     }, 30);
+  };
+
+  /** Stop listening for a late addition (the reply started, a barge-in, the call ended). */
+  const stopTail = (keepStandby = false) => {
+    const t = tail.current;
+    if (!t) return null;
+    clearInterval(t.timer);
+    tail.current = null;
+    if (!keepStandby) t.standby?.abort();
+    return keepStandby ? t.standby : null;
+  };
+
+  /**
+   * Phase 5.1 A2 late merge: after a turn ends and before Sakshi's reply audio starts, watch the mic. If the
+   * user speaks again, the reply is cancelled and both parts become one turn. Sarvam records from now, so
+   * the first words of the second part survive. Not in stage mode (a tap does the same there).
+   */
+  const startTail = (vt: VoiceTurn) => {
+    stopTail();
+    const m = micNow.current;
+    if (!m?.analyser || stage.current || mutedRef.current || !live.current || inputRef.current !== "voice") return;
+    const standbyCap = sttProvider(getChain()) === "sarvam" ? listenSarvam(m.stream, m.analyser, { standby: true }) : null;
+    standbyCap?.result.catch(() => {});
+    const buf = new Float32Array(m.analyser.fftSize);
+    let vs = vadInit();
+    let last = 0;
+    const timer = setInterval(() => {
+      if (vturn.current !== vt || vt.replyStarted || vt.cancelled) return stopTail();
+      // A filler is Sakshi's own voice: never a reason to merge.
+      if (speaker.current?.fillerPlaying) {
+        vs = vadInit();
+        last = 0;
+        return;
+      }
+      m.analyser!.getFloatTimeDomainData(buf);
+      const now = performance.now();
+      last ||= now;
+      const r = vadStep(vs, rmsOf(buf), now - last, 10_000);
+      vs = r.state;
+      last = now;
+      if (r.fire) lateMergeFn.current();
+    }, 30);
+    tail.current = { timer, standby: standbyCap };
   };
 
   const stopMic = () => {
@@ -186,7 +273,8 @@ export function useConversation() {
     const s = sessionRef.current;
     if (s.phase === "CLOSE" && !s.ask) return setTurn("idle");
     if (inputRef.current === "text") return setTurn("listening");
-    if (handsFree.current && !mutedRef.current) return listenFn.current();
+    // Stage mode: the mic never opens by itself; the big button says "बोलने के लिए दबाइए".
+    if (autoListen({ handsFree: handsFree.current, muted: mutedRef.current, stage: stage.current })) return listenFn.current();
     setTurn("idle");
   };
 
@@ -200,15 +288,25 @@ export function useConversation() {
     await say().say(speak, display, (st) => {
       clearTimeout(think);
       if (my !== token.current) return;
+      const vt = vturn.current;
+      if (vt) vt.replyStarted = true;
+      stopTail();
       setTurn("speaking");
       setAnalyser(st.provider === "elevenlabs" ? playbackAnalyser() : null);
       if (!greeting) startWatch(my);
-      if (DEV) {
-        Object.assign(t, { tts: st.provider, ttsFirstByteMs: st.ttsFirstByteMs, toFirstAudioMs: Math.round(performance.now() - t0) });
-        console.info("[voice turn]", t);
-        const w = window as unknown as { __apnaTimings?: TurnTiming[] };
-        (w.__apnaTimings ??= []).push(t);
-      }
+      if (greeting) return;
+      const now = performance.now();
+      const lastSpeech = t.endedAt !== undefined ? t.endedAt - (t.endWaitMs ?? 0) : t0;
+      Object.assign(t, {
+        tts: st.provider,
+        ttsFirstByteMs: st.ttsFirstByteMs,
+        leadMs: st.leadMs,
+        cache: st.cache ? "hit" : "miss",
+        filler: t.via === "voice" && vt?.filler ? 1 : 0,
+        toFirstAudioMs: Math.round(now - t0),
+        totalMs: Math.round(now - lastSpeech),
+      });
+      reportTiming(t);
     });
     clearTimeout(think);
     if (my !== token.current) return;
@@ -227,17 +325,25 @@ export function useConversation() {
     if (input.type === "start") {
       setListened(false);
       setItems([]);
+      itemCount.current = 0;
       batchRef.current = 0;
       setBatch(0);
     }
+    // Late merge (A2) may take this turn back before the reply is heard.
+    const vt = vturn.current;
+    if (vt && via === "voice") vt.snap = { session: prev, itemsLen: itemCount.current, batch: batchRef.current };
     // Show what the machine stored for the user turn: sensitive numbers are already removed.
     const added = res.session.history.slice(input.type === "start" ? 0 : prev.history.length);
     const userText = input.type === "keypad" ? formatINR(input.value) : added.find((x) => x.who === "user")?.display;
-    if (userText) setItems((xs) => [...xs, { id: nextId.current++, who: "user", text: userText, via }]);
+    if (userText) {
+      itemCount.current++;
+      setItems((xs) => [...xs, { id: nextId.current++, who: "user", text: userText, via }]);
+    }
     const nb = ++batchRef.current;
     // "हाँ, सेव करें": the summary goes to this phone's storage, nothing else (Phase 4.2 C7).
     for (const r of res.replies) if (r.save) saveResult(r.save);
     const appItems = res.replies.map((reply) => ({ id: nextId.current++, who: "app" as const, reply, batch: nb }));
+    itemCount.current += appItems.length;
     setItems((xs) => [...xs, ...appItems]);
     setBatch(nb);
     setSession(res.session);
@@ -249,15 +355,21 @@ export function useConversation() {
     capture.current?.abort();
     capture.current = null;
     setInterim("");
-    say().stop();
+    // A filler that is playing finishes first; the reply follows it.
+    say().stop(false, true);
     const prev = input.type === "start" ? newSession() : sessionRef.current;
+    if (input.type !== "start") Object.assign(t, { ask: prev.ask ?? "none", type: answerType(prev.ask) });
+    const vt = via === "voice" ? vturn.current : null;
     let res = step(prev, input);
 
     // Rules first, always. Only a miss on a slot question may ask the LLM helper, once.
     if (res.missed && input.type === "text" && input.text.trim() && isLlmAsk(res.missed) && llmAvailable(getChain())) {
       const think = setTimeout(() => my === token.current && setTurn("thinking"), THINK_SHOW_MS);
       const u0 = performance.now();
-      const u = await understandRemote(input.text, res.missed, prev);
+      if (vt) vt.understanding = true;
+      // A5: a rules miss gets 4 s; the filler (A3) covers the wait.
+      const u = await understandRemote(input.text, res.missed, prev, UNDERSTAND_MISS_MS);
+      if (vt) vt.understanding = false;
       clearTimeout(think);
       t.understandMs = Math.round(performance.now() - u0);
       if (my !== token.current) return;
@@ -271,13 +383,16 @@ export function useConversation() {
       prev.ask &&
       isLlmAsk(prev.ask) &&
       llmAvailable(getChain()) &&
-      wantsSecondOpinion(input.text, answerType(prev.ask))
+      wantsSecondOpinion(input.text, answerType(prev.ask), rulesFilledAsk(prev, res))
     ) {
       // Phase 4.3: long or tricky turns get a second reading even when the rules found something.
       // Within the same 6 s cap; on a timeout the rules' reading stands.
       const think = setTimeout(() => my === token.current && setTurn("thinking"), THINK_SHOW_MS);
       const u0 = performance.now();
-      const u = await understandRemote(input.text, prev.ask, prev);
+      if (vt) vt.understanding = true;
+      // A5: 2.5 s cap; on a timeout the rules' reading stands.
+      const u = await understandRemote(input.text, prev.ask, prev, SECOND_OPINION_MS);
+      if (vt) vt.understanding = false;
       clearTimeout(think);
       t.understandMs = Math.round(performance.now() - u0);
       if (my !== token.current) return;
@@ -319,7 +434,38 @@ export function useConversation() {
     return mic.current;
   };
 
-  const listen = async (existing?: Capture) => {
+  /** Phase 5.1 A3: a cached "जी।" if the reply has not started 700 ms after the turn ended. */
+  const scheduleFiller = (vt: VoiceTurn, endedAt: number) => {
+    const wait = Math.max(0, FILLER_AFTER_MS - (performance.now() - endedAt));
+    setTimeout(() => {
+      if (vturn.current !== vt || vt.cancelled || vt.replyStarted || !live.current || mutedRef.current) return;
+      // Only for a real turn: a transcript still on its way counts when there was clear speech.
+      if (vt.text !== undefined ? notATurn(vt.text, vt.speechMs) : (vt.speechMs ?? 0) < 400) return;
+      const f = pickFiller({ last: lastFiller.current, understanding: vt.understanding, greetingOrTap: false, replyStarted: vt.replyStarted });
+      if (f && say().playFiller(f)) {
+        lastFiller.current = f;
+        vt.filler = true;
+      }
+    }, wait);
+  };
+
+  /** Phase 5.1 C: a second empty turn in a row. Said from the cache, never stored in the session. */
+  const sayListening = async (my: number) => {
+    setTurn("speaking");
+    await say().say(LISTENING_LINE, LISTENING_LINE, (st) => {
+      if (my === token.current) setAnalyser(st.provider === "elevenlabs" ? playbackAnalyser() : null);
+    });
+    if (my !== token.current) return;
+    setAnalyser(null);
+    if (stage.current) return setTurn("idle");
+    listenFn.current();
+  };
+
+  /**
+   * existing: a standby recording to continue (barge-in or late merge). prefix: the first part of a turn
+   * the user added to before Sakshi's reply started (late merge, A2).
+   */
+  const listen = async (existing?: Capture, prefix?: Promise<string>) => {
     const my = ++token.current;
     // The first listen waits on the permission prompt. Rest meanwhile; if nobody answers in 8 s, type instead
     // (a later "allow" still works: the call bar mic switches back to voice).
@@ -346,17 +492,57 @@ export function useConversation() {
     setTurn("listening");
     setInterim("");
     setAnalyser(m.analyser);
+    // A2: the silence that ends the turn depends on the answer the question expects.
+    const silenceMs = silenceMsFor(answerType(sessionRef.current.ask));
+    let resolveText!: (t: string) => void;
+    const vt: VoiceTurn = { textP: new Promise<string>((r) => (resolveText = r)), understanding: false, replyStarted: false, cancelled: false, filler: false };
+    const onEnd = ({ at, speechMs }: { at: number; speechMs?: number }) => {
+      if (my !== token.current) return;
+      vt.speechMs = speechMs;
+      vturn.current = vt;
+      scheduleFiller(vt, at);
+      startTail(vt);
+    };
     const cap =
-      existing ?? (prov === "sarvam" ? listenSarvam(m.stream, m.analyser) : listenBrowser((x) => my === token.current && setInterim(safeCaption(x))));
+      existing ??
+      (prov === "sarvam"
+        ? listenSarvam(m.stream, m.analyser, { silenceMs, onEnd })
+        : listenBrowser((x) => my === token.current && setInterim(safeCaption(x)), { silenceMs, onEnd }));
     capture.current = cap;
     try {
       const heard = await cap.result;
-      if (my !== token.current) return;
+      const first = prefix ? await prefix : "";
+      if (my !== token.current) return resolveText("");
       capture.current = null;
       setAnalyser(null);
-      if (heard.text.trim()) voiceHeard();
-      void send({ type: "text", text: heard.text }, "voice", { via: "voice", stt: prov, sttMs: heard.sttMs });
+      vt.text = heard.text;
+      vt.speechMs ??= heard.speechMs;
+      // C: empty, punctuation, hesitation sounds or a blip of noise: not a turn. Nothing changes.
+      if (notATurn(heard.text, heard.speechMs)) {
+        resolveText("");
+        if (first) return void sendVoice(vt, first, heard, prov, my);
+        if (vturn.current === vt) vturn.current = null;
+        stopTail();
+        emptyTurns.current++;
+        // "एक मिनट रुकिए": silence while they get something is expected; keep listening quietly.
+        if (emptyTurns.current === 1 || sessionRef.current.flags.waiting) return listenFn.current();
+        emptyTurns.current = 0;
+        if (listeningLines.current < 2) {
+          listeningLines.current++;
+          return void sayListening(my);
+        }
+        // Still only noise: rest, and let a tap on the mic start again.
+        return setTurn("idle");
+      }
+      emptyTurns.current = 0;
+      listeningLines.current = 0;
+      voiceHeard();
+      const text = first ? mergeTurnText(first, heard.text) : heard.text;
+      vt.text = text;
+      resolveText(text);
+      void sendVoice(vt, text, heard, prov, my);
     } catch (e) {
+      resolveText("");
       if (my !== token.current) return;
       capture.current = null;
       setAnalyser(null);
@@ -381,6 +567,50 @@ export function useConversation() {
       void send({ type: "text", text: "" }, "text");
     }
   };
+
+  const sendVoice = (vt: VoiceTurn, text: string, heard: Heard, prov: string, my: number) => {
+    if (my !== token.current) return;
+    vturn.current = vt;
+    vt.text = text;
+    return send({ type: "text", text }, "voice", {
+      via: "voice",
+      stt: prov,
+      sttMs: heard.sttMs,
+      endWaitMs: heard.endWaitMs,
+      endedAt: heard.endedAt,
+    });
+  };
+
+  /**
+   * A2 late merge: the user spoke again before Sakshi's reply audio started. Cancel the reply, take back
+   * the turn if it was already applied, and listen for the rest; both parts become one turn.
+   */
+  const lateMerge = (): boolean => {
+    const vt = vturn.current;
+    if (!vt || !canLateMerge({ replyAudioStarted: vt.replyStarted, live: live.current })) return false;
+    vt.cancelled = true;
+    const keep = stopTail(true);
+    token.current++;
+    speaker.current?.stop();
+    if (vt.snap) {
+      const { session: prevS, itemsLen, batch: b } = vt.snap;
+      sessionRef.current = prevS;
+      setSession(prevS);
+      itemCount.current = itemsLen;
+      setItems((xs) => xs.slice(0, itemsLen));
+      batchRef.current = b;
+      setBatch(b);
+    }
+    vturn.current = null;
+    if (DEV) console.info("[voice] late merge");
+    if (keep) keep.activate?.();
+    void listen(keep ?? undefined, vt.textP);
+    return true;
+  };
+  useEffect(() => {
+    lateMergeFn.current = lateMerge;
+  });
+
   useEffect(() => {
     listenFn.current = () => void listen();
   });
@@ -394,6 +624,14 @@ export function useConversation() {
     resetPace();
     primeAudio();
     stopMic();
+    stage.current = isStage();
+    setStageOn(stage.current);
+    emptyTurns.current = 0;
+    listeningLines.current = 0;
+    lastFiller.current = undefined;
+    vturn.current = null;
+    warmRoutes();
+    void loadVoiceManifest();
     const voiceIn = sttProvider(getChain()) !== "text" && !!navigator.mediaDevices?.getUserMedia;
     setInputMode(voiceIn ? "voice" : "text", "unsupported");
     if (voiceIn) void ensureMic();
@@ -403,6 +641,8 @@ export function useConversation() {
 
   const endCall = useCallback(() => {
     stopWatch();
+    stopTail();
+    vturn.current = null;
     live.current = false;
     token.current++;
     speaker.current?.stop();
@@ -423,6 +663,8 @@ export function useConversation() {
     if (!live.current) return;
     const keep = voice ? standby.current : null;
     stopWatch(!!keep);
+    stopTail();
+    vturn.current = null;
     standby.current = null;
     token.current++;
     speaker.current?.stop(true);
@@ -455,6 +697,8 @@ export function useConversation() {
   const tapMic = useCallback(() => {
     if (!live.current) return;
     if (capture.current) return capture.current.finish();
+    // Thinking, reply not heard yet: the tap adds to the same turn (A2 late merge; stage mode's way).
+    if (turnRef.current !== "speaking" && lateMergeFn.current()) return;
     if (turnRef.current === "speaking" || turnRef.current === "thinking") return bargeIn();
     if (inputRef.current === "text") setInputMode("voice");
     voiceFails.current = 0;
@@ -470,7 +714,7 @@ export function useConversation() {
         setAnalyser(null);
         setTurn("idle");
       }
-    } else if (live.current && handsFree.current && turnRef.current === "idle" && inputRef.current === "voice") {
+    } else if (live.current && handsFree.current && !stage.current && turnRef.current === "idle" && inputRef.current === "voice") {
       listenFn.current();
     }
   }, []);
@@ -484,7 +728,7 @@ export function useConversation() {
       stopCapture();
       setAnalyser(null);
       setTurn("idle");
-    } else if (h && turnRef.current === "idle" && !mutedRef.current && sessionRef.current.ask) {
+    } else if (h && !stage.current && turnRef.current === "idle" && !mutedRef.current && sessionRef.current.ask) {
       listenFn.current();
     }
   }, []);
@@ -516,6 +760,8 @@ export function useConversation() {
     analyser,
     muted,
     inputMode,
+    /** Stage mode for this call (Phase 5.1 B). */
+    stage: stageOn,
     textReason,
     textAssist,
     send,
@@ -532,8 +778,43 @@ export function useConversation() {
 
 export type Conversation = ReturnType<typeof useConversation>;
 
-/** /api/understand with the 6 s budget. Degrades the helper on auth, quota and server errors. */
-async function understandRemote(text: string, ask: Ask, s: Session): Promise<Understood | null> {
+/** Phase 5.1 A5: the second opinion waits at most 2.5 s (the rules' reading stands); a rules miss 4 s. */
+const SECOND_OPINION_MS = 2500;
+const UNDERSTAND_MISS_MS = 4000;
+
+/** A5: the rules filled the asked question and moved on, on the same path, without a miss. */
+function rulesFilledAsk(prev: Session, res: StepResult): boolean {
+  return !res.missed && !!prev.ask && res.session.ask !== prev.ask && res.session.door === prev.door;
+}
+
+/** A1: one timing record per turn. Development: Copy transcript. Production: the server log, numbers only. */
+function reportTiming(t: TurnTiming) {
+  if (DEV) {
+    console.info("[voice turn]", t);
+    const w = window as unknown as { __apnaTimings?: TurnTiming[] };
+    (w.__apnaTimings ??= []).push(t);
+    return;
+  }
+  const body = JSON.stringify({
+    ask: t.ask,
+    type: t.type,
+    endWait: t.endWaitMs ?? 0,
+    stt: t.sttMs ?? 0,
+    understand: t.understandMs ?? 0,
+    tts: t.ttsFirstByteMs ?? 0,
+    lead: t.leadMs ?? 0,
+    total: t.totalMs ?? 0,
+    cache: t.cache,
+    filler: t.filler ?? 0,
+  });
+  try {
+    if (!navigator.sendBeacon?.("/api/timing", new Blob([body], { type: "application/json" })))
+      void fetch("/api/timing", { method: "POST", body, keepalive: true }).catch(() => {});
+  } catch {}
+}
+
+/** /api/understand within the given budget. Degrades the helper on auth, quota and server errors. */
+async function understandRemote(text: string, ask: Ask, s: Session, timeoutMs = PROVIDER_TIMEOUT_MS): Promise<Understood | null> {
   try {
     // Context (Phase 4.1 A2.2): the question asked, its answer type, the last two user turns, pending values.
     const question = s.last?.map((r) => r.display).join(" ");
@@ -543,7 +824,7 @@ async function understandRemote(text: string, ask: Ask, s: Session): Promise<Und
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text, expectedSlots: [ask], question, answerType: answerType(ask), history, pending }),
-      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) {
       if (res.status === 503 || isDegrading(res.status)) degradeProvider("llm", String(res.status));
@@ -551,7 +832,9 @@ async function understandRemote(text: string, ask: Ask, s: Session): Promise<Und
     }
     return validateUnderstood(((await res.json()) as { slots?: unknown }).slots);
   } catch (e) {
-    degradeProvider("llm", e instanceof Error && e.name === "TimeoutError" ? "timeout" : "network");
+    const timeout = e instanceof Error && e.name === "TimeoutError";
+    // A short A5 cap running out is not the helper failing: keep it for the next turn.
+    if (!timeout || timeoutMs >= PROVIDER_TIMEOUT_MS) degradeProvider("llm", timeout ? "timeout" : "network");
     return null;
   }
 }

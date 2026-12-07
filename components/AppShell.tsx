@@ -14,7 +14,9 @@ import { Welcome } from "./screens/Welcome";
 import { TranscriptView } from "./transcript/TranscriptView";
 import { Brand } from "./ui/Brand";
 import { useConversation } from "./useConversation";
-import { prefetchSpeech } from "./voice/speaker";
+import { isStage } from "./stage";
+import { loadVoiceManifest, prefetchSpeech } from "./voice/speaker";
+import { warmRoutes } from "./voice/warm";
 import { useChain } from "./voice/status";
 
 type View = "welcome" | "home" | "schemes" | "call" | "transcript" | "demo" | "saved";
@@ -33,7 +35,8 @@ export function AppShell() {
   const [chosen, setChosen] = useState<View | null>(null);
   const [callLive, setCallLive] = useState(false);
   const [since, setSince] = useState(0);
-  const [subtitles, setSubtitles] = useState(false);
+  // Stage mode turns English subtitles on by default, for non-Hindi judges (Phase 5.1 B).
+  const [subtitles, setSubtitles] = useState(isStage);
   const [name, setName] = useState<string | undefined>();
   const [schemeFocus, setSchemeFocus] = useState<string | undefined>();
 
@@ -46,6 +49,13 @@ export function AppShell() {
 
   // Hands-free listening only on the call screen; the transcript view is tap to talk.
   useEffect(() => setHandsFree(view === "call" && callLive), [view, callLive, setHandsFree]);
+
+  // Phase 5.1 A6: wake the voice routes and load the voice cache's manifest once Home shows.
+  useEffect(() => {
+    if (view !== "home") return;
+    warmRoutes();
+    void loadVoiceManifest();
+  }, [view]);
 
   // Cache the Call start greeting's audio once the voice provider is known, so the first word is instant.
   useEffect(() => {

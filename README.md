@@ -44,8 +44,16 @@ All optional. Copy `.env.example` to `.env.local` (never commit it). Keys are re
 | `BARGE_IN` | No | `true` | Interrupt Sakshi by talking over her (best with headphones). `false` leaves only the tap |
 | `DEMO_MODE` | No | `true` | Reported by `/api/health` |
 | `LOG_TRANSCRIPTS` | No | `false` | `true` logs speech-to-text results on the server, for local debugging only |
+| `LOG_TIMINGS` | No | `true` | One `[timing]` line per turn in the server log: latency numbers and the question's name only, never words |
+| `TTS_DAILY_CHARS_PER_IP` | No | `15000` | Voice credit guard: live TTS characters per IP per UTC day before `/api/tts` answers 429 and the browser voice takes over. Cached lines do not count |
+| `RAMESH_VOICE_ID` | No | (empty) | Only for `npm run voice:prerender -- --demo`: renders Ramesh's demo lines too |
 
 `/api/health` reports only whether each provider is configured, never a key.
+
+## Stage mode and the voice cache
+
+- **Stage mode:** open the app with `?stage=1` (remembered on that device; `?stage=0` turns it off). The mic opens only on a tap ("बोलने के लिए दबाइए"), talking over Sakshi does not interrupt her (a tap does), captions are 1.4x larger and English subtitles start on. A "मंच" badge shows on the call screen.
+- **Voice cache:** `npm run voice:prerender` renders every fixed line in Sakshi's ElevenLabs voice into `public/voice/` (committed). The app plays those files instead of calling `/api/tts`, but only while the live voice, model and speed match the render (`/api/health` shows `voiceCache`). It prints the size first and stops above 12,000 characters unless given `--yes`. `-- --demo` renders the Demo screen's lines into `public/audio/`.
 
 ## Tests
 
@@ -124,6 +132,7 @@ Apna Credit's own code is MIT. It uses these third-party pieces:
 | Tailwind CSS | 4.3.3 | MIT | Styling (build time) |
 | TypeScript | 5.9 | Apache-2.0 | Types (build time) |
 | Vitest | 5.1 | MIT | Tests (dev only) |
+| tsx | 4 | MIT | Runs `scripts/prerender-voice.ts` (dev only) |
 | ESLint, eslint-config-next | 9 / 16.4.6 | MIT | Lint (dev only) |
 
 The fonts are bundled so the Docker build never needs a font CDN; see `NOTICE`.

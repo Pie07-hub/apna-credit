@@ -159,7 +159,7 @@ describe("A6: copy transcript text", () => {
       [{ who: "user", via: "voice", text: "पुराना लोन" }, { who: "app", reply: { display: "कितने पैसे लिए थे?" } }],
       [{ stt: "sarvam", sttMs: 300, tts: "elevenlabs", toFirstAudioMs: 420, understandMs: undefined }],
     );
-    expect(t).toBe("आप (voice): पुराना लोन\nसाक्षी: कितने पैसे लिए थे?\n\nTimings (ms) per turn:\n1. stt=sarvam sttMs=300 tts=elevenlabs toFirstAudioMs=420");
+    expect(t).toBe("आप (voice): पुराना लोन\nसाक्षी: कितने पैसे लिए थे?\n\nTimings (ms) per turn:\n1. stt=sarvam sttMs=300 tts=elevenlabs toFirstAudioMs=420\n\nMedian per answer type:\n(none)");
   });
 });
 

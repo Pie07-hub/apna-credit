@@ -10,11 +10,16 @@
 import { createPlaybackAnalyser } from "@/lib/voice-sphere/audio";
 import { isDegrading, PROVIDER_TIMEOUT_MS, ttsProvider } from "@/lib/voice/chain";
 import { speechChunks, sentences } from "@/lib/voice/sentences";
+import { cachePlan, type VoiceManifest } from "@/lib/voice/voice-cache";
 import { BROWSER_RATE, hindiVoice, speakMs } from "./capabilities";
 import { degradeProvider, getChain } from "./status";
 
 export interface SpeakTiming {
   provider: "elevenlabs" | "browser" | "none";
+  /** The first chunk came from the pre-rendered static cache (Phase 5.1 A4). */
+  cache?: boolean;
+  /** Output wake-up plus LEAD_MS before the first sound. */
+  leadMs?: number;
   /** Time from request to the first audio byte of sentence 1 (ElevenLabs only). */
   ttsFirstByteMs?: number;
   /** Time from say() to audio starting. */
@@ -72,6 +77,53 @@ export function resetPace() {
   slowerSteps = 0;
 }
 
+// ---------- Pre-rendered fixed lines (Phase 5.1 A4) ----------
+
+let manifest: VoiceManifest | null = null;
+let manifestLoad: Promise<void> | null = null;
+
+/** Loads /voice/manifest.json once per tab. Cheap: a static file. */
+export function loadVoiceManifest(): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  manifestLoad ??= fetch("/voice/manifest.json")
+    .then((r) => (r.ok ? (r.json() as Promise<VoiceManifest>) : null))
+    .then((m) => {
+      manifest = m && m.version === 1 && m.lines ? m : null;
+    })
+    .catch(() => {});
+  return manifestLoad;
+}
+
+/**
+ * The static files are Sakshi's ElevenLabs voice: use them only while ElevenLabs is the voice and the
+ * server says they match it (health.voiceCache), so voices never mix, and never once "धीरे बोलिए" slowed her.
+ */
+function cacheUsable(): boolean {
+  const c = getChain();
+  const n = (c.health as { voiceCache?: number } | null)?.voiceCache ?? 0;
+  return !!manifest && n > 0 && slowerSteps === 0 && ttsProvider(c) === "elevenlabs";
+}
+
+/** Static files for this chunk, or null to ask /api/tts. Exported for tests. */
+export function staticPlan(chunk: string): string[] | null {
+  return cacheUsable() ? cachePlan(manifest, chunk) : null;
+}
+
+const staticBlobs = new Map<string, Promise<Blob>>();
+function fetchStatic(urls: string[]): Promise<Blob> {
+  const one = (u: string) => {
+    let p = staticBlobs.get(u);
+    if (!p) {
+      p = fetch(u).then((r) => (r.ok ? r.blob() : Promise.reject(new TtsFailed("static"))));
+      staticBlobs.set(u, p);
+      p.catch(() => staticBlobs.delete(u));
+    }
+    return p;
+  };
+  // MP3 frames concatenate cleanly, so a chunk made of cached sentences plays as one file.
+  return Promise.all(urls.map(one)).then((bs) => (bs.length === 1 ? bs[0] : new Blob(bs, { type: "audio/mpeg" })));
+}
+
 function fetchAudio(text: string, onFirstByte?: (ms: number) => void, signal?: AbortSignal): Promise<Blob> {
   const hit = cache.get(text);
   if (hit) {
@@ -94,7 +146,11 @@ function fetchAudio(text: string, onFirstByte?: (ms: number) => void, signal?: A
       if (signal?.aborted) throw new TtsFailed("cancelled");
       throw new TtsFailed(e instanceof Error && e.name === "TimeoutError" ? "timeout" : "network");
     }
-    if (!res.ok) throw new TtsFailed(String(res.status));
+    if (!res.ok) {
+      // Phase 5.1 D: over the daily voice budget. The rest of this call quietly uses the browser voice.
+      if (res.status === 429 && ((await res.json().catch(() => ({}))) as { error?: string }).error === "budget") throw new TtsFailed("budget");
+      throw new TtsFailed(String(res.status));
+    }
     onFirstByte?.(Math.round(performance.now() - t0));
     return res.blob();
   })();
@@ -108,7 +164,12 @@ function fetchAudio(text: string, onFirstByte?: (ms: number) => void, signal?: A
 export function prefetchSpeech(text: string) {
   if (ttsProvider(getChain()) !== "elevenlabs") return;
   const first = speechChunks(text)[0];
-  if (first) fetchAudio(first).catch(() => {});
+  if (!first) return;
+  void loadVoiceManifest().then(() => {
+    const plan = staticPlan(first);
+    if (plan) fetchStatic(plan).catch(() => {});
+    else fetchAudio(first).catch(() => {});
+  });
 }
 
 /** Wait until the audio output is really running (it may still be resuming after the tap). */
@@ -125,13 +186,50 @@ export class Speaker {
   private abort: AbortController | null = null;
   /** When the current sentence started playing (for the barge-in detector's ignore window). */
   sentenceStartedAt = 0;
+  private filler: Promise<void> | null = null;
+  private fillerStop: (() => void) | null = null;
+
+  /** A filler ("जी।") is playing. Never shown, never in the transcript, never a barge-in. */
+  get fillerPlaying(): boolean {
+    return !!this.filler;
+  }
+
+  /**
+   * Phase 5.1 A3: a short cached acknowledgment while the reply is still being made. Static file only
+   * (no provider call); returns false when it cannot play. say() lets it finish before the reply starts.
+   */
+  playFiller(text: string): boolean {
+    const plan = staticPlan(text);
+    if (!plan || !audioEl || this.filler || !audioEl.paused) return false;
+    const a = audioEl;
+    this.filler = new Promise<void>((resolve) => {
+      const done = () => {
+        a.onended = a.onerror = null;
+        this.fillerStop = null;
+        this.filler = null;
+        resolve();
+      };
+      this.fillerStop = () => {
+        a.pause();
+        a.removeAttribute("src");
+        done();
+      };
+      a.onended = done;
+      a.onerror = done;
+      a.src = plan[0];
+      a.volume = 1;
+      a.play().catch(done);
+    });
+    return true;
+  }
 
   /** Stop (barge-in, mute, end call). With fade, the voice ramps down over 60 ms instead of cutting. */
-  stop(fade = false) {
+  stop(fade = false, keepFiller = false) {
     this.token++;
     this.abort?.abort();
     this.abort = null;
-    if (audioEl) {
+    if (!keepFiller) this.fillerStop?.();
+    if (audioEl && !this.filler) {
       const a = audioEl;
       if (fade && !a.paused) {
         const v0 = a.volume;
@@ -159,7 +257,7 @@ export class Speaker {
 
   /** Says the text. Resolves when done or stopped. onStart fires when sound (or the caption hold) begins. */
   async say(speak: string, display: string, onStart: (t: SpeakTiming) => void): Promise<SpeakTiming> {
-    this.stop();
+    this.stop(false, true);
     const my = this.token;
     const t0 = performance.now();
     const live = () => my === this.token;
@@ -175,15 +273,25 @@ export class Speaker {
 
     let chunks = speechChunks(speak);
     if (!chunks.length) {
+      await this.afterFiller(my);
       start("none");
       return timing;
     }
 
     if (ttsProvider(getChain()) === "elevenlabs" && audioEl) {
       // Request every chunk now: sentence 1 plays while the rest downloads. An interruption cancels them.
+      // Fixed lines come from the static cache (no credits, no wait); the rest from /api/tts.
       this.abort = new AbortController();
       const sig = this.abort.signal;
-      const pending = chunks.map((c, i) => fetchAudio(c, i === 0 ? (ms) => (timing.ttsFirstByteMs = ms) : undefined, sig));
+      const pending = chunks.map((c, i) => {
+        const plan = staticPlan(c);
+        if (i === 0) timing.cache = !!plan;
+        if (plan) {
+          if (i === 0) timing.ttsFirstByteMs = 0;
+          return fetchStatic(plan);
+        }
+        return fetchAudio(c, i === 0 ? (ms) => (timing.ttsFirstByteMs = ms) : undefined, sig);
+      });
       pending.forEach((p) => p.catch(() => {}));
       let i = 0;
       try {
@@ -192,8 +300,12 @@ export class Speaker {
           if (!live()) return timing;
           if (i > 0) await this.sleep(SENTENCE_GAP_MS, my);
           else {
+            await this.afterFiller(my);
+            if (!live()) return timing;
+            const l0 = performance.now();
             await outputReady();
             await this.sleep(LEAD_MS, my);
+            timing.leadMs = Math.round(performance.now() - l0);
           }
           if (!live()) return timing;
           start("elevenlabs");
@@ -205,12 +317,15 @@ export class Speaker {
       } catch (e) {
         const reason = e instanceof TtsFailed ? e.message : "play failed";
         if (reason === "cancelled" || !live()) return timing;
-        if (reason === "503" || isDegrading(Number(reason)) || reason === "timeout" || reason === "network") degradeProvider("elevenlabs", reason);
+        if (reason === "503" || reason === "budget" || isDegrading(Number(reason)) || reason === "timeout" || reason === "network")
+          degradeProvider("elevenlabs", reason);
         if (!live()) return timing;
         chunks = chunks.slice(i);
       }
     }
 
+    await this.afterFiller(my);
+    if (!live()) return timing;
     const voice = ttsProvider(getChain()) === "browser" ? hindiVoice() : undefined;
     if (voice) {
       for (const [i, s] of chunks.flatMap(sentences).entries()) {
@@ -228,6 +343,11 @@ export class Speaker {
     this.sentenceStartedAt = performance.now();
     await this.sleep(speakMs(display), my);
     return timing;
+  }
+
+  /** Let a playing filler finish (it is under a second) before the reply's first sound. */
+  private async afterFiller(my: number) {
+    if (this.filler && my === this.token) await this.filler;
   }
 
   private playBlob(blob: Blob, my: number): Promise<void> {

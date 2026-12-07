@@ -1,6 +1,7 @@
 "use client";
 
-// One listening turn. 1.5 s of silence after speech ends it; 15 s is the maximum (brief 4.2).
+// One listening turn. Silence after speech ends it: 700 to 1200 ms by the answer expected (Phase 5.1 A2),
+// 3 s when the words so far end on "और", "तो" and the like; 15 s is the maximum (brief 4.2).
 //   Sarvam: MediaRecorder on the call's mic stream, silence from an AnalyserNode RMS, then POST /api/stt.
 //   Browser: Web Speech hi-IN with interim results for live captions.
 // No audio is kept: the recording is sent once and dropped.
@@ -9,7 +10,8 @@ import { endsOpen } from "@/lib/dialogue/answers";
 import { isDegrading, PROVIDER_TIMEOUT_MS } from "@/lib/voice/chain";
 import { speechRecognitionCtor } from "./capabilities";
 
-export const SILENCE_MS = 1500;
+/** Default silence wait when the caller gives none (no question pending). See silenceMsFor. */
+export const SILENCE_MS = 1200;
 export const MAX_TURN_MS = 15_000;
 /** Phase 4.3: words so far end on "और", "तो" or "मतलब", so the user is still talking: wait longer. */
 export const OPEN_SILENCE_MS = 3000;
@@ -18,6 +20,19 @@ export interface Heard {
   text: string;
   /** Upload plus transcription time (Sarvam only). */
   sttMs?: number;
+  /** Speech heard in the recording (Sarvam only), for the not-a-turn check. */
+  speechMs?: number;
+  /** The silence wait that ended this turn. */
+  endWaitMs?: number;
+  /** performance.now() when the turn ended (silence wait over, or a tap). */
+  endedAt?: number;
+}
+
+export interface ListenOpts {
+  /** Silence that ends the turn (Phase 5.1 A2). */
+  silenceMs?: number;
+  /** Called once when the turn ends, before transcription: starts the filler clock (A3). */
+  onEnd?: (info: { at: number; speechMs?: number }) => void;
 }
 
 /** A provider failure the chain should act on. */
@@ -42,7 +57,9 @@ export interface Capture {
 
 // ---------- Web Speech ----------
 
-export function listenBrowser(onInterim: (t: string) => void): Capture {
+export function listenBrowser(onInterim: (t: string) => void, opts: ListenOpts = {}): Capture {
+  const silenceMs = opts.silenceMs ?? SILENCE_MS;
+  let usedWait = silenceMs;
   const Ctor = speechRecognitionCtor();
   if (!Ctor) return failed(new VoiceError("degrade", "no Web Speech"));
   let finalText = "";
@@ -67,7 +84,9 @@ export function listenBrowser(onInterim: (t: string) => void): Capture {
     try {
       rec?.abort();
     } catch {}
-    resolve({ text: aborted ? "" : `${finalText} ${interim}`.replace(/\s+/g, " ").trim() });
+    const endedAt = performance.now();
+    if (!aborted) opts.onEnd?.({ at: endedAt });
+    resolve({ text: aborted ? "" : `${finalText} ${interim}`.replace(/\s+/g, " ").trim(), endWaitMs: usedWait, endedAt });
   };
 
   function make() {
@@ -122,7 +141,8 @@ export function listenBrowser(onInterim: (t: string) => void): Capture {
 
   const tick = setInterval(() => {
     if (done) return;
-    const wait = endsOpen(`${finalText} ${interim}`) ? OPEN_SILENCE_MS : SILENCE_MS;
+    const wait = endsOpen(`${finalText} ${interim}`) ? OPEN_SILENCE_MS : silenceMs;
+    usedWait = wait;
     if ((heard && Date.now() - lastAt >= wait) || Date.now() >= deadline) finish();
   }, 100);
 
@@ -165,7 +185,9 @@ function pickMime(): string | undefined {
  * standby: record while Sakshi speaks, without ending on silence, so a barge-in keeps the user's first
  * words (pre-roll). activate() turns it into a normal turn. Recordings stay under Sarvam's 30 s limit.
  */
-export function listenSarvam(stream: MediaStream, analyser: AnalyserNode | null, opts: { standby?: boolean } = {}): Capture {
+export function listenSarvam(stream: MediaStream, analyser: AnalyserNode | null, opts: ListenOpts & { standby?: boolean } = {}): Capture {
+  const silenceMs = opts.silenceMs ?? SILENCE_MS;
+  let endedAt = 0;
   const mime = pickMime();
   let rec: MediaRecorder;
   try {
@@ -205,14 +227,16 @@ export function listenSarvam(stream: MediaStream, analyser: AnalyserNode | null,
       quietSince = 0;
     } else if (rms < SILENCE_RMS && speechMs >= MIN_SPEECH_MS) {
       quietSince ||= now;
-      if (now - quietSince >= SILENCE_MS) stop();
+      if (now - quietSince >= silenceMs) stop();
     }
   }, 50);
 
   const result = new Promise<Heard>((resolve, reject) => {
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     rec.onstop = async () => {
-      if (aborted || speechMs < MIN_SPEECH_MS) return resolve({ text: "" });
+      endedAt = performance.now();
+      if (aborted || speechMs < MIN_SPEECH_MS) return resolve({ text: "", speechMs, endedAt });
+      opts.onEnd?.({ at: endedAt, speechMs });
       const blob = new Blob(chunks, { type: rec.mimeType || mime || "audio/webm" });
       const form = new FormData();
       form.append("audio", blob, blob.type.includes("mp4") ? "turn.m4a" : "turn.webm");
@@ -225,10 +249,10 @@ export function listenSarvam(stream: MediaStream, analyser: AnalyserNode | null,
       }
       if (res.ok) {
         const body = (await res.json().catch(() => ({}))) as { text?: string };
-        return resolve({ text: (body.text ?? "").trim(), sttMs: Math.round(performance.now() - t0) });
+        return resolve({ text: (body.text ?? "").trim(), sttMs: Math.round(performance.now() - t0), speechMs, endWaitMs: silenceMs, endedAt });
       }
       if (res.status === 503 || isDegrading(res.status)) return reject(new VoiceError("degrade", String(res.status)));
-      resolve({ text: "", sttMs: Math.round(performance.now() - t0) });
+      resolve({ text: "", sttMs: Math.round(performance.now() - t0), speechMs, endWaitMs: silenceMs, endedAt });
     };
   });
   rec.start(250);
