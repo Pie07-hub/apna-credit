@@ -213,8 +213,8 @@ function askLine(s: Session, a: Ask): Line {
     case "offer.instalment": return T.askInstalment("offer");
     case "offer.count": return T.askOfferCount(offerF);
     case "offer.fees": return T.askOfferFees();
-    case "profile.earningsAndHousehold": return T.askProfile();
-    case "profile.dailyEarnings": return T.askEarnings();
+    case "profile.earningsAndHousehold": return T.askProfile(asksStock(s));
+    case "profile.dailyEarnings": return s.slots.profile.salaried ? T.askSalary() : T.askEarnings(asksStock(s));
     case "profile.dailyHouseholdSpend": return T.askHousehold();
     case "profile.permission": return T.askPermission();
     case "profile.period": return T.askPeriod(periodWhat(s));
@@ -378,6 +378,10 @@ function askRepair(c: Ctx, prefix?: Line) {
     const l = prefix ? cat(prefix, T.keypad()) : T.keypad();
     say(c, l, { keypadFor: r.slot, expects: r.slot });
     return;
+  }
+  if (r.kind === "low") {
+    const low = T.repairLow();
+    return say(c, prefix ? cat(prefix, low) : low, { chips: LOW_CHIPS });
   }
   const l = T.repair(r.value, r.frequency);
   say(c, prefix ? cat(prefix, l) : l, { expects: r.slot });
@@ -1408,6 +1412,7 @@ function onCapture(c: Ctx, text: string) {
         if (holdEarnings(s, e, h, fresh.earnings ?? pend.earnings, fresh.household ?? pend.household)) return advance(c);
         if (e !== undefined) s.slots.profile.dailyEarnings = e;
         if (h !== undefined) s.slots.profile.dailyHouseholdSpend = h;
+        keepMonthly(s, per, e !== undefined ? fresh.earnings ?? pend.earnings : undefined, h !== undefined ? fresh.household ?? pend.household : undefined);
         c.allow = [...(c.allow ?? []), ...[fresh.earnings ?? pend.earnings, fresh.household ?? pend.household].filter((x): x is number => x !== undefined)];
         delete s.pendingAmounts;
         return advance(c, understood(e, h, per, fresh.earnings ?? pend.earnings, fresh.household ?? pend.household));
@@ -1419,6 +1424,8 @@ function onCapture(c: Ctx, text: string) {
     case "profile.earningsAndHousehold": {
       // Clause by clause, so "कमाई ₹30,000 है और 15,000 घर का खर्च है" keeps both (A2.2).
       const got = parseEarningsAnswer(text, a === "profile.dailyHouseholdSpend" ? "household" : "earnings");
+      // Phase 5.3 (X4): a salary is monthly unless they say otherwise.
+      if (!got.period && (s.slots.profile.salaried || SALARY.test(text))) got.period = "monthly";
       if (got.earnings !== undefined || got.household !== undefined) {
         if (!got.period) {
           s.pendingAmounts = { ...s.pendingAmounts, ...(got.earnings !== undefined ? { earnings: got.earnings } : {}), ...(got.household !== undefined ? { household: got.household } : {}) };
@@ -1430,6 +1437,7 @@ function onCapture(c: Ctx, text: string) {
         if (holdEarnings(s, e, h, got.earnings, got.household)) return advance(c);
         if (e !== undefined) s.slots.profile.dailyEarnings = e;
         if (h !== undefined) s.slots.profile.dailyHouseholdSpend = h;
+        keepMonthly(s, got.period, e !== undefined ? got.earnings : undefined, h !== undefined ? got.household : undefined);
         // The user's own monthly figures may be said back.
         c.allow = [...(c.allow ?? []), ...[got.earnings, got.household].filter((x): x is number => x !== undefined)];
         return advance(c, understood(e, h, got.period, got.earnings, got.household));
@@ -1449,6 +1457,11 @@ function onCapture(c: Ctx, text: string) {
       if (hasPhrase(norm, UNKNOWN_FEE)) {
         (a === "loan.fees" ? s.slots.loan : s.slots.offer).feesUnknown = true;
         return advance(c);
+      }
+      // Phase 5.3 (X3): "हाँ", "हाँ, कटी थी" with no amount asks how much.
+      if (!numbersIn(text).length && parseYesNo(text) === "yes") {
+        c.answered = false;
+        return say(c, T.howMuchFee(a === "offer.fees"), { ask: a, keypadFor: KEYPAD_SLOT[a], expects: KEYPAD_SLOT[a], chips: ["पता नहीं"] });
       }
       break;
     case "loan.quotedPeriod": {
@@ -1531,6 +1544,11 @@ function onCapture(c: Ctx, text: string) {
     }
     case "credit.history":
     case "credit.ontime": {
+      // Phase 5.3 (X3): a bare "हाँ" to "पहले कभी loan लिया है?" asks whether it was repaid on time.
+      if (a === "credit.history" && isYes(text)) {
+        c.answered = false;
+        return say(c, T.paidOnTime(), { ask: "credit.ontime", chips: CHIPS["credit.ontime"] ?? [] });
+      }
       const h = a === "credit.ontime" ? parseOnTime(text) : parseHistory(text);
       if (h) {
         s.slots.history = h;
@@ -1594,9 +1612,53 @@ function onCapture(c: Ctx, text: string) {
   missReask(c);
 }
 
+const LOW_CHIPS = ["कुल रकम", "किस्त", "कितनी किस्तें"];
+
+/** Phase 5.3 (X6): which of amount, instalment or count is wrong; that one is asked again. */
+function onRepairLow(c: Ctx, text: string) {
+  const s = c.s;
+  const r = s.repair!;
+  const pre = r.slot.split(".")[0] as "loan" | "offer";
+  const n = normalise(text);
+  const pick = hasPhrase(n, ["kitni kiste", "kitni kist", "kiste", "count", "कितनी किस्तें", "किस्तें", "कितने दिन", "कितने महीने", "महीने", "दिन"])
+    ? "count"
+    : hasPhrase(n, ["kist", "kisht", "emi", "installment", "किस्त", "क़िस्त"])
+      ? "instalment"
+      : hasPhrase(n, ["rakam", "kul", "amount", "liye", "paise", "रकम", "कुल", "लिए", "पैसे", "लोन"])
+        ? "principal"
+        : undefined;
+  if (pick && !numbersIn(text).length && !findNumbers(tokenize(text)).length) {
+    const terms = pre === "loan" ? s.slots.loan : s.slots.offer;
+    delete terms[pick];
+    s.repairs[r.slot] = (s.repairs[r.slot] ?? 0) + 1;
+    delete s.repair;
+    c.answered = false;
+    return advance(c, T.ackWord("ठीक है।"));
+  }
+  // A corrected number in the same breath: "रोज़ 330", "बीस नहीं तीस हज़ार".
+  const sw = notXButY(text);
+  const key = sw && slotHolding(s, sw.a, sw.b);
+  if (sw && key) setNum(s, key, sw.b);
+  if ((sw && key) || applyCorrection(s, extractSlots(text, { door: s.door, frequency: knownFrequency(s) }))) {
+    delete s.repair;
+    return advance(c);
+  }
+  // A bare number is the slot under repair (the instalment), as before 5.3.
+  const bare = bareNumber(text);
+  if (bare !== undefined) {
+    setSlot(s, r.slot, bare);
+    delete s.repair;
+    return advance(c);
+  }
+  s.repairs[r.slot] = (s.repairs[r.slot] ?? 0) + 1;
+  miss(c);
+  return askRepair(c, T.notUnderstood());
+}
+
 function onRepair(c: Ctx, text: string) {
   const s = c.s;
   const r = s.repair!;
+  if (r.kind === "low" && !isYes(text)) return onRepairLow(c, text);
   if (isYes(text)) {
     // "Haan, do hazaar hi" keeps the number; it will not be raised again.
     s.repairs[r.slot] = 2;
@@ -1615,7 +1677,29 @@ function onRepair(c: Ctx, text: string) {
   advance(c);
 }
 
-// ---------- Phase 5.3: secrets, "X नहीं, Y", and taking back a result ----------
+// ---------- Phase 5.3: secrets, "X नहीं, Y", taking back a result, salaried users ----------
+
+const SALARY = /(नौकरी|\bnaukri\b|\bnaukari\b|\bsalary\b|सैलरी|तनख्वाह|तनख़्वाह|तनखा|\btankhwah\b|\btankha\b|वेतन|\bjob\b)/i;
+const EARNINGS_ASKS = new Set<string>(["profile.earningsAndHousehold", "profile.dailyEarnings", "profile.period"]);
+
+/** "माल का खर्च निकालकर" only for a business, never for a salary or a household need. */
+function asksStock(s: Session): boolean {
+  if (s.slots.profile.salaried) return false;
+  return s.slots.need.purpose !== "personal";
+}
+
+/** Keep what was said per month so the read-back says it per month; a daily answer clears it. */
+function keepMonthly(s: Session, per: "daily" | "monthly" | undefined, e?: number, h?: number) {
+  const p = s.slots.profile;
+  if (e !== undefined) {
+    if (per === "monthly") p.monthlyEarnings = e;
+    else delete p.monthlyEarnings;
+  }
+  if (h !== undefined) {
+    if (per === "monthly") p.monthlyHouseholdSpend = h;
+    else delete p.monthlyHouseholdSpend;
+  }
+}
 
 const SECRET = /(\botp\b|ओटीपी|\bm?pin\b(?!\s*code)|(?<!\S)पिन(?!\s*कोड)|\bpass ?word\b|पासवर्ड|\bpasscode\b|\bcvv\b|सीवीवी)/i;
 /** "OTP आया है, बता दूँ?", "PIN बता दूँ?", "पासवर्ड चाहिए क्या?", "CVV बताना है?". Not "पिन कोड". */
@@ -1921,6 +2005,14 @@ function onText(c: Ctx, raw: string, shown?: string, answer?: LiveAnswer | "fall
   if (safety.kind === "sensitive") return reask(c, T.sensitive());
   // Phase 5.3 (E2): an OTP, PIN, password or CVV question, at the door and at every ask.
   if (asksSecret(text) && s.phase !== "HOME") return reask(c, T.secretGuard());
+  // Phase 5.3 (X4): "नौकरी करता हूँ" at the earnings question: a salary, asked per month.
+  if (EARNINGS_ASKS.has(s.ask ?? "") && SALARY.test(text)) {
+    s.slots.profile.salaried = true;
+    if (!numbersIn(text).length && !findNumbers(tokenize(text)).length) {
+      c.answered = false;
+      return say(c, T.askSalary(), { ask: "profile.dailyEarnings", keypadFor: KEYPAD_SLOT["profile.dailyEarnings"], expects: KEYPAD_SLOT["profile.dailyEarnings"] });
+    }
+  }
   // Phase 5.2 A4: an English speaker gets English subtitles for the rest of the call.
   if (mostlyEnglish(raw)) {
     s.english = true;
@@ -2027,7 +2119,7 @@ function onText(c: Ctx, raw: string, shown?: string, answer?: LiveAnswer | "fall
     if (r) {
       s.range = r;
       c.allow = [...(c.allow ?? []), r.low, r.high];
-      return say(c, T.whichOfTwo(r.low, r.high), { ask: s.ask, chips: [rupeesText(r.low), rupeesText(r.high)] });
+      return say(c, T.whichOfTwo(r.low, r.high, s.ask === "loan.principal"), { ask: s.ask, chips: [rupeesText(r.low), rupeesText(r.high)] });
     }
   }
   // Phase 5.2 B: "बासठ दिन दे चुका हूँ, कितना बचा?" after an old-loan result.

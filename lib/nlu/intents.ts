@@ -123,7 +123,8 @@ const NAYA = ["chahiye", "chahie", "le lun", "le lu", "lena hai", "naya", "च�
  */
 const BORROWED = ["liya hai", "le liya", "loan liya", "udhar liya", "karz liya", "karza liya", "liye hain", "lia hai",
   "लिया है", "ले लिया", "लोन लिया", "उधार लिया", "कर्ज लिया", "कर्जा लिया", "लिए हैं",
-  "took", "borrowed", "have taken", "i have a loan", "running loan", "taken a loan", "took a loan"];
+  "took", "borrowed", "have taken", "i have a loan", "running loan", "taken a loan", "took a loan", "my loan", "my emi", "emi is", "emi of",
+  "per month", "every month", "monthly", "daily", "every day", "per day"];
 
 /** "बैंक से एक लाख लिए", "मैंने बीस हज़ार का लोन लिया है": a loan already taken (not "के लिए", "for"). */
 export function borrowedPast(text: string): boolean {

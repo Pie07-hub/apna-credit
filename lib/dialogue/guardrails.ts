@@ -61,7 +61,7 @@ interface TermsLike {
 function termsIssue(t: TermsLike, slot: SlotKey): Repair | undefined {
   if (t.principal === undefined || t.instalment === undefined || !t.frequency || t.count === undefined) return undefined;
   const cash = t.principal - (t.fees ?? 0);
-  if (t.instalment * t.count < cash) return { slot, value: t.instalment, frequency: t.frequency };
+  if (t.instalment * t.count < cash) return { slot, value: t.instalment, frequency: t.frequency, kind: "low" };
   const c = loanCost({ principal: t.principal, fees: t.fees ?? 0, instalment: t.instalment, frequency: t.frequency, count: t.count });
   if (c.ok && c.nominalAnnualPct > MAX_PLAUSIBLE_NOMINAL_PCT) return { slot, value: t.instalment, frequency: t.frequency };
   return undefined;

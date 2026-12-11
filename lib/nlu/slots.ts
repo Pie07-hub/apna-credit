@@ -33,6 +33,11 @@ export interface ProfileSlots {
   businessType?: BusinessType;
   dailyEarnings?: number;
   dailyHouseholdSpend?: number;
+  /** Phase 5.3 (X4): the figures as said per month, so the read-back says them per month. */
+  monthlyEarnings?: number;
+  monthlyHouseholdSpend?: number;
+  /** Phase 5.3 (X4): "नौकरी करता हूँ", "salary है". */
+  salaried?: boolean;
 }
 
 export interface NeedSlots {
@@ -98,6 +103,9 @@ const PRINCIPAL_AFTER = lexicon("liye", "lie", "liya", "lia", "liyе", "udhar", 
 const LOAN_WORD = lexicon("loan", "lon", "karj", "karja", "लोन", "कर्ज", "कर्जा", "ऋण");
 const OFFER_AFTER = lexicon("de", "raha", "rahi", "rahe", "mil", "offer", "dene", "दे", "रहा", "रही", "रहे", "मिल", "ऑफर", "देने");
 const OFFER_BEFORE = lexicon("app", "offer", "ऐप", "एप", "एप्प", "ऑफर", "ऑफ़र");
+/** Phase 5.3 (B5): English verbs before the amount: "I took fifty thousand", "need one lakh". */
+const TOOK_BEFORE = lexicon("took", "borrowed", "taken", "borrow", "got");
+const NEED_BEFORE = lexicon("need", "needs", "want", "wants", "require", "chahiye", "चाहिए");
 const NEED_AFTER = lexicon("chahiye", "chahie", "chaiye", "chahiyе", "jarurat", "jarurt", "चाहिए", "चाहिये", "जरूरत", "ज़रूरत");
 const FEE_WORD = lexicon("fee", "fees", "fis", "charge", "charj", "chaarj", "processing", "kat", "kata", "kati", "kate", "katega", "kategi", "katenge", "फीस", "फ़ीस", "चार्ज", "कटेगी", "कटेगा", "कटेंगे", "कटा", "कटी", "काटा", "काटे", "कट");
 const RATE_AFTER = lexicon("saikda", "saikra", "sekda", "sekra", "saikada", "taka", "pratishat", "percent", "सैकड़ा", "सैकडा", "टका", "प्रतिशत", "परसेंट");
@@ -147,6 +155,7 @@ const BUSINESS_WORD = lexicon(
 );
 const PERSONAL_WORD = lexicon(
   "shadi", "shaadi", "vivah", "byah", "ilaj", "ilaaj", "davai", "hospital", "aspatal", "padhai", "school", "college", "personal",
+  "wedding", "marriage", "medical", "treatment", "education",
   "शादी", "विवाह", "ब्याह", "इलाज", "दवाई", "अस्पताल", "पढ़ाई", "स्कूल", "कॉलेज",
   // Phase 5.2 F3: speech-to-text hears "बच्चों की फ़ीस" as "बच्चों की फ़र्ज़"; a child's need is personal.
   // A business word still wins ("बच्चों के कपड़ों की दुकान").
@@ -474,6 +483,8 @@ export function extractSlots(input: string, ctx: ExtractContext = {}): Extractio
     add("offer", near(tokens, span, (i) => OFFER_AFTER.has(tokens[i].norm), 0, 2), 4);
     add("offer", near(tokens, span, (i) => OFFER_BEFORE.has(tokens[i].norm), 2, 0), 5);
     add("need", near(tokens, span, (i) => NEED_AFTER.has(tokens[i].norm), 0, 4), 6);
+    add("principal", near(tokens, span, (i) => TOOK_BEFORE.has(tokens[i].norm), 3, 0), 4);
+    add("need", near(tokens, span, (i) => NEED_BEFORE.has(tokens[i].norm), 4, 0), 6);
 
     cand.sort((a, b) => a.d - b.d || a.prio - b.prio);
     const pick = cand[0]?.slot;

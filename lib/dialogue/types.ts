@@ -189,6 +189,8 @@ export interface Repair {
   slot: SlotKey;
   value: number;
   frequency?: Frequency;
+  /** Phase 5.3 (X6): "low" when the repayments add up to less than the cash received. */
+  kind?: "low";
 }
 
 export interface Session {

@@ -210,3 +210,39 @@ describe("P0 5 (C2): taking back a 'हाँ' after the result", () => {
     expect(r.session.results?.door2).toBeDefined();
   });
 });
+
+describe("P1 6-10", () => {
+  it("6: English at the door", () => {
+    const a = go(start(), "I took fifty thousand from a bank").session;
+    expect(a.door).toBe("purana");
+    expect(a.slots.loan).toMatchObject({ principal: 50000, lenderType: "bank" });
+    const b = go(start(), "need one lakh for my shop").session;
+    expect(b.door).toBe("naya");
+    expect(b.slots.need).toMatchObject({ amount: 100000, purpose: "business" });
+  });
+  it("7: a range on the old-loan path asks 'कितने लिए थे?'", () => {
+    expect(said(go(start("purana"), "बीस-पच्चीस हज़ार लिए होंगे").replies)).toContain("कितने लिए थे?");
+  });
+  it.each(["हाँ", "हाँ, कटी थी"])("8: %s to the fees question asks how much", (t) => {
+    const s = go(start("purana"), "पप्पू भाई से बीस हज़ार लिए, रोज़ दो सौ बीस, सौ दिन").session;
+    const r = go(s, t);
+    expect(said(r.replies)).toBe("कितनी फ़ीस कटी थी?");
+    expect(go(r.session, "पाँच सौ").session.slots.loan.fees).toBe(500);
+  });
+  it("9: a salaried user is asked the monthly salary and read back per month", () => {
+    const r = run(start("naya"), ["शादी के लिए एक लाख चाहिए", "नहीं", "हाँ", "नहीं"]);
+    expect(said(r.replies)).not.toContain("माल का खर्च");
+    const n = go(r.session, "नौकरी करता हूँ");
+    expect(said(n.replies)).toBe("कितनी तनख्वाह है, महीने की?");
+    const m = go(n.session, "पच्चीस हज़ार");
+    expect(m.session.slots.profile.monthlyEarnings).toBe(25000);
+  });
+  it("10: repayment below the cash asks which is wrong, never a smaller number", () => {
+    const r = run(start("purana"), ["पचास हज़ार लिए, हर महीने पाँच सौ, बारह महीने", "नहीं"]);
+    const t = said(r.replies);
+    expect(t).toContain("कुल रकम, किस्त, या कितनी किस्तें, इनमें से क्या गलत है?");
+    expect(t).not.toContain("₹50?");
+    const k = go(r.session, "किस्त");
+    expect(k.session.ask).toBe("loan.instalment");
+  });
+});

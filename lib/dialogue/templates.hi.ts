@@ -305,12 +305,20 @@ export const T = {
       "सही सलाह के लिए चार-पाँच छोटे सवाल पूछूँगी। किसी का जवाब नहीं देना हो तो 'छोड़िए' बोल दीजिए।",
       "For the right advice I'll ask four or five short questions. Say 'skip' for any you'd rather not answer.",
     ),
-  askProfile: () =>
-    line(
-      "कमाई कितनी है, माल का खर्च निकालकर, और घर का खर्च कितना? रोज़ का या महीने का, जो याद हो।",
-      "What do you earn after stock costs, and what does your household spend? Per day or per month, whichever you know.",
-    ),
-  askEarnings: () => line("कमाई कितनी है, माल का खर्च निकालकर? रोज़ की या महीने की।", "How much do you earn after stock costs? Per day or per month."),
+  /** Phase 5.3 (X5): "माल का खर्च निकालकर" only for a business. */
+  askProfile: (business = true) =>
+    business
+      ? line(
+          "कमाई कितनी है, माल का खर्च निकालकर, और घर का खर्च कितना? रोज़ का या महीने का, जो याद हो।",
+          "What do you earn after stock costs, and what does your household spend? Per day or per month, whichever you know.",
+        )
+      : line("कमाई कितनी है, और घर का खर्च कितना? रोज़ का या महीने का, जो याद हो।", "What do you earn, and what does your household spend? Per day or per month, whichever you know."),
+  askEarnings: (business = true) =>
+    business
+      ? line("कमाई कितनी है, माल का खर्च निकालकर? रोज़ की या महीने की।", "How much do you earn after stock costs? Per day or per month.")
+      : line("कमाई कितनी है? रोज़ की या महीने की।", "How much do you earn? Per day or per month."),
+  /** Phase 5.3 (X4): "नौकरी करता हूँ" at the earnings question. */
+  askSalary: () => line("कितनी तनख्वाह है, महीने की?", "How much is your salary, per month?"),
   askHousehold: () => line("घर का खर्च कितना है? रोज़ का या महीने का।", "How much does your household spend? Per day or per month."),
   askAssets: () =>
     line(
@@ -325,6 +333,10 @@ export const T = {
     line("पहले कभी bank, NBFC या सरकारी योजना से loan लिया है?", "Have you ever borrowed from a bank, an NBFC or a government scheme?"),
   askOnTime: () => line("वो किस्त समय पर भर रहे हैं?", "Are you paying those instalments on time?"),
   askScore: () => line("अपना CIBIL score पता है?", "Do you know your CIBIL score?"),
+  /** Phase 5.3 (X3): "हाँ" to the fees question. */
+  howMuchFee: (offer: boolean) => (offer ? line("कितनी फ़ीस लगेगी?", "How much is the fee?") : line("कितनी फ़ीस कटी थी?", "How much fee was cut?")),
+  /** Phase 5.3 (X3): "हाँ" to "पहले कभी loan लिया है?". */
+  paidOnTime: () => line("समय पर चुकाया था?", "Did you repay on time?"),
   /** Phase 5.2 B: the balance after an old-loan result. Every number comes from the engine. */
   left: (paid: number, amount: number, count: number, f: Frequency) =>
     line(
@@ -333,7 +345,10 @@ export const T = {
     ),
   cantLeft: (f: Frequency) =>
     line(`ये हिसाब अभी नहीं कर सकती। कितने ${UNIT_HI[f]} की किस्त दे चुके हैं, वो बताइए।`, `I can't work that out yet. Tell me how many ${unitEn(f, 2)} of instalments you've paid.`),
-  whichOfTwo: (low: number, high: number) => line(`${rupees(low)} या ${rupees(high)}, कितने चाहिए?`, `${rupees(low)} or ${rupees(high)}: how much do you need?`),
+  whichOfTwo: (low: number, high: number, took = false) =>
+    took
+      ? line(`${rupees(low)} या ${rupees(high)}, कितने लिए थे?`, `${rupees(low)} or ${rupees(high)}: how much did you take?`)
+      : line(`${rupees(low)} या ${rupees(high)}, कितने चाहिए?`, `${rupees(low)} or ${rupees(high)}: how much do you need?`),
   askScoreBand: () => line("लगभग कितना है? 750 से ऊपर, 650 से 750, या 650 से कम?", "Roughly how much? Above 750, 650 to 750, or below 650?"),
 
   // ----- confirm -----
@@ -426,6 +441,12 @@ export const T = {
       `That number looks a little off. What is the right number instead of ${rupees(value)}?`,
     );
   },
+  /** Phase 5.3 (X6): repayments below the cash received. Never offers a smaller number. */
+  repairLow: () =>
+    line(
+      "इन नंबरों से आप जितना मिला उससे कम लौटा रहे हैं। कुल रकम, किस्त, या कितनी किस्तें, इनमें से क्या गलत है?",
+      "With these numbers you'd repay less than you got. The total amount, the instalment, or the number of instalments: which one is wrong?",
+    ),
   keypad: () => line("कृपया नीचे नंबर दबाकर बताइए।", "Please type the number on the keypad below."),
   negativeCost: () =>
     line(
@@ -516,11 +537,18 @@ export function confirmDoor1(slots: Slots, amount: number, first = false): Line 
   const p = slots.profile;
   const money: string[] = [];
   const moneyEn: string[] = [];
-  if (p.dailyEarnings !== undefined) {
+  // Phase 5.3 (X4): figures said per month are read back per month.
+  if (p.monthlyEarnings !== undefined) {
+    money.push(`${p.salaried ? "महीने की तनख्वाह" : "महीने की कमाई"} ${rupees(p.monthlyEarnings)}`);
+    moneyEn.push(`${p.salaried ? "salary" : "earnings"} ${rupees(p.monthlyEarnings)} a month`);
+  } else if (p.dailyEarnings !== undefined) {
     money.push(`रोज़ की कमाई ${rupees(p.dailyEarnings)}`);
     moneyEn.push(`earnings ${rupees(p.dailyEarnings)} a day`);
   }
-  if (p.dailyHouseholdSpend !== undefined) {
+  if (p.monthlyHouseholdSpend !== undefined) {
+    money.push(`घर का महीने का खर्च ${rupees(p.monthlyHouseholdSpend)}`);
+    moneyEn.push(`household ${rupees(p.monthlyHouseholdSpend)} a month`);
+  } else if (p.dailyHouseholdSpend !== undefined) {
     money.push(`घर का रोज़ खर्च ${rupees(p.dailyHouseholdSpend)}`);
     moneyEn.push(`household ${rupees(p.dailyHouseholdSpend)} a day`);
   }

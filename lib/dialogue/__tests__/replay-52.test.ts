@@ -16,7 +16,7 @@ const PROFILE = ["नहीं", "हाँ, पूछिए", "नहीं", "
 
 describe("B: new-loan replays", () => {
   it("shop, ₹50,000, with an FD and gold: FD loan, then gold loan, then Mudra", () => {
-    const r = call(["दुकान के लिए पचास हज़ार चाहिए", ...PROFILE, "FD और सोना दोनों हैं", "एक लाख", "एक लाख", "हाँ", "हाँ"], "naya");
+    const r = call(["दुकान के लिए पचास हज़ार चाहिए", ...PROFILE, "FD और सोना दोनों हैं", "एक लाख", "एक लाख", "हाँ", "हाँ", "हाँ"], "naya");
     expect(ids(r.session)).toEqual(["fd_loan_bank", "gold_loan_bank", "mudra_shishu"]);
   });
 
@@ -96,7 +96,10 @@ describe("B: number forms and switches", () => {
     expect(r.session.slots.existingDraft).toBeUndefined();
   });
   it("'हाँ' to 'पहले कभी loan लिया है?' and to 'CIBIL score पता है?' is understood", () => {
-    const r = call(["दुकान के लिए पचास हज़ार चाहिए", ...PROFILE, "नहीं", "हाँ"], "naya");
+    // Phase 5.3 (X3): "हाँ" asks "समय पर चुकाया था?" first.
+    const q = call(["दुकान के लिए पचास हज़ार चाहिए", ...PROFILE, "नहीं", "हाँ"], "naya");
+    expect(q.text).toBe("समय पर चुकाया था?");
+    const r = call(["हाँ"], "naya", q.session);
     expect(r.session.slots.history).toBe("ontime");
     const s = call(["हाँ"], "naya", r.session);
     expect(s.text).toBe("लगभग कितना है? 750 से ऊपर, 650 से 750, या 650 से कम?");
