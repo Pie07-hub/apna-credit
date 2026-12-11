@@ -3,6 +3,7 @@
 // One provider chain per tab, shared by the pill and the call. Reads /api/health once; marks a provider
 // degraded when it fails so the pill and the next turn both move to the next provider.
 
+import { apiFetch } from "@/components/net/session";
 import { useSyncExternalStore } from "react";
 import { degrade, initialChain, PROVIDER_TIMEOUT_MS, type Chain, type Health, type Remote } from "@/lib/voice/chain";
 import { detectCaps } from "./capabilities";
@@ -25,7 +26,7 @@ function start() {
   if ("speechSynthesis" in window) {
     window.speechSynthesis.addEventListener?.("voiceschanged", () => set({ ...chain, caps: detectCaps() }));
   }
-  fetch("/api/health", { cache: "no-store", signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) })
+  apiFetch("/api/health", { cache: "no-store", signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) })
     .then((r) => (r.ok ? (r.json() as Promise<Health>) : Promise.reject(new Error(String(r.status)))))
     .then((h) => set({ ...chain, health: h, caps: detectCaps() }))
     .catch(() => set({ ...chain, healthFailed: true, caps: detectCaps() }));

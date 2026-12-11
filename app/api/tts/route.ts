@@ -1,7 +1,7 @@
 import { keyNotSet, readEnv, SPEED_MIN } from "@/lib/server/env";
 import { elevenTts, upstreamFailed } from "@/lib/server/providers";
-import { allow, clientIp, rateLimited } from "@/lib/server/ratelimit";
-import { overBudget, spendChars } from "@/lib/server/budget";
+import { allowRequest, rateLimited } from "@/lib/server/ratelimit";
+import { overBudget, spendForRequest } from "@/lib/server/budget";
 import { warmGet } from "@/lib/server/warm";
 
 export const GET = warmGet;
@@ -14,9 +14,8 @@ const MAX_CHARS = 400;
 export async function POST(req: Request) {
   const env = readEnv();
   if (!env.elevenLabsKey || !env.elevenLabsVoiceId) return keyNotSet();
-  // One request per sentence, so a lively call needs more than the default 30 a minute.
-  const ip = clientIp(req);
-  if (!allow("tts", ip, Date.now(), 120)) return rateLimited();
+  // One request per sentence, so a lively call needs more than the other routes (Phase 5.2 C limits).
+  if (!allowRequest("tts", req)) return rateLimited();
 
   let text: unknown;
   let slower = 0;
@@ -32,7 +31,7 @@ export async function POST(req: Request) {
   if (text.length > MAX_CHARS) return Response.json({ error: `text too long (max ${MAX_CHARS})` }, { status: 413 });
 
   // Static cache hits never reach this route, so only live sentences count (Phase 5.1 D).
-  if (!spendChars(ip, text.trim().length, env.ttsDailyCharsPerIp)) return overBudget();
+  if (!spendForRequest(req, text.trim().length, env.ttsDailyCharsPerIp)) return overBudget();
 
   const t0 = performance.now();
   try {

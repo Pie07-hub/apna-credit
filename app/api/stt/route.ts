@@ -1,6 +1,6 @@
 import { keyNotSet, readEnv } from "@/lib/server/env";
 import { sarvamStt, upstreamFailed } from "@/lib/server/providers";
-import { allow, clientIp, rateLimited } from "@/lib/server/ratelimit";
+import { allowRequest, rateLimited } from "@/lib/server/ratelimit";
 import { warmGet } from "@/lib/server/warm";
 
 export const GET = warmGet;
@@ -12,7 +12,7 @@ const MAX_BYTES = 1_000_000;
 export async function POST(req: Request) {
   const env = readEnv();
   if (!env.sarvamKey) return keyNotSet();
-  if (!allow("stt", clientIp(req))) return rateLimited();
+  if (!allowRequest("stt", req)) return rateLimited();
   if (Number(req.headers.get("content-length") ?? 0) > MAX_BYTES + 4096) return tooLarge();
 
   let audio: FormDataEntryValue | null;

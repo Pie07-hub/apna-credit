@@ -1,6 +1,6 @@
 import { keyNotSet, readEnv } from "@/lib/server/env";
 import { sarvamUnderstand, upstreamFailed } from "@/lib/server/providers";
-import { allow, clientIp, rateLimited } from "@/lib/server/ratelimit";
+import { allowRequest, rateLimited } from "@/lib/server/ratelimit";
 import { warmGet } from "@/lib/server/warm";
 
 export const GET = warmGet;
@@ -14,7 +14,7 @@ const MAX_CHARS = 500;
 export async function POST(req: Request) {
   const env = readEnv();
   if (!env.sarvamKey || env.llmProvider !== "sarvam") return keyNotSet();
-  if (!allow("understand", clientIp(req))) return rateLimited();
+  if (!allowRequest("understand", req)) return rateLimited();
 
   let body: { text?: unknown; expectedSlots?: unknown; question?: unknown; answerType?: unknown; history?: unknown; pending?: unknown };
   try {

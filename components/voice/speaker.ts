@@ -7,6 +7,7 @@
 //   Browser: speechSynthesis with an hi-IN female voice when one exists, rate 0.95.
 //   None: text only, held on screen for about reading time.
 
+import { apiFetch } from "@/components/net/session";
 import { createPlaybackAnalyser } from "@/lib/voice-sphere/audio";
 import { isDegrading, PROVIDER_TIMEOUT_MS, ttsProvider } from "@/lib/voice/chain";
 import { speechChunks, sentences } from "@/lib/voice/sentences";
@@ -136,7 +137,7 @@ function fetchAudio(text: string, onFirstByte?: (ms: number) => void, signal?: A
   const p = (async () => {
     let res: Response;
     try {
-      res = await fetch("/api/tts", {
+      res = await apiFetch("/api/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text, slower: slowerSteps }),

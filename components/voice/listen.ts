@@ -6,6 +6,7 @@
 //   Browser: Web Speech hi-IN with interim results for live captions.
 // No audio is kept: the recording is sent once and dropped.
 
+import { apiFetch } from "@/components/net/session";
 import { endsOpen } from "@/lib/dialogue/answers";
 import { isDegrading, PROVIDER_TIMEOUT_MS } from "@/lib/voice/chain";
 import { speechRecognitionCtor } from "./capabilities";
@@ -243,7 +244,7 @@ export function listenSarvam(stream: MediaStream, analyser: AnalyserNode | null,
       const t0 = performance.now();
       let res: Response;
       try {
-        res = await fetch("/api/stt", { method: "POST", body: form, signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) });
+        res = await apiFetch("/api/stt", { method: "POST", body: form, signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) });
       } catch (e) {
         return reject(new VoiceError("degrade", e instanceof Error && e.name === "TimeoutError" ? "timeout" : "network"));
       }

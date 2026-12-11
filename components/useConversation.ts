@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "@/components/net/session";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { answerType, newSession, notATurn, step, type Ask, type Input, type Reply, type Session, type StepResult } from "@/lib/dialogue";
 import { formatINR } from "@/lib/finance";
@@ -820,7 +821,7 @@ async function understandRemote(text: string, ask: Ask, s: Session, timeoutMs = 
     const question = s.last?.map((r) => r.display).join(" ");
     const history = s.history.filter((t) => t.who === "user").slice(-2).map((t) => t.display);
     const pending = s.pendingAmounts as Record<string, number> | undefined;
-    const res = await fetch("/api/understand", {
+    const res = await apiFetch("/api/understand", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text, expectedSlots: [ask], question, answerType: answerType(ask), history, pending }),
