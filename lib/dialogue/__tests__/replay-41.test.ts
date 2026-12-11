@@ -68,8 +68,10 @@ describe("A2.8 replays", () => {
   it('"मुझे आप ज़रा मुद्रा loan के बारे में कुछ और बताइए बातें।" explains Mudra, then offers to check', () => {
     const r = go(atDoor(), "मुझे आप ज़रा मुद्रा loan के बारे में कुछ और बताइए बातें।");
     const t = r.replies[0].display;
-    expect(t).toContain("पीएम मुद्रा योजना");
-    expect(t).toContain("शिशु ₹50,000 तक");
+    expect(t).toContain("मुद्रा लोन सरकार की योजना है");
+    // Phase 5.3 0b: no tiers out loud; they stay on the card.
+    expect(t).toContain("छोटे काम के लिए ₹50,000 तक");
+    expect(t).not.toContain("शिशु");
     expect(t.endsWith("आपके लिए इसका हिसाब लगाऊँ?")).toBe(true);
     expect(r.session.ask).toBe("productOffer");
     const yes = go(r.session, "हाँ");
@@ -82,7 +84,7 @@ describe("A2.8 replays", () => {
     const r = go(s, "gold loan के बारे में आप मुझे बता सकते हैं?");
     const t = r.replies[0].display;
     expect(t).toContain("गोल्ड लोन");
-    expect(t).toContain("नीलाम");
+    expect(t).toContain("बैंक सोना बेच सकता है");
     expect(t).toContain("अब आपके लिए हिसाब लगाते हैं।");
     expect(t.endsWith("कमाई कितनी है, माल का खर्च निकालकर? रोज़ की या महीने की।")).toBe(true);
     expect(r.session.ask).toBe("profile.dailyEarnings");
@@ -138,7 +140,7 @@ describe("A2.8 replays", () => {
   it("new fees lines", () => {
     let s = step(newSession(), { type: "start", consented: true, door: "purana" }).session;
     s = go(s, "बीस हज़ार लिए, रोज़ 220, सौ दिन").session;
-    expect(s.last![0].display).toContain("क्या इस loan के लिए कोई extra charge या fees कटी थी?");
+    expect(s.last![0].display).toContain("क्या इस लोन के लिए कोई फ़ीस या extra चार्ज कटा था?");
   });
 });
 

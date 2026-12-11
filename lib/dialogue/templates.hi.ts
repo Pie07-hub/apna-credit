@@ -53,14 +53,47 @@ const DIGIT_WORDS = ["शून्य", "एक", "दो", "तीन", "चा
  * Display text to TTS text: "₹8,360" -> "आठ हज़ार तीन सौ साठ रुपये"; helplines digit by digit.
  * Round hundreds from 1,100 to 1,900 are said the way users count them: ₹1,500 -> "पंद्रह सौ रुपये".
  */
+/** A number as spoken: डेढ़, ढाई, साढ़े x for halves, "x दशमलव y" for other decimals (Phase 5.3 0b). */
+function numberWords(plain: string): string {
+  const v = Number(plain);
+  if (!Number.isInteger(v)) {
+    const whole = Math.floor(v);
+    if (Math.abs(v - whole - 0.5) < 1e-9) {
+      if (whole === 1) return "डेढ़";
+      if (whole === 2) return "ढाई";
+      return `साढ़े ${toHindiWords(whole)}`;
+    }
+    const [w, d] = plain.split(".");
+    return `${toHindiWords(Number(w))} दशमलव ${[...d].map((x) => DIGIT_WORDS[Number(x)]).join(" ")}`;
+  }
+  return v === 100 ? "सौ" : v > 1000 && v < 2000 && v % 100 === 0 ? `${toHindiWords(v / 100)} सौ` : toHindiWords(v);
+}
+
+const NUM = String.raw`\d+(?:,\d+)*(?:\.\d+)?`;
+const UNIT = String.raw`(हज़ार|हजार|लाख|करोड़|करोड)`;
+const plainOf = (n: string) => n.replace(/,/g, "");
+
+/**
+ * Display text to speech text. Digits become Hindi words, "₹" becomes रुपये after the number and its
+ * unit ("₹20 लाख" is "बीस लाख रुपये", "₹5 से ₹10 लाख" is "पाँच से दस लाख रुपये"), "85%" is "पचासी
+ * प्रतिशत", and "फ़ीस" / "fees" are said "फीस". Helplines are read digit by digit.
+ */
 export function toSpeech(display: string): string {
-  return display.replace(/(₹)?(\d+(?:,\d+)*(?:\.\d+)?)/g, (_, rs: string | undefined, num: string) => {
-    const plain = num.replace(/,/g, "");
+  let t = display;
+  // "₹5 से ₹10 लाख": the first amount shares the unit when it is the smaller number.
+  t = t.replace(new RegExp(String.raw`₹(${NUM})\s*से\s*₹(${NUM})\s*${UNIT}`, "g"), (m, a: string, b: string, u: string) =>
+    Number(plainOf(a)) < Number(plainOf(b)) ? `${numberWords(plainOf(a))} से ${numberWords(plainOf(b))} ${u} रुपये` : m,
+  );
+  t = t.replace(new RegExp(String.raw`₹(${NUM})\s*${UNIT}`, "g"), (_, a: string, u: string) => `${numberWords(plainOf(a))} ${u} रुपये`);
+  t = t.replace(new RegExp(String.raw`(${NUM})\s*%`, "g"), (_, a: string) => `${numberWords(plainOf(a))} प्रतिशत`);
+  t = t.replace(new RegExp(String.raw`(₹)?(${NUM})`, "g"), (_, rs: string | undefined, num: string) => {
+    const plain = plainOf(num);
     if (!rs && PHONES.has(plain)) return [...plain].map((d) => DIGIT_WORDS[Number(d)]).join(" ");
-    const n = Math.round(Number(plain));
-    const words = n === 100 ? "सौ" : n > 1000 && n < 2000 && n % 100 === 0 ? `${toHindiWords(n / 100)} सौ` : toHindiWords(n);
+    const words = numberWords(plain);
     return rs ? `${words} रुपये` : words;
   });
+  t = t.replace(/फ़ीस/g, "फीस").replace(/(^|[^A-Za-z])fees?(?![A-Za-z])/gi, "$1फीस");
+  return t;
 }
 
 export function line(display: string, en: string): Line {
@@ -208,8 +241,8 @@ export const T = {
   askOfferCount: (f: Frequency) =>
     line(`कुल कितने ${UNIT_HI[f]} तक किस्त देनी होगी?`, `For how many ${unitEn(f, 2)} would you pay?`),
   // Demo line 7
-  askLoanFees: () => line("क्या इस loan के लिए कोई extra charge या fees कटी थी?", "Was any extra charge or fee cut for this loan?"),
-  askOfferFees: () => line("क्या इस loan के लिए कोई extra charge या fees लगेगी?", "Will this loan have any extra charge or fee?"),
+  askLoanFees: () => line("क्या इस लोन के लिए कोई फ़ीस या extra चार्ज कटा था?", "Was any fee or extra charge cut for this loan?"),
+  askOfferFees: () => line("क्या इस लोन के लिए कोई फ़ीस या extra चार्ज लगेगा?", "Will this loan have any fee or extra charge?"),
   askQuotedPeriod: () => line("महीने का या साल का?", "Per month or per year?"),
   /** "ठीक है, रोज़ ₹220।" before the next question (demo line 5). */
   ackInstalment: (instalment: number, f: Frequency) =>

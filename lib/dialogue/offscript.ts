@@ -1,13 +1,14 @@
 // Off-script answers (Phase 5.2 A): golden answers matched in the browser, the checks every live model
 // answer must pass before it is spoken, and the English-speaker switch. Pure; no Next.js imports.
 //
-// The knowledge pack is data/glossary.json plus data/schemes.json and data/options.json. Every number in
-// an off-script answer must appear somewhere in that pack.
+// The knowledge pack is data/glossary.json, data/schemes.json, data/options.json and the reviewed
+// explanations in data/explanations.json. Every number in an off-script answer must appear in that pack.
 
 import glossaryRaw from "../../data/glossary.json";
 import answersRaw from "../../data/answers.json";
 import schemesRaw from "../../data/schemes.json";
 import optionsRaw from "../../data/options.json";
+import explanationsRaw from "../../data/explanations.json";
 import { asciiDigits, findNumbers, normWord, tokenize } from "../nlu";
 import { hasBannedPhrase } from "./guardrails";
 import { numbersIn } from "./digit-check";
@@ -23,9 +24,18 @@ export interface Golden {
   match: string[][];
   hi: string;
   en: string;
+  /** Set when the text comes from data/explanations.json (Phase 5.3 0b). */
+  explain?: string;
 }
 
-export const GOLDEN: Golden[] = (answersRaw as { answers: Golden[] }).answers;
+/** Phase 5.3 0b: one reviewed explanation per topic, shared by the scheme path and the golden answers. */
+export type ExplainTopic = keyof typeof explanationsRaw.topics;
+export const EXPLAIN = explanationsRaw.topics as Record<ExplainTopic, { hi: string; en: string }>;
+
+type RawGolden = Omit<Golden, "hi" | "en"> & ({ hi: string; en: string } | { explain: ExplainTopic });
+export const GOLDEN: Golden[] = (answersRaw as { answers: RawGolden[] }).answers.map((g) =>
+  "explain" in g ? { ...g, hi: EXPLAIN[g.explain as ExplainTopic].hi, en: EXPLAIN[g.explain as ExplainTopic].en } : g,
+);
 
 interface Fact {
   id: string;
@@ -136,7 +146,7 @@ let packCache: Set<number> | undefined;
 export function packNumbers(): Set<number> {
   if (packCache) return packCache;
   const set = new Set<number>();
-  for (const s of strings([glossaryRaw, schemesRaw, optionsRaw])) for (const n of valuesIn(s)) set.add(n);
+  for (const s of strings([glossaryRaw, schemesRaw, optionsRaw, explanationsRaw.topics])) for (const n of valuesIn(s)) set.add(n);
   for (const n of [...set]) if (n > 0 && n < 1) set.add(Math.round(n * 100));
   // "हर सौ रुपये पे" / "per ₹100" is how every cost is said (rule 8), not a fact.
   set.add(100);
@@ -235,5 +245,12 @@ export const NO_ANSWER = {
 
 /** Everything an off-script answer can say from a fixed text, for the voice prerender (A2). */
 export function offScriptSpeech(): string[] {
-  return [...GOLDEN.flatMap((g) => [toSpeech(g.hi), g.en]), toSpeech(NO_ANSWER.hi), NO_ANSWER.en];
+  // Phase 5.3 0b: the Hindi product explanations play from the cache too. English ones (rare) use live
+  // TTS, except those that are golden answers.
+  return [
+    ...GOLDEN.flatMap((g) => [toSpeech(g.hi), g.en]),
+    ...Object.values(EXPLAIN).map((e) => toSpeech(e.hi)),
+    toSpeech(NO_ANSWER.hi),
+    NO_ANSWER.en,
+  ];
 }

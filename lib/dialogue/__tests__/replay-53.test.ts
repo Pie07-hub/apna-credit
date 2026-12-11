@@ -44,3 +44,37 @@ describe("0a: shapes the fuzz found with the Hindi-words Pappu line", () => {
     expect(extractSlots("बारह महीने पाँच हज़ार").loan.count).toBe(12);
   });
 });
+
+describe("0b: plain, short explanations from one source", () => {
+  it("the scheme path and the golden answer say the same Mudra and gold-rate text", async () => {
+    const { EXPLAIN, GOLDEN } = await import("@/lib/dialogue/offscript");
+    const { productAnswer } = await import("@/lib/dialogue/products");
+    expect(productAnswer("mudra").display).toBe(EXPLAIN.mudra.hi);
+    expect(GOLDEN.find((g) => g.id === "mudra")!.hi).toBe(EXPLAIN.mudra.hi);
+    expect(GOLDEN.find((g) => g.id === "mudra_en")!.en).toBe(EXPLAIN.mudra.en);
+    expect(GOLDEN.find((g) => g.id === "gold_rate")!.hi).toBe(EXPLAIN.gold_rate.hi);
+    expect(GOLDEN.find((g) => g.id === "fd_loan")!.hi).toBe(productAnswer("fd").display);
+  });
+  it("Mudra and gold use the exact reviewed texts", async () => {
+    const { EXPLAIN } = await import("@/lib/dialogue/offscript");
+    expect(EXPLAIN.mudra.hi).toBe("मुद्रा लोन सरकार की योजना है, दुकान या छोटे धंधे के लिए। इसमें कुछ गिरवी नहीं रखना पड़ता। छोटे काम के लिए ₹50,000 तक, और बड़े काम के लिए ₹20 लाख तक मिल सकता है। अपने बैंक की शाखा में पूछिए।");
+    expect(EXPLAIN.gold.hi).toBe("गोल्ड लोन में अपने सोने के गहने बैंक में गिरवी रखकर पैसा मिलता है, अक्सर उसी दिन। जैसे एक लाख के सोने पर लगभग ₹85,000 तक। ब्याज कम है, हर ₹100 पर साल का लगभग ₹10, ये सैंपल रेट है। बस ध्यान रहे, समय पर नहीं चुकाया तो बैंक सोना बेच सकता है।");
+    expect(EXPLAIN.gold_rate.hi).toBe("बैंक में गोल्ड लोन सस्ता पड़ता है: हर ₹100 पर साल का लगभग ₹9 से ₹10, यानी एक लाख पर साल का लगभग ₹10,000। ये सैंपल रेट है, बैंक से पक्का कर लीजिए।");
+  });
+  it("every explanation: at most 4 sentences, plain words, no tiers, and examples that follow from the data", async () => {
+    const { EXPLAIN, sentenceCount } = await import("@/lib/dialogue/offscript");
+    const { getOption } = await import("@/lib/recommend");
+    for (const [k, e] of Object.entries(EXPLAIN)) {
+      expect(sentenceCount(e.hi), k).toBeLessThanOrEqual(4);
+      expect(e.hi.split(/\s+/).length, k).toBeLessThanOrEqual(55);
+      expect(e.hi, k).not.toMatch(/collateral|कोलैटरल|श्रेणी|LTV|ओवरड्राफ़्ट|शिशु|किशोर|तरुण/);
+    }
+    expect(EXPLAIN.gold.hi).toContain(`₹${(100000 * getOption("gold_loan_bank").ltv!).toLocaleString("en-IN")}`);
+    expect(EXPLAIN.gold_rate.hi).toContain(`₹${((100000 * getOption("gold_loan_bank").rate_max) / 100).toLocaleString("en-IN")}`);
+    expect(EXPLAIN.fd.hi).toContain(`₹${(100000 * getOption("fd_loan_bank").ltv!).toLocaleString("en-IN")}`);
+  });
+  it("the cost card's 'सुनने में' text is not struck through", async () => {
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync("components/cards/Cost.tsx", "utf8")).not.toContain("line-through");
+  });
+});

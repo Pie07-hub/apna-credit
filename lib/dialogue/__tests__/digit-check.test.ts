@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { allowedNumbers, digitCheck, hasBannedPhrase, newSession, numbersIn, step, toSpeech, type Session } from "@/lib/dialogue";
+import { T } from "@/lib/dialogue/templates.hi";
 
 function door2Done(): Session {
   let s = step(newSession(), { type: "start" }).session;
@@ -47,8 +48,33 @@ describe("speech text", () => {
   it("says amounts in words and helplines digit by digit", () => {
     expect(toSpeech("₹8,360 बाकी")).toBe("आठ हज़ार तीन सौ साठ रुपये बाकी");
     expect(toSpeech("100 दिन")).toBe("सौ दिन");
-    expect(toSpeech("₹1,500 फ़ीस")).toBe("पंद्रह सौ रुपये फ़ीस");
+    expect(toSpeech("₹1,500 फ़ीस")).toBe("पंद्रह सौ रुपये फीस");
     expect(toSpeech("₹1,670")).toBe("एक हज़ार छह सौ सत्तर रुपये");
     expect(toSpeech("14416 पर")).toBe("एक चार चार एक छह पर");
+  });
+});
+
+describe("Phase 5.3 0b: rupee, unit, decimal, percent and fee speech", () => {
+  it.each([
+    ["₹20 लाख", "बीस लाख रुपये"],
+    ["₹50,000 से ₹5 लाख", "पचास हज़ार रुपये से पाँच लाख रुपये"],
+    ["₹5 से ₹10 लाख", "पाँच से दस लाख रुपये"],
+    ["₹50 हज़ार", "पचास हज़ार रुपये"],
+    ["₹2 करोड़", "दो करोड़ रुपये"],
+    ["₹1.5 लाख", "डेढ़ लाख रुपये"],
+    ["₹2.5 लाख", "ढाई लाख रुपये"],
+    ["₹3.5 लाख", "साढ़े तीन लाख रुपये"],
+    ["7.25", "सात दशमलव दो पाँच"],
+    ["85%", "पचासी प्रतिशत"],
+    ["100 दिन में 10%", "सौ दिन में दस प्रतिशत"],
+    ["₹1,500 फ़ीस", "पंद्रह सौ रुपये फीस"],
+    ["कोई fees? एक fee", "कोई फीस? एक फीस"],
+  ])("%s → %s", (display, speak) => expect(toSpeech(display)).toBe(speak));
+
+  it("never leaves a bare % in speech, and keeps फ़ीस on screen", () => {
+    const l = T.askLoanFees();
+    expect(l.display).toBe("क्या इस लोन के लिए कोई फ़ीस या extra चार्ज कटा था?");
+    expect(l.speak).toBe("क्या इस लोन के लिए कोई फीस या extra चार्ज कटा था?");
+    expect(toSpeech("लगभग 70% सालाना")).not.toContain("%");
   });
 });

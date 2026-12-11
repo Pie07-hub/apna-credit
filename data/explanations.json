@@ -1,0 +1,49 @@
+{
+  "note": "Phase 5.3 0b: one spoken explanation per topic, used by both the scheme path (lib/dialogue/products.ts) and the golden answers (data/answers.json, key \"explain\"). At most 4 short sentences, at most 2 numbers, plain words, no tiers, ending with one action. Facts come from data/schemes.json and data/options.json; Mudra checked against PIB 29 Oct 2024, gold against the RBI gold directions of 6 Jun 2025. Gold example: ₹1 lakh of gold × 0.85 = ₹85,000; gold rate example: ₹1 lakh × ₹10 per ₹100 = ₹10,000; FD example: ₹1 lakh × 0.9 = ₹90,000.",
+  "topics": {
+    "mudra": {
+      "hi": "मुद्रा लोन सरकार की योजना है, दुकान या छोटे धंधे के लिए। इसमें कुछ गिरवी नहीं रखना पड़ता। छोटे काम के लिए ₹50,000 तक, और बड़े काम के लिए ₹20 लाख तक मिल सकता है। अपने बैंक की शाखा में पूछिए।",
+      "en": "A Mudra loan is a government scheme for shops and small businesses. You don't pledge anything. Up to ₹50,000 for small needs, and up to ₹20 lakh for bigger ones. Ask at your bank branch."
+    },
+    "gold": {
+      "hi": "गोल्ड लोन में अपने सोने के गहने बैंक में गिरवी रखकर पैसा मिलता है, अक्सर उसी दिन। जैसे एक लाख के सोने पर लगभग ₹85,000 तक। ब्याज कम है, हर ₹100 पर साल का लगभग ₹10, ये सैंपल रेट है। बस ध्यान रहे, समय पर नहीं चुकाया तो बैंक सोना बेच सकता है।",
+      "en": "A gold loan gives you money against your gold jewellery kept with the bank, often the same day. For example, up to about ₹85,000 on gold worth one lakh. Interest is low, about ₹10 per ₹100 a year, a sample rate. But if you don't repay on time, the bank can sell the gold."
+    },
+    "gold_rate": {
+      "hi": "बैंक में गोल्ड लोन सस्ता पड़ता है: हर ₹100 पर साल का लगभग ₹9 से ₹10, यानी एक लाख पर साल का लगभग ₹10,000। ये सैंपल रेट है, बैंक से पक्का कर लीजिए।",
+      "en": "A bank gold loan is cheap: about ₹9 to ₹10 per ₹100 a year, so about ₹10,000 a year on one lakh. That's a sample rate; confirm it with the bank."
+    },
+    "svanidhi": {
+      "hi": "पीएम स्वनिधि ठेला और रेहड़ी वालों के लिए सरकार की योजना है। इसमें कुछ गिरवी नहीं रखना पड़ता। पहली बार ₹15,000 तक मिल सकता है, समय पर चुकाएँ तो अगली बार ज़्यादा। अपने बैंक की शाखा में पूछिए।",
+      "en": "PM SVANidhi is a government scheme for street vendors. You don't pledge anything. Up to ₹15,000 the first time, and more next time if you repay on time. Ask at your bank branch."
+    },
+    "vishwakarma": {
+      "hi": "पीएम विश्वकर्मा कारीगरों और शिल्पकारों के लिए सरकार की योजना है। पहली बार ₹1 लाख तक का लोन बहुत कम ब्याज पर मिल सकता है, साथ में ट्रेनिंग भी। नज़दीकी कॉमन सर्विस सेंटर पर नाम लिखवाइए।",
+      "en": "PM Vishwakarma is a government scheme for artisans and craftspeople. Up to ₹1 lakh the first time at very low interest, with training too. Register at your nearest common service centre."
+    },
+    "pmegp": {
+      "hi": "पीएमईजीपी नया काम शुरू करने के लिए सरकार की योजना है। लोन बैंक देता है, और लागत का एक हिस्सा सरकार भरती है, हर ₹100 पर ₹15 से ₹35 तक। पीएमईजीपी की वेबसाइट पर ऑनलाइन फ़ॉर्म भरिए।",
+      "en": "PMEGP is a government scheme to start a new business. The bank gives the loan and the government pays part of the cost, ₹15 to ₹35 of every ₹100. Fill in the form online on the PMEGP website."
+    },
+    "standup": {
+      "hi": "स्टैंड-अप इंडिया SC/ST और महिलाओं के लिए है, जो अपना पहला नया काम शुरू कर रहे हैं। बैंक ₹10 लाख से ₹1 करोड़ तक का लोन दे सकता है। अपने बैंक की शाखा में पूछिए।",
+      "en": "Stand-Up India is for SC/ST and women starting their first new business. A bank can lend from ₹10 lakh to ₹1 crore. Ask at your bank branch."
+    },
+    "fd": {
+      "hi": "FD पर लोन में अपनी FD तोड़नी नहीं पड़ती, बैंक उसी को गिरवी रखकर पैसा देता है। जैसे एक लाख की FD पर लगभग ₹90,000 तक। ब्याज बहुत कम है, ये सबसे सस्ते लोन में से है। जिस बैंक में FD है, वहीं पूछिए।",
+      "en": "With a loan against your FD you don't break the FD; the bank lends against it. For example, up to about ₹90,000 on an FD of one lakh. The interest is very low, one of the cheapest loans. Ask at the bank that holds your FD."
+    },
+    "personal": {
+      "hi": "पर्सनल लोन में कुछ गिरवी नहीं रखना पड़ता, इसलिए ब्याज ज़्यादा है: हर ₹100 पर साल का लगभग ₹10 से ₹15, ये सैंपल रेट है। बैंक देखता है कि पहले के लोन समय पर चुकाए या नहीं। अपने बैंक से उसकी दर पूछिए।",
+      "en": "A personal loan needs no pledge, so interest is higher: about ₹10 to ₹15 per ₹100 a year, a sample rate. The bank checks whether you repaid past loans on time. Ask your bank for its rate."
+    },
+    "cibil": {
+      "hi": "CIBIL स्कोर एक नंबर है, जो बताता है कि आपने पहले के लोन समय पर चुकाए या नहीं। स्कोर जितना ऊँचा, लोन उतना आसान और सस्ता। साल में एक बार अपनी रिपोर्ट मुफ़्त देख सकते हैं, ज़रूर देखिए।",
+      "en": "A CIBIL score is a number that shows whether you repaid past loans on time. The higher it is, the easier and cheaper a loan gets. You can see your report free once a year; do check it."
+    },
+    "apr": {
+      "hi": "सालाना खर्च का मतलब है, हर ₹100 पर साल भर में कुल कितना ब्याज और फ़ीस लगती है। रोज़, हफ़्ते या महीने की किस्त वाले हर लोन को हम इसी से तौलते हैं। लोन लेने से पहले यही नंबर पूछिए।",
+      "en": "Yearly cost means the total interest and fees on every ₹100 over a year. We compare every loan this way, whatever its instalments. Ask for this number before you take a loan."
+    }
+  }
+}

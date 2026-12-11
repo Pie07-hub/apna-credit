@@ -2,6 +2,7 @@
 //
 //   npm run voice:prerender            fixed lines -> public/voice/<sha1>.mp3 + manifest.json
 //   npm run voice:prerender -- --demo  the Demo screen's lines -> public/audio/*.mp3 + manifest.json
+//   add --dry to only count, --max N to stop above N characters
 //
 // Prints the sentence count and total characters first, and stops unless the total is at most 12,000
 // or --yes is passed. Files already rendered in the same voice are kept, so a re-run only pays for new
@@ -23,11 +24,15 @@ import { cacheTexts, fixedDisplays, type VoiceManifest } from "../lib/voice/voic
 import { offScriptSpeech } from "../lib/dialogue/offscript";
 
 const ROOT = process.cwd();
-const MAX_CHARS = 12_000;
+const argv = process.argv.slice(2);
+/** --max N lowers the character cap (Phase 5.3: 6,000); --dry only counts. */
+const maxAt = argv.indexOf("--max");
+const MAX_CHARS = maxAt >= 0 ? Number(argv[maxAt + 1]) : 12_000;
 const FORMAT = "mp3_44100_64" as const;
 const args = new Set(process.argv.slice(2));
 const YES = args.has("--yes");
 const DEMO = args.has("--demo");
+const DRY = args.has("--dry");
 
 function readEnvLocal(): Record<string, string> {
   const file = path.join(ROOT, ".env.local");
@@ -101,7 +106,7 @@ async function pool<T>(items: T[], n: number, fn: (x: T, i: number) => Promise<v
 
 function gate(count: number, chars: number, what: string): boolean {
   console.log(`${what}: ${count} sentences, ${chars} characters to render.`);
-  if (!count) return false;
+  if (!count || DRY) return false;
   if (chars > MAX_CHARS && !YES) {
     console.log(`Over ${MAX_CHARS} characters. Re-run with --yes to render anyway.`);
     return false;

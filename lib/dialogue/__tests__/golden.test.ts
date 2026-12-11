@@ -4,7 +4,7 @@ import { newSession, step } from "../machine";
 import {
   GOLDEN,
   NO_ANSWER,
-  checkLiveAnswer,
+  checkLiveAnswer, unknownNumbers,
   isQuestionTurn,
   matchGolden,
   mostlyEnglish,
@@ -29,6 +29,13 @@ describe("A5: the 30 judge questions", () => {
         expect(matchGolden(g.q)?.id).toBe(g.id);
       });
       it("passes the A3 rules in Hindi and English, at most about 35 words", () => {
+        // Phase 5.3 0b: an explanation from data/explanations.json may use up to 4 short sentences.
+        if (g.explain) {
+          expect(sentenceCount(g.hi)).toBeLessThanOrEqual(4);
+          expect(words(g.hi)).toBeLessThanOrEqual(55);
+          expect(unknownNumbers(g.hi)).toEqual([]);
+          return;
+        }
         expect(checkLiveAnswer(g.hi, false)).toEqual({ ok: true });
         expect(checkLiveAnswer(g.en, true)).toEqual({ ok: true });
         expect(sentenceCount(g.hi)).toBeLessThanOrEqual(2);

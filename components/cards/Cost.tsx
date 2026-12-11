@@ -26,7 +26,7 @@ export function Cost({ result, subtitles }: { result: Door2Result; subtitles: bo
           {/* Phase 4.5: the flat figure is over the whole loan, so its period is said; never "सैकड़ा" or a year. */}
           <div className="text-[14px] text-ink-2">
             सुनने में:{" "}
-            <span className="num font-bold text-ink-4 line-through decoration-accent decoration-[3px]">
+            <span className="num font-semibold text-ink-3">
               {cost.count} {UNIT_HI[cost.frequency]} में {Math.round(cost.flatPer100Term)}%
             </span>
             {subtitles && (
