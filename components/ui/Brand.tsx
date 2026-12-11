@@ -26,7 +26,7 @@ export function Brand({ size = 32 }: { size?: number }) {
   );
 }
 
-/** The EN subtitle toggle. Filled when on. */
+/** The English subtitles toggle (Phase 5.3 I-7: labelled for what it does). Replies stay in Hindi. */
 export function EnToggle({ on, onToggle, size = "sm" }: { on: boolean; onToggle: () => void; size?: "sm" | "md" }) {
   return (
     <button
@@ -34,11 +34,11 @@ export function EnToggle({ on, onToggle, size = "sm" }: { on: boolean; onToggle:
       onClick={onToggle}
       aria-pressed={on}
       aria-label="English subtitles"
-      className={`hit44 num rounded-[10px] border-[1.5px] border-primary px-2.5 text-[12px] font-bold ${size === "md" ? "h-[34px]" : "h-8"} ${
+      className={`hit44 num whitespace-nowrap rounded-[10px] border-[1.5px] border-primary px-2.5 text-[12px] font-bold ${size === "md" ? "h-[34px]" : "h-8"} ${
         on ? "bg-primary text-white" : "bg-transparent text-primary"
       }`}
     >
-      {on ? "EN ✓" : "EN"}
+      {on ? "English subtitles ✓" : "English subtitles"}
     </button>
   );
 }

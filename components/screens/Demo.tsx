@@ -117,9 +117,9 @@ export function Demo({ onClose }: { onClose: (name: string) => void }) {
           onClick={() => setSubtitles((x) => !x)}
           aria-pressed={subtitles}
           aria-label="English subtitles"
-          className={`hit44 num h-[30px] rounded-lg border-[1.5px] border-primary px-2.5 text-[12px] font-bold ${subtitles ? "bg-primary text-white" : "text-primary"}`}
+          className={`hit44 num h-[30px] whitespace-nowrap rounded-lg border-[1.5px] border-primary px-2.5 text-[12px] font-bold ${subtitles ? "bg-primary text-white" : "text-primary"}`}
         >
-          {subtitles ? "EN ✓" : "EN"}
+          {subtitles ? "English subtitles ✓" : "English subtitles"}
         </button>
       </header>
 

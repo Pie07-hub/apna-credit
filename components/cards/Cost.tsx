@@ -13,7 +13,8 @@ const EN_UNIT = { daily: "days", weekly: "weeks", monthly: "months" } as const;
 export function Cost({ result, subtitles }: { result: Door2Result; subtitles: boolean }) {
   const [open, setOpen] = useState(false);
   const { cost, benchmark, balance, terms } = result;
-  const who = result.lenderName ?? "आपका";
+  // Phase 5.3 (I-4): "पप्पू भाई का लोन", or "आपका लोन" with no name (never "आपका का लोन").
+  const title = result.lenderName ? `${result.lenderName} का लोन` : "आपका लोन";
   const max = Math.max(cost.totalInterest, benchmark.benchmarkInterest, 1);
   const paidFrac = terms.paid !== undefined ? terms.paid / terms.count : undefined;
   return (
@@ -21,7 +22,7 @@ export function Cost({ result, subtitles }: { result: Door2Result; subtitles: bo
       <div className="flex items-center justify-between gap-3 border-b border-[#F5E3E3] bg-cost-bg px-4 py-3.5">
         <div>
           <h2 id="cost-title" className="m-0 text-[19px] font-bold">
-            {who} का लोन
+            {title}
           </h2>
           {/* Phase 4.5: the flat figure is over the whole loan, so its period is said; never "सैकड़ा" or a year. */}
           <div className="text-[14px] text-ink-2">
