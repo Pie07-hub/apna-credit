@@ -9,6 +9,7 @@
 import { apiFetch } from "@/components/net/session";
 import { endsOpen } from "@/lib/dialogue/answers";
 import { isDegrading, PROVIDER_TIMEOUT_MS } from "@/lib/voice/chain";
+import { endForNoSpeech } from "@/lib/voice/turn";
 import { speechRecognitionCtor } from "./capabilities";
 
 /** Default silence wait when the caller gives none (no question pending). See silenceMsFor. */
@@ -70,6 +71,7 @@ export function listenBrowser(onInterim: (t: string) => void, opts: ListenOpts =
   let done = false;
   let aborted = false;
   const deadline = Date.now() + MAX_TURN_MS;
+  const turnStart = Date.now();
   let rec: ReturnType<typeof make> | null = null;
   let resolve!: (h: Heard) => void;
   let reject!: (e: Error) => void;
@@ -144,7 +146,8 @@ export function listenBrowser(onInterim: (t: string) => void, opts: ListenOpts =
     if (done) return;
     const wait = endsOpen(`${finalText} ${interim}`) ? OPEN_SILENCE_MS : silenceMs;
     usedWait = wait;
-    if ((heard && Date.now() - lastAt >= wait) || Date.now() >= deadline) finish();
+    // Phase 5.3 (I-2): nothing heard for 8 s ends the turn early.
+    if ((heard && Date.now() - lastAt >= wait) || Date.now() >= deadline || endForNoSpeech(Date.now() - turnStart, heard)) finish();
   }, 100);
 
   rec = make();
@@ -218,6 +221,8 @@ export function listenSarvam(stream: MediaStream, analyser: AnalyserNode | null,
     if (now - recStart >= 25_000) return stop();
     if (!armed) return;
     if (now - startAt >= MAX_TURN_MS) return stop();
+    // Phase 5.3 (I-2): nothing heard for 8 s ends the turn early.
+    if (endForNoSpeech(now - startAt, speechMs >= MIN_SPEECH_MS)) return stop();
     if (!analyser || !buf) return;
     analyser.getFloatTimeDomainData(buf);
     let sum = 0;

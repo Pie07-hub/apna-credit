@@ -10,8 +10,8 @@ import { isDegrading, llmAvailable, PROVIDER_TIMEOUT_MS, sttProvider } from "@/l
 import { safeCaption } from "@/lib/voice/caption";
 import { canonicalText, isLlmAsk, llmOverrides, validateUnderstood, wantsSecondOpinion, type Understood } from "@/lib/voice/understand";
 import { rmsOf, vadInit, vadStep } from "@/lib/voice/vad";
-import { autoListen, canLateMerge, FILLER_AFTER_MS, listenDelayMs, mergeTurnText, pickFiller, silenceMsFor, voiceBargeIn } from "@/lib/voice/turn";
-import { LISTENING_LINE, type Filler } from "@/lib/voice/voice-cache";
+import { afterEmptyTurn, autoListen, canLateMerge, FILLER_AFTER_MS, listenDelayMs, mergeTurnText, pickFiller, silenceMsFor, voiceBargeIn } from "@/lib/voice/turn";
+import { NO_VOICE_LINE, type Filler } from "@/lib/voice/voice-cache";
 import { isPtt, isStage } from "./stage";
 import { listenBrowser, listenSarvam, VoiceError, type Capture, type Heard } from "./voice/listen";
 import { loadVoiceManifest, playbackAnalyser, primeAudio, resetPace, Speaker, speakSlower, type SpeakTiming } from "./voice/speaker";
@@ -139,9 +139,8 @@ export function useConversation() {
   const stage = useRef(false);
   /** Stage tap-to-talk fallback (?ptt=1), Phase 5.3 0. */
   const ptt = useRef(false);
-  /** Phase 5.1 C: empty or noise captures in a row, and listening lines said since the last real turn. */
+  /** Phase 5.1 C, 5.3 I-2: empty or noise captures in a row since the last real turn. */
   const emptyTurns = useRef(0);
-  const listeningLines = useRef(0);
   const lastFiller = useRef<Filler | undefined>(undefined);
   const vturn = useRef<VoiceTurn | null>(null);
   const tail = useRef<{ timer: ReturnType<typeof setInterval>; standby: Capture | null } | null>(null);
@@ -494,15 +493,16 @@ export function useConversation() {
     }, wait);
   };
 
-  /** Phase 5.1 C: a second empty turn in a row. Said from the cache, never stored in the session. */
-  const sayListening = async (my: number) => {
+  /** Phase 5.3 (I-2): the second empty turn in a row. Said from the cache, never stored in the session. */
+  const sayNoVoice = async (my: number) => {
     setTurn("speaking");
-    await say().say(LISTENING_LINE, LISTENING_LINE, (st) => {
+    await say().say(NO_VOICE_LINE, NO_VOICE_LINE, (st) => {
       if (my === token.current) setAnalyser(st.provider === "elevenlabs" ? playbackAnalyser() : null);
     });
     if (my !== token.current) return;
     setAnalyser(null);
-    if (stage.current) return setTurn("idle");
+    // One more listen after the line; a third empty turn rests until a tap (stage mode too, since 5.3 item 0).
+    if (!live.current) return;
     listenFn.current();
   };
 
@@ -569,18 +569,19 @@ export function useConversation() {
         if (vturn.current === vt) vturn.current = null;
         stopTail();
         emptyTurns.current++;
-        // "एक मिनट रुकिए": silence while they get something is expected; keep listening quietly.
-        if (emptyTurns.current === 1 || sessionRef.current.flags.waiting) return listenFn.current();
-        emptyTurns.current = 0;
-        if (listeningLines.current < 2) {
-          listeningLines.current++;
-          return void sayListening(my);
+        // Phase 5.3 (I-2): 1 empty turn listens again; 2 say the no-voice line and open the text box;
+        // 3 stop auto-listening until a tap. "एक मिनट रुकिए" keeps listening quietly.
+        const next = afterEmptyTurn(emptyTurns.current, !!sessionRef.current.flags.waiting);
+        if (next === "listen") return listenFn.current();
+        if (next === "noVoice") {
+          setTextAssist(true);
+          return void sayNoVoice(my);
         }
-        // Still only noise: rest, and let a tap on the mic start again.
+        // Still nothing: rest, and let a tap on the mic start again.
+        emptyTurns.current = 0;
         return setTurn("idle");
       }
       emptyTurns.current = 0;
-      listeningLines.current = 0;
       voiceHeard();
       const text = first ? mergeTurnText(first, heard.text) : heard.text;
       vt.text = text;
@@ -674,7 +675,6 @@ export function useConversation() {
     ptt.current = isPtt();
     setPttOn(ptt.current);
     emptyTurns.current = 0;
-    listeningLines.current = 0;
     lastFiller.current = undefined;
     vturn.current = null;
     warmRoutes();

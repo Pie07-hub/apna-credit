@@ -2,7 +2,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { autoListen, listenDelayMs, showStageMic, STAGE_LISTEN_DELAY_MS, voiceBargeIn } from "@/lib/voice/turn";
+import { afterEmptyTurn, autoListen, endForNoSpeech, listenDelayMs, NO_SPEECH_MS, showStageMic, STAGE_LISTEN_DELAY_MS, voiceBargeIn } from "@/lib/voice/turn";
+import { cachePlan, cacheTexts, NO_VOICE_LINE } from "@/lib/voice/voice-cache";
 
 describe("stage mode", () => {
   it("stage: the mic opens by itself, 300 ms after her audio, and voice barge-in stays off", () => {
@@ -27,5 +28,30 @@ describe("stage mode", () => {
   it("no 'मंच' text in the call view", () => {
     const src = readFileSync(path.join(process.cwd(), "components/call/CallView.tsx"), "utf8");
     expect(src).not.toContain("मंच");
+  });
+});
+
+describe("I-2: a silent mic never looks frozen", () => {
+  it("1 empty turn listens again, 2 say the no-voice line, 3 rest until a tap", () => {
+    expect(afterEmptyTurn(1)).toBe("listen");
+    expect(afterEmptyTurn(2)).toBe("noVoice");
+    expect(afterEmptyTurn(3)).toBe("rest");
+    expect(afterEmptyTurn(4)).toBe("rest");
+  });
+  it("'एक मिनट रुकिए' keeps listening quietly", () => {
+    expect(afterEmptyTurn(2, true)).toBe("listen");
+    expect(afterEmptyTurn(5, true)).toBe("listen");
+  });
+  it("no speech for 8 s ends a turn early; someone speaking is never cut at 8 s", () => {
+    expect(NO_SPEECH_MS).toBe(8000);
+    expect(endForNoSpeech(7999, false)).toBe(false);
+    expect(endForNoSpeech(8000, false)).toBe(true);
+    expect(endForNoSpeech(12000, true)).toBe(false);
+  });
+  it("the no-voice line is exact and in the voice cache", () => {
+    expect(NO_VOICE_LINE).toBe("मुझे आपकी आवाज़ नहीं आ रही। फिर से बोलिए, या नीचे लिखकर बताइए।");
+    const manifest = JSON.parse(readFileSync(path.join(process.cwd(), "public", "voice", "manifest.json"), "utf8"));
+    expect(cachePlan(manifest, NO_VOICE_LINE)).not.toBeNull();
+    expect(cacheTexts([]).length).toBeGreaterThan(0);
   });
 });

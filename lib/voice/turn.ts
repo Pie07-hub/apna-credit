@@ -84,3 +84,24 @@ export function showStageMic(s: { stage: boolean; ptt: boolean; voiceInput: bool
 export function voiceBargeIn(s: { stage: boolean; bargeIn: boolean | undefined; voiceInput: boolean; muted: boolean }): boolean {
   return !s.stage && s.bargeIn !== false && s.voiceInput && !s.muted;
 }
+
+// ---------- Phase 5.3 (I-2): a silent mic must never look like a frozen app ----------
+
+/** No speech at all for this long ends the turn early (the 15 s cap stays for someone mid-sentence). */
+export const NO_SPEECH_MS = 8_000;
+
+/** True when a turn has heard nothing for NO_SPEECH_MS since it started. */
+export function endForNoSpeech(sinceStartMs: number, speechHeard: boolean): boolean {
+  return !speechHeard && sinceStartMs >= NO_SPEECH_MS;
+}
+
+/**
+ * After an empty or noise-only turn, with n empty turns in a row (this one included):
+ * 1 → listen again quietly; 2 → say the no-voice line and open the text box; 3+ → stop auto-listening
+ * until a tap. "एक मिनट रुकिए" (waiting) keeps listening quietly.
+ */
+export type EmptyAction = "listen" | "noVoice" | "rest";
+export function afterEmptyTurn(n: number, waiting = false): EmptyAction {
+  if (waiting || n <= 1) return "listen";
+  return n === 2 ? "noVoice" : "rest";
+}
