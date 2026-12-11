@@ -337,7 +337,16 @@ function opening(t: Truth, said: Said, wrongPrincipal?: string): string[] {
   const F = said.freq;
   const verb = pick(["देता हूँ", "देती हूँ", "भरता हूँ", "देना है"]);
   const fee = t.fee && chance(0.3) ? `, ${indian(t.fee)} फ़ीस कटी थी` : "";
-  const shape = int(1, 3);
+  const shape = int(1, 4);
+  // Phase 5.3 0a: the Pappu shape all in Hindi words, "रोज़ दो सौ बीस, सौ दिन", with a comma, a "।"
+  // or "रुपये" between the instalment and the count. A 5.2 rule read this as ₹22,000.
+  if (shape === 4) {
+    const unit = UNIT_WORDS[t.frequency][0];
+    const iw = toHindiWords(t.instalment);
+    const cw = t.count === 100 && chance(0.5) ? "सौ" : toHindiWords(t.count);
+    const sep = pick([", ", "। ", " रुपये, ", " रुपये "]);
+    return [`${L}${P} लिए, ${pick(FREQ_WORDS[t.frequency])} ${iw}${sep}${cw} ${unit}${fee}`];
+  }
   if (shape === 1) {
     const order = int(0, 2);
     if (order === 0) return [`${L}${P} लिए थे, ${F} ${I} ${verb}, ${T} के लिए${fee}`];

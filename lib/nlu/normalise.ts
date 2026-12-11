@@ -84,6 +84,8 @@ export interface Token {
   brk?: boolean;
   /** A currency word or ₹ was right before or after this word ("₹1", "1 रुपये"). */
   money?: boolean;
+  /** A currency word came right after this word ("220 रुपये"). A number ends there. */
+  cur?: boolean;
 }
 
 /** Split text into normalised tokens. Currency words are dropped; "20,000" becomes "20000". */
@@ -111,7 +113,10 @@ export function tokenize(text: string): Token[] {
     const norm = normWord(raw);
     if (CURRENCY.has(norm)) {
       const last = tokens.at(-1);
-      if (last && !last.brk) last.money = true;
+      if (last && !last.brk) {
+        last.money = true;
+        if (norm !== normWord("₹")) last.cur = true;
+      }
       moneyNext = true;
       continue;
     }

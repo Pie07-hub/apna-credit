@@ -89,6 +89,8 @@ export function findNumbers(tokens: Token[]): NumberSpan[] {
   let anyDigits = false;
   /** The last word was an English tens word: "twenty" + "two" is 22. */
   let lastEnTens = false;
+  /** The part being built (`current`) already has its own सौ: "दो सौ बीस" is not a bare 1 to 99. */
+  let curSau = false;
   /** Token index where `current` started, so a phrase can be split there. */
   let curStart = 0;
 
@@ -132,7 +134,10 @@ export function findNumbers(tokens: Token[]): NumberSpan[] {
           (last === "mult" && (current === 0 || (lastMult === 100 && c.v < 100))) ||
           (last === "num" && lastEnTens && c.en === true && !c.enTens && c.v < 10));
       if (!canJoin) restart(i);
-      if (current === 0) curStart = i;
+      if (current === 0) {
+        curStart = i;
+        curSau = false;
+      }
       if (pendingAdj !== null) {
         current = c.v + pendingAdj;
         pendingAdj = null;
@@ -154,9 +159,15 @@ export function findNumbers(tokens: Token[]): NumberSpan[] {
     // Phase 5.2 F1: a stray "।" from speech-to-text before हज़ार / लाख does not end the number
     // ("एक लाख पचहत्तर। हज़ार").
     const nextKind = classify(tokens[i + 1]?.norm ?? "");
-    // A word number before सौ joins too ("पाँच। सौ"); a digit before सौ does not ("220, सौ दिन").
-    const bridge = c.k === "num" && nextKind.k === "mult" && (nextKind.v >= 1000 || (!c.digits && c.v < 100));
+    // Phase 5.3 0a: join only when the number before is a bare 1 to 99 with no सौ of its own, and the
+    // multiplier after is smaller than any it already has: "दो। सौ" is 200, "एक लाख पचहत्तर। हज़ार"
+    // 175,000, but "दो सौ बीस, सौ दिन" is 220 and 100. A digit joins only हज़ार or लाख.
+    const bare = c.k === "num" && !curSau && current >= 1 && current <= 99 && nextKind.k === "mult";
+    const bridge =
+      bare && (nextKind.v >= 1000 ? nextKind.v < smallestBigMult : !c.digits && nextKind.v === 100);
     if (tok.brk && !bridge) flush(i + 1);
+    // A currency word after a number ends it: "दो सौ बीस रुपये सौ दिन" is 220 and 100.
+    else if (tok.cur) flush(i + 1);
   });
   flush(tokens.length);
 
@@ -179,6 +190,7 @@ export function findNumbers(tokens: Token[]): NumberSpan[] {
         smallestBigMult = Infinity;
       }
       current = (current || 1) * 100;
+      curSau = true;
     } else {
       if (m >= smallestBigMult) restart(i);
       total += (current || 1) * m;

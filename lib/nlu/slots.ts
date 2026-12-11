@@ -183,9 +183,11 @@ function freqCueAt(tokens: Token[], i: number): Frequency | undefined {
   // Phase 5.2 F3: "महीने के पाँच हज़ार", "हफ़्ते का आठ सौ": a unit, का/के/की, then an amount. Not
   // "सौ दिन के लिए", where a number comes before the unit and it is the count.
   const u = unitOf(tokens[i]);
-  if (u && KA_KE.has(tokens[i + 1]?.norm ?? "") && tokens[i + 2] && findNumbers([tokens[i + 2]]).length && !(tokens[i - 1] && findNumbers([tokens[i - 1]]).length)) {
-    return u;
-  }
+  const isNum = (t?: Token) => !!t && findNumbers([t]).length > 0;
+  if (u && KA_KE.has(tokens[i + 1]?.norm ?? "") && isNum(tokens[i + 2]) && !isNum(tokens[i - 1])) return u;
+  // Phase 5.3: "महीने नौ सौ", "महीना 5,400": a unit word right before an amount, with no number before it
+  // ("बारह महीने, पाँच हज़ार" is a count, then an amount).
+  if (u && isNum(tokens[i + 1]) && !isNum(tokens[i - 1]) && !tokens[i].brk) return u;
   return undefined;
 }
 const KA_KE = lexicon("ka", "ke", "ki", "का", "के", "की");
