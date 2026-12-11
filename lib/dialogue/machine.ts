@@ -891,6 +891,12 @@ function whyTopic(a: Ask): WhyTopic {
   return "general";
 }
 
+/** "सौ", "100", "100 रुपये": all a bare hundred, as speech-to-text writes a heard "सोना". */
+function isBareSau(text: string): boolean {
+  const toks = tokenize(text);
+  return toks.length >= 1 && toks.length <= 2 && findNumbers(toks).length === 1 && findNumbers(toks)[0].value === 100 && findNumbers(toks)[0].end - findNumbers(toks)[0].start === toks.length;
+}
+
 /** "ये क्यों पूछ रही हो?": one line on why, then the same question again. Not a miss. */
 function onWhy(c: Ctx) {
   c.answered = false;
@@ -1479,6 +1485,20 @@ function onCapture(c: Ctx, text: string) {
       if (!extractSlots(text, { door: s.door }).offer.principal && !findAmounts(text)) return unclearYesNo(c, text);
       break;
     case "assets": {
+      if (s.flags.goldCheck) {
+        delete s.flags.goldCheck;
+        const yn = parseYesNo(text);
+        if (yn === "yes") {
+          s.slots.assets = { gold: true, fd: false, property: false };
+          return afterProfile(c);
+        }
+        if (yn === "no") return reask(c);
+      }
+      // Phase 5.2 F3: speech-to-text hears "सोना" as "सौ" or "100". Ask, never miss.
+      if (isBareSau(text)) {
+        s.flags.goldCheck = true;
+        return say(c, T.goldCheck(), { ask: "assets" });
+      }
       const prev = s.history.filter((t) => t.who === "user").at(-2)?.display;
       const ans = parseAssetAnswer(text, prev);
       if (ans?.kind === "which") return say(c, T.whichAssets(ans.count === 2), { ask: "assets.which" });

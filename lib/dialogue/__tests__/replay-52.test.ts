@@ -102,3 +102,19 @@ describe("B: number forms and switches", () => {
     expect(s.text).toBe("लगभग कितना है? 750 से ऊपर, 650 से 750, या 650 से कम?");
   });
 });
+
+describe("F3: a bare सौ at the assets question", () => {
+  const atAssets = () => call(["दुकान के लिए पचास हज़ार चाहिए", "नहीं", "हाँ, पूछिए", "नहीं", "रोज़ दो हज़ार", "रोज़ एक हज़ार"], "naya").session;
+  it.each(["100", "सौ", "100 रुपये"])("'%s' asks 'आपने सोना कहा?', and हाँ records gold", (t) => {
+    const r = call([t], "naya", atAssets());
+    expect(r.text).toBe("आपने सोना कहा?");
+    const y = call(["हाँ"], "naya", r.session);
+    expect(y.session.slots.assets).toMatchObject({ gold: true, fd: false });
+    expect(y.session.ask).toBe("assets.value");
+  });
+  it("नहीं asks the assets question again", () => {
+    const r = call(["सौ", "नहीं"], "naya", atAssets());
+    expect(r.session.ask).toBe("assets");
+    expect(r.session.slots.assets).toBeUndefined();
+  });
+});

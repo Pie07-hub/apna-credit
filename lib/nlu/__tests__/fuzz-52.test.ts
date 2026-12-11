@@ -57,3 +57,17 @@ describe("F1: a tenure in years", () => {
     expect(extractSlots("सालाना 24 टका").loan.count).toBeUndefined();
   });
 });
+
+describe("F3: repeated misreads from the voice run", () => {
+  it("'महीने के पाँच हज़ार' and 'हफ़्ते का आठ सौ' carry the frequency", () => {
+    expect(extractSlots("महीने के पाँच हज़ार", { expects: "loan.instalment" }).loan).toMatchObject({ instalment: 5000, frequency: "monthly" });
+    expect(extractSlots("हफ़्ते के आठ सौ देती हूँ", { expects: "loan.instalment" }).loan).toMatchObject({ instalment: 800, frequency: "weekly" });
+  });
+  it("'सौ दिन के लिए' is still a count", () => {
+    expect(extractSlots("सौ दिन के लिए").loan.count).toBe(100);
+  });
+  it("'बच्चों की फ़र्ज़ के लिए' (फ़ीस misheard) is personal; a business word still wins", () => {
+    expect(extractSlots("बच्चों की फ़र्ज़ के लिए 20,000 चाहिए").need.purpose).toBe("personal");
+    expect(extractSlots("बच्चों के कपड़ों की दुकान के लिए 20,000 चाहिए").need.purpose).toBe("business");
+  });
+});

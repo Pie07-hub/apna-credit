@@ -148,6 +148,9 @@ const BUSINESS_WORD = lexicon(
 const PERSONAL_WORD = lexicon(
   "shadi", "shaadi", "vivah", "byah", "ilaj", "ilaaj", "davai", "hospital", "aspatal", "padhai", "school", "college", "personal",
   "शादी", "विवाह", "ब्याह", "इलाज", "दवाई", "अस्पताल", "पढ़ाई", "स्कूल", "कॉलेज",
+  // Phase 5.2 F3: speech-to-text hears "बच्चों की फ़ीस" as "बच्चों की फ़र्ज़"; a child's need is personal.
+  // A business word still wins ("बच्चों के कपड़ों की दुकान").
+  "बच्चों", "बच्चे", "बच्चा", "बच्ची", "bachche", "bachchon", "bacchon", "bachon",
 );
 const SCHOOL_FEE = lexicon("fees", "fis", "फीस");
 const SHOP_WORD = lexicon("dukan", "dukaan", "shop", "store", "kirana", "दुकान", "किराना");
@@ -177,8 +180,15 @@ function freqCueAt(tokens: Token[], i: number): Frequency | undefined {
   if (f) return f;
   if (has(HAR, tokens[i])) return unitOf(tokens[i + 1]);
   if (has(HAR, tokens[i - 1])) return unitOf(tokens[i]);
+  // Phase 5.2 F3: "महीने के पाँच हज़ार", "हफ़्ते का आठ सौ": a unit, का/के/की, then an amount. Not
+  // "सौ दिन के लिए", where a number comes before the unit and it is the count.
+  const u = unitOf(tokens[i]);
+  if (u && KA_KE.has(tokens[i + 1]?.norm ?? "") && tokens[i + 2] && findNumbers([tokens[i + 2]]).length && !(tokens[i - 1] && findNumbers([tokens[i - 1]]).length)) {
+    return u;
+  }
   return undefined;
 }
+const KA_KE = lexicon("ka", "ke", "ki", "का", "के", "की");
 
 /** The first frequency word in a sentence: "roz", "har hafte", "mahine ki". For "is it daily or monthly?" answers. */
 export function detectFrequency(text: string): Frequency | undefined {

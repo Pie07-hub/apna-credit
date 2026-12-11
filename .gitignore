@@ -47,3 +47,6 @@ next-env.d.ts
 # Voice sphere references too large for git: keep them local only.
 docs/design/voice-sphere/animation/
 docs/design/voice-sphere/Voice-Sphere-Reference.pdf
+
+# Phase 5.2 F3 renders
+/.voice-e2e/

@@ -144,6 +144,8 @@ export interface Flags {
   saveAsked?: boolean;
   /** The sanity gate already asked to check the numbers once (Phase 4.4). */
   sanityAsked?: boolean;
+    /** Phase 5.2 F3: a bare "100"/"सौ" at the assets question; asked "आपने सोना कहा?". */
+    goldCheck?: boolean;
   /** The last bare number confirmed at the read-back. */
   matchedNumber?: number;
 }

@@ -331,6 +331,7 @@ export const T = {
   conflict: (before: number, now: number) =>
     line(`पहले ${rupees(before)} बताया था, अब ${rupees(now)} सुना। कौन सा सही है?`, `You said ${rupees(before)} earlier, and now I heard ${rupees(now)}. Which is right?`),
   /** Phase 4.4: the sanity gate before any verdict. */
+  goldCheck: () => line("आपने सोना कहा?", "Did you say gold?"),
   tooHighKept: (inHand: number, repay: number, extra: number) =>
     line(
       `जी, आपके नंबर से हाथ में ${rupees(Math.round(inHand))} आए और ${rupees(Math.round(repay))} चुकाने हैं, यानी ${rupees(Math.round(extra))} ऊपर से, ये बहुत महंगा है।`,
