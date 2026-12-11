@@ -128,9 +128,9 @@
     {
       "n": 13,
       "speaker": "app",
-      "display": "सही सलाह के लिए क्या मैं आपसे चार-पाँच छोटे सवाल पूछ सकती हूँ? किसी का जवाब नहीं देना हो तो 'छोड़िए' बोल दीजिए।",
-      "speak": "सही सलाह के लिए क्या मैं आपसे चार-पाँच छोटे सवाल पूछ सकती हूँ? किसी का जवाब नहीं देना हो तो 'छोड़िए' बोल दीजिए।",
-      "en": "For the right advice, may I ask you four or five short questions? Say 'skip' for any you'd rather not answer.",
+      "display": "एक छोटा सवाल पूछ सकती हूँ?",
+      "speak": "एक छोटा सवाल पूछ सकती हूँ?",
+      "en": "May I ask one short question?",
       "cards": [
         "slotChips"
       ],
@@ -168,9 +168,9 @@
     {
       "n": 17,
       "speaker": "app",
-      "display": "सबसे सस्ता रास्ता बैंक का मुद्रा शिशु लोन है। अगर पप्पू भाई बाकी असल ₹8,050 लेकर लोन बंद करें, तो लगभग ₹225 बचेंगे। बताइए, मैं आपकी और क्या मदद कर सकती हूँ? नया loan, मुद्रा जैसी सरकारी योजनाएँ, या bank loan, किसी के बारे में भी पूछ सकते हैं।",
-      "speak": "सबसे सस्ता रास्ता बैंक का मुद्रा शिशु लोन है। अगर पप्पू भाई बाकी असल आठ हज़ार पचास रुपये लेकर लोन बंद करें, तो लगभग दो सौ पच्चीस रुपये बचेंगे। बताइए, मैं आपकी और क्या मदद कर सकती हूँ? नया loan, मुद्रा जैसी सरकारी योजनाएँ, या bank loan, किसी के बारे में भी पूछ सकते हैं।",
-      "en": "The cheapest switch is a Mudra Shishu loan. If Pappu bhai closes the loan for the ₹8,050 still owed, you'd save about ₹225. How else can I help? You can ask about a new loan, government schemes like Mudra, or a bank loan.",
+      "display": "अभी इसे बदलने से बचत नहीं होगी, इसे पूरा कीजिए। बताइए, मैं आपकी और क्या मदद कर सकती हूँ? नया loan, मुद्रा जैसी सरकारी योजनाएँ, या bank loan, किसी के बारे में भी पूछ सकते हैं।",
+      "speak": "अभी इसे बदलने से बचत नहीं होगी, इसे पूरा कीजिए। बताइए, मैं आपकी और क्या मदद कर सकती हूँ? नया loan, मुद्रा जैसी सरकारी योजनाएँ, या bank loan, किसी के बारे में भी पूछ सकते हैं।",
+      "en": "Switching won't save money now; finish this loan. How else can I help? You can ask about a new loan, government schemes like Mudra, or a bank loan.",
       "cards": [],
       "audio": "17-app-refinance.mp3"
     },

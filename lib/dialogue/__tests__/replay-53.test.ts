@@ -314,3 +314,44 @@ describe("I-1: tense decides count or paid; 'बदलो, महीने' clea
     expect(go(r.session, "10 महीने में चुका दूँगा").session.slots.loan).toMatchObject({ count: 10 });
   });
 });
+
+describe("I-3 to I-7", () => {
+  const CARD = "क्रेडिट कार्ड का हिसाब loan से अलग होता है, इसका पक्का हिसाब अभी मैं नहीं निकालती। इतना ज़रूर ध्यान रखें: हर महीने पूरा बिल समय पर भरें, सिर्फ़ minimum भरने से बकाया पर बहुत ब्याज लगता है।";
+  it("I-3: credit card dues get the guard, no maths, no rates or numbers, then the closing offer", () => {
+    const r = go(start(), "credit card पर पचास हज़ार बकाया है, हर महीने पाँच हज़ार भरता हूँ");
+    const t = said(r.replies);
+    expect(t).toContain(CARD);
+    expect(t).not.toMatch(/[0-9₹]/);
+    expect(t).not.toContain("लोन");
+    expect(r.session.results?.door2).toBeUndefined();
+    expect(r.session.ask).toBe("openOffer");
+    expect(r.replies.flatMap((x) => x.cards).some((c) => c.type === "cost")).toBe(false);
+  });
+  it("I-4: the cost card says 'आपका लोन' with no name, never 'आपका का लोन'", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("components/cards/Cost.tsx", "utf8");
+    expect(src).toContain('"आपका लोन"');
+    expect(src).not.toContain('?? "आपका"');
+  });
+  const oldLoan = (first: string, assets: string) => run(start("purana"), [first, "नहीं", "हाँ", "हाँ", assets]);
+  it("I-5: no stated purpose gets no Mudra tip; a shop still does", () => {
+    expect(said(oldLoan("पप्पू भाई से बीस हज़ार लिए, रोज़ दो सौ बीस, सौ दिन", "नहीं").replies)).not.toMatch(/मुद्रा (शिशु|किशोर)/);
+    expect(said(oldLoan("पप्पू भाई से बीस हज़ार लिए, दुकान के लिए, रोज़ दो सौ बीस, सौ दिन", "नहीं").replies)).toContain("मुद्रा शिशु");
+  });
+  it("I-6: the old-loan path promises one question; land gets one honest line with no rate", () => {
+    const s = run(start("purana"), ["पप्पू भाई से बीस हज़ार लिए, रोज़ दो सौ बीस, सौ दिन", "नहीं", "हाँ"]);
+    expect(said(s.replies)).toContain("एक छोटा सवाल पूछ सकती हूँ?");
+    expect(said(s.replies)).not.toContain("चार-पाँच");
+    const land = said(oldLoan("पप्पू भाई से बीस हज़ार लिए, रोज़ दो सौ बीस, सौ दिन", "ज़मीन है").replies);
+    expect(land).toContain("ज़मीन या मकान के कागज़ पर भी bank से loan मिल सकता है, पर उसमें कागज़ी काम और समय ज़्यादा लगता है। अपने bank से पूछिए।");
+  });
+  it("I-7: the subtitle toggle reads 'English subtitles' with a matching aria-label", async () => {
+    const { readFileSync } = await import("node:fs");
+    for (const f of ["components/ui/Brand.tsx", "components/screens/Demo.tsx"]) {
+      const src = readFileSync(f, "utf8");
+      expect(src).toContain('aria-label="English subtitles"');
+      expect(src).toContain('"English subtitles"');
+      expect(src).not.toContain('"EN"');
+    }
+  });
+});

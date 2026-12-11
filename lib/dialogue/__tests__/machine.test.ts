@@ -114,11 +114,13 @@ describe("M2: Door 2 only, typed", () => {
     between(d2.cost.nominalAnnualPct, 91.5, 92.7);
     expect(d2.balance).toBeNull();
     expect(session.ask).toBe("profile.permission");
-    expect(last.at(-1)!.display.startsWith("सही सलाह के लिए क्या मैं आपसे")).toBe(true);
+    // Phase 5.3 (I-6): the old-loan path asks one question, so it promises one.
+    expect(last.at(-1)!.display).toBe("एक छोटा सवाल पूछ सकती हूँ?");
   });
   it("'abhi nahi' still gets next-time advice and the open offer", () => {
     const r = say(session, "abhi nahi");
-    expect(r.replies.at(-1)!.display).toContain("अगली बार ये पैसा");
+    // Phase 5.3 (I-5): no stated purpose, so no Mudra tip; the honest "finish it" advice instead.
+    expect(r.replies.at(-1)!.display).not.toMatch(/मुद्रा (शिशु|किशोर)/);
     expect(r.replies.at(-1)!.display).toContain("जब चाहें, सवालों के बाद मैं और सटीक बता सकती हूँ।");
     expect(r.session.ask).toBe("openOffer");
   });

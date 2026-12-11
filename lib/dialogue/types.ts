@@ -113,6 +113,8 @@ export interface Slots {
 
 export interface Flags {
   consent: boolean;
+  /** Phase 5.3 (I-3): the credit card guard was said. */
+  cardGuarded?: boolean;
   /** "Abhi koi aur loan chal raha hai?" answered no. */
   existingNone?: boolean;
   /** "Kya kisi ne loan offer kiya hai?" answered no. */

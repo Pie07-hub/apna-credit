@@ -217,7 +217,7 @@ function askLine(s: Session, a: Ask): Line {
     case "profile.earningsAndHousehold": return T.askProfile(asksStock(s));
     case "profile.dailyEarnings": return s.slots.profile.salaried ? T.askSalary() : T.askEarnings(asksStock(s));
     case "profile.dailyHouseholdSpend": return T.askHousehold();
-    case "profile.permission": return T.askPermission();
+    case "profile.permission": return T.askPermission(s.door === "purana");
     case "profile.period": return T.askPeriod(periodWhat(s));
     case "assets.which": return T.whichAssets(false);
     case "productOffer": return T.offerCalc();
@@ -242,6 +242,12 @@ function periodWhat(s: Session): string {
   const p = s.pendingAmounts ?? {};
   const xs = [p.earnings, p.household].filter((x): x is number => x !== undefined).map((x) => `₹${x.toLocaleString("en-IN")}`);
   return xs.length === 2 ? `${xs[0]} और ${xs[1]},` : xs.length ? `${xs[0]},` : "ये";
+}
+
+/** Phase 5.3 (I-6): the old-loan path asks one question, so its reprompt says one. */
+function simpleFor(s: Session, a: Ask): [string, string] | undefined {
+  if (a === "profile.permission" && s.door === "purana") return ["एक सवाल पूछूँ? हाँ या नहीं।", "May I ask one question? Yes or no."];
+  return SIMPLE[a];
 }
 
 /** Second try at a question: plainer words, with the chips (A2.2: never the same question twice running). */
@@ -697,6 +703,11 @@ function advance(c: Ctx, ack?: Line) {
 
   if (s.door === "purana") {
     const l = sl.loan;
+    // Phase 5.3 (I-3): credit card dues get a short guard, not the loan maths, then the closing offer.
+    if (l.lenderType === "card") {
+      s.flags.cardGuarded = true;
+      return offerHelp(c, ack ? cat(ack, T.cardGuard()) : T.cardGuard());
+    }
     if (l.principal === undefined) return next(c, "loan.principal", ack);
     if (l.instalment === undefined && !l.quotedRate) return next(c, "loan.instalment", ack);
     if (l.quotedRate && !l.quotedRate.period) return next(c, "loan.quotedPeriod", ack);
@@ -873,7 +884,7 @@ function onCorrection(c: Ctx, text: string, prevSet: string[] | undefined) {
     return advance(c, T.misheard());
   }
   const a = s.ask;
-  const simple = a ? SIMPLE[a] : undefined;
+  const simple = a ? simpleFor(s, a) : undefined;
   if (a && simple) {
     const m = T.misheard();
     return say(c, line(`${m.display} ${simple[0]}`, `${m.en} ${simple[1]}`), { ask: a, chips: CHIPS[a] ?? [], keypadFor: KEYPAD_SLOT[a], expects: KEYPAD_SLOT[a] });
@@ -1031,7 +1042,8 @@ function switchAdvice(c: Ctx) {
   const s = c.s;
   const d2 = s.results!.door2!;
   const as = s.slots.assets;
-  const business = s.slots.need.purpose !== "personal";
+  // Phase 5.3 (I-5): the Mudra tip only for a business; an unknown purpose gets the personal options or none.
+  const business = s.slots.need.purpose === "business" || (s.slots.need.purpose === undefined && !!s.slots.profile.businessType);
   const t = d2.terms;
   // Unknown balance: price the same loan from the start, as advice for next time.
   const whole = !d2.balance;
@@ -1053,7 +1065,10 @@ function switchAdvice(c: Ctx) {
   }
   if (s.flags.profileDeclined) r = line(`${r.display} ${T.laterMoreExact().display}`, `${r.en} ${T.laterMoreExact().en}`);
   const gold = d2.refinance?.optionId === "gold_loan_bank" ? T.goldLoss() : undefined;
-  offerHelp(c, gold ? line(`${r.display} ${gold.display}`, `${r.en} ${gold.en}`) : r);
+  if (gold) r = cat(r, gold);
+  // Phase 5.3 (I-6): land or a house gets one honest line, no rate.
+  if (as?.property) r = cat(r, T.propertyHonest());
+  offerHelp(c, r);
 }
 
 function computeDoor1(c: Ctx) {
@@ -1329,7 +1344,7 @@ function missReask(c: Ctx) {
   const m = s.misses?.ask === a ? s.misses : { ask: a, n: 0 };
   m.n++;
   s.misses = m;
-  const simple = SIMPLE[a];
+  const simple = simpleFor(s, a);
   if (m.n === 1 || !simple) return reask(c, T.notUnderstood());
   const l = line(simple[0], simple[1]);
   const skip = PROFILE_KEY[a] ? [SKIP_CHIP] : [];

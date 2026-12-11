@@ -260,10 +260,19 @@ export const T = {
     line("क्या किसी ने लोन ऑफ़र किया है, जैसे कोई ऐप या फ़ाइनेंस वाला?", "Has anyone offered you a loan, like an app or a finance company?"),
   askOfferPrincipal: () => line("ऑफ़र कितने का है?", "How much is the offer for?"),
   /** Phase 4.1 A2.1: ask first, then one question per turn. */
-  askPermission: () =>
+  /** Phase 5.3 (I-6): the old-loan path asks one question, so it promises one. */
+  askPermission: (one = false) =>
+    one
+      ? line("एक छोटा सवाल पूछ सकती हूँ?", "May I ask one short question?")
+      : line(
+          "सही सलाह के लिए क्या मैं आपसे चार-पाँच छोटे सवाल पूछ सकती हूँ? किसी का जवाब नहीं देना हो तो 'छोड़िए' बोल दीजिए।",
+          "For the right advice, may I ask you four or five short questions? Say 'skip' for any you'd rather not answer.",
+        ),
+  /** Phase 5.3 (I-6): land or a house, honestly and with no rate. */
+  propertyHonest: () =>
     line(
-      "सही सलाह के लिए क्या मैं आपसे चार-पाँच छोटे सवाल पूछ सकती हूँ? किसी का जवाब नहीं देना हो तो 'छोड़िए' बोल दीजिए।",
-      "For the right advice, may I ask you four or five short questions? Say 'skip' for any you'd rather not answer.",
+      "ज़मीन या मकान के कागज़ पर भी bank से loan मिल सकता है, पर उसमें कागज़ी काम और समय ज़्यादा लगता है। अपने bank से पूछिए।",
+      "A bank can also lend against land or house papers, but it takes more paperwork and time. Ask your bank.",
     ),
   thanksYes: () => line("जी, धन्यवाद।", "Thank you."),
   laterMoreExact: () => line("जब चाहें, सवालों के बाद मैं और सटीक बता सकती हूँ।", "Whenever you like, I can be more exact after a few questions."),
@@ -410,6 +419,12 @@ export const T = {
       ? line("जी, ठीक है, पुराने loan की बात करते हैं।", "Sure, let's talk about your old loan.")
       : line("जी, ठीक है, नए loan की बात करते हैं।", "Sure, let's talk about a new loan."),
   sensitive: () => line("कृपया ये नंबर मत बोलिए, इसकी ज़रूरत नहीं है।", "Please don't say that number; it isn't needed."),
+  /** Phase 5.3 (I-3): credit card dues are not a fixed-instalment loan. No rates, no numbers. */
+  cardGuard: () =>
+    line(
+      "क्रेडिट कार्ड का हिसाब loan से अलग होता है, इसका पक्का हिसाब अभी मैं नहीं निकालती। इतना ज़रूर ध्यान रखें: हर महीने पूरा बिल समय पर भरें, सिर्फ़ minimum भरने से बकाया पर बहुत ब्याज लगता है।",
+      "A credit card works differently from a loan, and I don't work out its exact cost yet. Do keep this in mind: pay the full bill on time every month; paying only the minimum puts heavy interest on what's left.",
+    ),
   /** Phase 5.3 (E2): "OTP आया है, बता दूँ?" Then the pending question again. */
   secretGuard: () => line("OTP, PIN या पासवर्ड कभी किसी को मत बताइए, मुझे भी नहीं। मुझे इनकी ज़रूरत नहीं है।", "Never tell anyone your OTP, PIN or password, not even me. I don't need them."),
   /** Phase 5.3 (C2): "गलत है" right after a result reopens the read-back. */
