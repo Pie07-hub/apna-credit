@@ -52,7 +52,7 @@ All optional. Copy `.env.example` to `.env.local` (never commit it). Keys are re
 
 ## Stage mode and the voice cache
 
-- **Stage mode:** open the app with `?stage=1` (remembered on that device; `?stage=0` turns it off). The mic opens only on a tap ("बोलने के लिए दबाइए"), talking over Sakshi does not interrupt her (a tap does), captions are 1.4x larger and English subtitles start on. A "मंच" badge shows on the call screen.
+- **Stage mode:** open the app with `?stage=1` (remembered on that device; `?stage=0` turns it off). The mic opens by itself 300 ms after Sakshi finishes, so the hall speaker's tail is not picked up. Talking over Sakshi does not interrupt her (a tap does), captions are 1.4x larger and English subtitles start on. For a very loud hall, `?ptt=1` brings back tap to talk ("बोलने के लिए दबाइए"), remembered on the device; `?ptt=0` turns it off.
 - **Voice cache:** `npm run voice:prerender` renders every fixed line in Sakshi's ElevenLabs voice into `public/voice/` (committed). The app plays those files instead of calling `/api/tts`, but only while the live voice, model and speed match the render (`/api/health` shows `voiceCache`). It prints the size first and stops above 12,000 characters unless given `--yes`. `-- --demo` renders the Demo screen's lines into `public/audio/`.
 
 ## Tests

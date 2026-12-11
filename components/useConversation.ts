@@ -10,9 +10,9 @@ import { isDegrading, llmAvailable, PROVIDER_TIMEOUT_MS, sttProvider } from "@/l
 import { safeCaption } from "@/lib/voice/caption";
 import { canonicalText, isLlmAsk, llmOverrides, validateUnderstood, wantsSecondOpinion, type Understood } from "@/lib/voice/understand";
 import { rmsOf, vadInit, vadStep } from "@/lib/voice/vad";
-import { autoListen, canLateMerge, FILLER_AFTER_MS, mergeTurnText, pickFiller, silenceMsFor, voiceBargeIn } from "@/lib/voice/turn";
+import { autoListen, canLateMerge, FILLER_AFTER_MS, listenDelayMs, mergeTurnText, pickFiller, silenceMsFor, voiceBargeIn } from "@/lib/voice/turn";
 import { LISTENING_LINE, type Filler } from "@/lib/voice/voice-cache";
-import { isStage } from "./stage";
+import { isPtt, isStage } from "./stage";
 import { listenBrowser, listenSarvam, VoiceError, type Capture, type Heard } from "./voice/listen";
 import { loadVoiceManifest, playbackAnalyser, primeAudio, resetPace, Speaker, speakSlower, type SpeakTiming } from "./voice/speaker";
 import { warmRoutes } from "./voice/warm";
@@ -113,6 +113,7 @@ export function useConversation() {
   /** Two voice failures in a row: a text box shows under the mic as an extra option. */
   const [textAssist, setTextAssist] = useState(false);
   const [stageOn, setStageOn] = useState(false);
+  const [pttOn, setPttOn] = useState(false);
 
   const batchRef = useRef(0);
   const nextId = useRef(1);
@@ -134,8 +135,10 @@ export function useConversation() {
   const watch = useRef<ReturnType<typeof setInterval> | null>(null);
   const standby = useRef<Capture | null>(null);
   const interruptFn = useRef<(voice: boolean) => void>(() => {});
-  /** Phase 5.1 B: tap to talk, no voice barge-in. Read at call start. */
+  /** Stage mode: no voice barge-in, mic opens 300 ms after she finishes (Phase 5.3 0). Read at call start. */
   const stage = useRef(false);
+  /** Stage tap-to-talk fallback (?ptt=1), Phase 5.3 0. */
+  const ptt = useRef(false);
   /** Phase 5.1 C: empty or noise captures in a row, and listening lines said since the last real turn. */
   const emptyTurns = useRef(0);
   const listeningLines = useRef(0);
@@ -278,8 +281,18 @@ export function useConversation() {
     const s = sessionRef.current;
     if (s.phase === "CLOSE" && !s.ask) return setTurn("idle");
     if (inputRef.current === "text") return setTurn("listening");
-    // Stage mode: the mic never opens by itself; the big button says "बोलने के लिए दबाइए".
-    if (autoListen({ handsFree: handsFree.current, muted: mutedRef.current, stage: stage.current })) return listenFn.current();
+    // Phase 5.3 0: stage mode listens by itself too, 300 ms after her audio ends so the hall speaker's tail
+    // is not heard. With ?ptt=1 the big button says "बोलने के लिए दबाइए" instead.
+    if (autoListen({ handsFree: handsFree.current, muted: mutedRef.current, stage: stage.current, ptt: ptt.current })) {
+      const wait = listenDelayMs(stage.current);
+      if (!wait) return listenFn.current();
+      const my = token.current;
+      setTurn("idle");
+      setTimeout(() => {
+        if (my === token.current && live.current) listenFn.current();
+      }, wait);
+      return;
+    }
     setTurn("idle");
   };
 
@@ -658,6 +671,8 @@ export function useConversation() {
     stopMic();
     stage.current = isStage();
     setStageOn(stage.current);
+    ptt.current = isPtt();
+    setPttOn(ptt.current);
     emptyTurns.current = 0;
     listeningLines.current = 0;
     lastFiller.current = undefined;
@@ -794,6 +809,7 @@ export function useConversation() {
     inputMode,
     /** Stage mode for this call (Phase 5.1 B). */
     stage: stageOn,
+    ptt: pttOn,
     textReason,
     textAssist,
     send,

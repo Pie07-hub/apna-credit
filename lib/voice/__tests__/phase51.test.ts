@@ -142,10 +142,11 @@ describe("A5 faster second opinion", () => {
   });
 });
 
-describe("B stage mode", () => {
-  it("no auto-listen after she speaks, and no voice barge-in", () => {
+describe("B stage mode (updated in 5.3: stage listens by itself)", () => {
+  it("auto-listen after she speaks, in stage mode too, but no voice barge-in", () => {
     expect(autoListen({ handsFree: true, muted: false, stage: false })).toBe(true);
-    expect(autoListen({ handsFree: true, muted: false, stage: true })).toBe(false);
+    expect(autoListen({ handsFree: true, muted: false, stage: true })).toBe(true);
+    expect(autoListen({ handsFree: true, muted: true, stage: true })).toBe(false);
     expect(voiceBargeIn({ stage: false, bargeIn: true, voiceInput: true, muted: false })).toBe(true);
     expect(voiceBargeIn({ stage: true, bargeIn: true, voiceInput: true, muted: false })).toBe(false);
     expect(voiceBargeIn({ stage: false, bargeIn: false, voiceInput: true, muted: false })).toBe(false);

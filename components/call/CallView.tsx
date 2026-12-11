@@ -3,6 +3,7 @@
 import { DebugStrip } from "../DebugPanel";
 import { useState } from "react";
 import { sttProvider } from "@/lib/voice/chain";
+import { showStageMic } from "@/lib/voice/turn";
 import type { SlotKey } from "@/lib/dialogue";
 import { CardView, isVisible } from "../cards/CardView";
 import { BackIcon, MicIcon, SendIcon } from "../Icons";
@@ -53,7 +54,7 @@ export function CallView(p: CallProps) {
       <DebugStrip />
       {conv.textAssist && turn !== "speaking" && <AssistBar conv={conv} />}
       {turn === "speaking" && <StopSpeaking onClick={conv.bargeIn} />}
-      {conv.stage && turn !== "speaking" && conv.inputMode === "voice" && <StageMic conv={conv} />}
+      {showStageMic({ stage: conv.stage, ptt: conv.ptt, voiceInput: conv.inputMode === "voice", speaking: turn === "speaking" }) && <StageMic conv={conv} />}
       <CallControls muted={conv.muted} onMute={() => conv.setMuted(!conv.muted)} onTranscript={p.onTranscript} onEnd={p.onEnd} />
     </div>
   );
@@ -117,11 +118,6 @@ export function CallView(p: CallProps) {
           <AgentName size={18} />
           <div className="text-[14px] text-ink-2">
             {AGENT_ROLE}
-            {conv.stage && (
-              <span className="ml-2 rounded-md bg-accent px-1.5 py-px text-[12px] font-bold text-deep" aria-label="मंच मोड">
-                मंच
-              </span>
-            )}
           </div>
         </div>
         <div className="flex items-center gap-2.5">
@@ -219,7 +215,7 @@ function AssistBar({ conv }: { conv: Conversation }) {
 }
 
 /**
- * Stage mode (Phase 5.1 B): tap to talk. One tap opens the mic; the turn ends on the silence wait or a
+ * Stage mode with ?ptt=1 only (Phase 5.3 0): tap to talk. One tap opens the mic; the turn ends on the silence wait or a
  * second tap. While she is still thinking, a tap adds to the same turn.
  */
 function StageMic({ conv }: { conv: Conversation }) {

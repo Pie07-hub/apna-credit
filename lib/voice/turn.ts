@@ -61,9 +61,23 @@ export function median(xs: number[]): number | undefined {
   return v.length % 2 ? v[m] : Math.round((v[m - 1] + v[m]) / 2);
 }
 
-/** After Sakshi speaks: open the mic by itself? Never in stage mode (B), never when muted. */
-export function autoListen(s: { handsFree: boolean; muted: boolean; stage: boolean }): boolean {
-  return s.handsFree && !s.muted && !s.stage;
+/**
+ * After Sakshi speaks: open the mic by itself? Yes, in stage mode too (Phase 5.3 0), unless the hidden
+ * tap-to-talk fallback (?ptt=1) is on for a very loud hall. Never when muted.
+ */
+export function autoListen(s: { handsFree: boolean; muted: boolean; stage: boolean; ptt?: boolean }): boolean {
+  return s.handsFree && !s.muted && !(s.stage && s.ptt === true);
+}
+
+/** In stage mode the mic opens this long after her audio ends, so the hall speaker's tail is not heard. */
+export const STAGE_LISTEN_DELAY_MS = 300;
+export function listenDelayMs(stage: boolean): number {
+  return stage ? STAGE_LISTEN_DELAY_MS : 0;
+}
+
+/** The big "बोलने के लिए दबाइए" button: only in stage mode with tap-to-talk (?ptt=1). */
+export function showStageMic(s: { stage: boolean; ptt: boolean; voiceInput: boolean; speaking: boolean }): boolean {
+  return s.stage && s.ptt && s.voiceInput && !s.speaking;
 }
 
 /** Voice barge-in while she speaks. Off in stage mode (a tap still interrupts) and when BARGE_IN=false. */
