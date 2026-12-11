@@ -1,6 +1,6 @@
 // Reading the answers to the short profile questions and the closing offer (Phase 4). Pure functions.
 
-import { findNumbers, hasPhrase, normalise, tokenize } from "../nlu";
+import { findNumbers, hasPhrase, isNo, normalise, tokenize } from "../nlu";
 
 const has = (text: string, phrases: string[]) => hasPhrase(normalise(text), phrases.map((p) => normalise(p)));
 
@@ -390,6 +390,8 @@ const WRONG_YES = ["galat bola", "galti se", "aisa kuch nahi", "aisa koi nahi", 
  */
 export function takesBack(text: string, kind: "offer" | "existing", first: boolean): boolean {
   if (has(text, kind === "offer" ? OFFER_NONE : LOAN_NONE)) return true;
+  // Phase 5.3 (X7): a bare "नहीं" to "ऑफ़र कितने का है?" means there is no offer.
+  if (first && kind === "offer" && isNo(text)) return true;
   return first && has(text, WRONG_YES);
 }
 

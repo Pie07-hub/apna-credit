@@ -273,3 +273,13 @@ describe("P1 11-12", () => {
     for (const rep of r.replies) for (const cd of rep.cards) if (cd.type === "options") expect(cd.rank.options.length).toBeGreaterThan(0);
   });
 });
+
+describe("P2 13 (X7): a bare 'नहीं' to 'ऑफ़र कितने का है?'", () => {
+  it("means no offer and moves on", () => {
+    const s = run(start("naya"), ["दुकान के लिए पचास हज़ार चाहिए", "हाँ"]).session;
+    expect(s.ask).toBe("offer.principal");
+    const r = go(s, "नहीं");
+    expect(r.session.flags.offerNone).toBe(true);
+    expect(r.session.ask).not.toBe("offer.principal");
+  });
+});
