@@ -1,5 +1,6 @@
 "use client";
 
+import { DebugStrip } from "../DebugPanel";
 import { useState } from "react";
 import { sttProvider } from "@/lib/voice/chain";
 import type { SlotKey } from "@/lib/dialogue";
@@ -49,6 +50,7 @@ export function CallView(p: CallProps) {
 
   const controls = (
     <div className="shrink-0 pb-[18px]">
+      <DebugStrip />
       {conv.textAssist && turn !== "speaking" && <AssistBar conv={conv} />}
       {turn === "speaking" && <StopSpeaking onClick={conv.bargeIn} />}
       {conv.stage && turn !== "speaking" && conv.inputMode === "voice" && <StageMic conv={conv} />}

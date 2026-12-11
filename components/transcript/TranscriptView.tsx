@@ -13,6 +13,8 @@ import { AGENT, STATE_WORD } from "../voice/agent";
 import { SphereStill } from "../voice/SphereStill";
 import { useChain } from "../voice/status";
 import { sttProvider } from "@/lib/voice/chain";
+import { CopyDebugTranscript, DebugTimings } from "../DebugPanel";
+import { useDebug } from "../debug";
 
 const barState = (t: Conversation["turn"], fallback: boolean): BarState =>
   t === "thinking" ? "thinking" : t === "speaking" ? "speaking" : fallback ? "error" : t === "listening" ? "listening" : "idle";
@@ -51,6 +53,7 @@ export function TranscriptView({
     end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [conv.items.length]);
 
+  const debug = useDebug();
   return (
     <div className="bg-sheet flex min-h-0 flex-1 flex-col" data-turn={conv.turn} data-transcript>
       <header className="flex items-center gap-2.5 border-b border-line-2 bg-[rgba(251,250,254,.85)] px-4 pb-2.5 pt-3.5">
@@ -62,7 +65,7 @@ export function TranscriptView({
           <span className="block text-[18px] font-bold text-deep">कॉल की बातचीत</span>
           <span className="text-[13px] text-ink-3">जो बोला गया, वही यहाँ लिखा है</span>
         </span>
-        {process.env.NODE_ENV === "development" && <CopyTranscript items={conv.items} />}
+        {debug ? <CopyDebugTranscript /> : process.env.NODE_ENV === "development" && <CopyTranscript items={conv.items} />}
         <button
           type="button"
           onClick={() => setSafety((s) => !s)}
@@ -99,6 +102,7 @@ export function TranscriptView({
         {callLive && conv.turn !== "thinking" && !conv.last?.cards.some((c) => c.type === "readBack") && (
           <Chips reply={conv.last} align="start" onPick={(t) => conv.send({ type: "text", text: t })} />
         )}
+        <DebugTimings />
         <div ref={end} />
       </main>
 

@@ -18,6 +18,7 @@ import { loadVoiceManifest, playbackAnalyser, primeAudio, resetPace, Speaker, sp
 import { warmRoutes } from "./voice/warm";
 import { degradeProvider, getChain } from "./voice/status";
 import { saveResult } from "./saved";
+import { clearLog, logTurn, touchLog } from "./debug";
 
 export type Item =
   | { id: number; who: "user"; text: string; via: "text" | "voice" }
@@ -311,6 +312,7 @@ export function useConversation() {
         totalMs: Math.round(now - lastSpeech),
       });
       reportTiming(t);
+      touchLog();
     });
     clearTimeout(think);
     if (my !== token.current) return;
@@ -425,6 +427,17 @@ export function useConversation() {
     }
 
     apply(prev, input, res, via);
+    // Phase 5.2 E: the debug log (only with ?debug=1), in this tab's memory only.
+    if (input.type === "start") clearLog();
+    const kinds = res.replies.map((r) => (r.answerKind === "golden" ? `golden:${r.answerId}` : r.answerKind)).filter(Boolean);
+    logTurn({
+      heard: input.type === "text" ? input.text : input.type === "keypad" ? `keypad ${input.value}` : `[${input.type}]`,
+      reply: res.replies.map((r) => r.display).join(" "),
+      ask: t.ask,
+      type: t.type,
+      answer: kinds[0] ?? (res.missed ? `rules miss (${res.missed})` : "rules"),
+      timing: t,
+    });
     // A misunderstanding is not a voice failure: Sakshi rephrases with chips and the mic stays open (C3).
     await speakReplies(res.replies, my, t, t0, input.type === "start");
     // eslint-disable-next-line react-hooks/exhaustive-deps
