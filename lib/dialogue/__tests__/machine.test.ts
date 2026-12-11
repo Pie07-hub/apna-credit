@@ -277,8 +277,10 @@ describe("M8: safety lines", () => {
     expect(r.replies[0].cards).toEqual([{ type: "safety", kind: "distress" }]);
   });
   it("out of scope gets its line and the question again", () => {
+    // Phase 5.2: crypto has a reviewed golden answer, then the question in its short form.
     const r = say(session, "bitcoin mein paisa lagaun kya?");
-    expect(r.replies[0].display).toBe("मैं loan और पैसों से जुड़ी बातों में मदद करती हूँ। कितने पैसे लिए थे?");
+    expect(r.replies[0].display).toBe("क्रिप्टो या किसी निवेश की सलाह मैं नहीं देती। लोन से जुड़ा कोई सवाल हो तो पूछिए। तो, loan कितने का लिया था?");
+    expect(r.replies[0].answerId).toBe("crypto");
     expect(r.session.phase).toBe("CAPTURE_LOAN");
   });
 });

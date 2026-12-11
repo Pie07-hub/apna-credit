@@ -57,6 +57,7 @@ import { allowedNumbers, digitCheck, numbersIn } from "./digit-check";
 import { productAnswer, SCHEME_TOPICS } from "./products";
 import { asksIfHuman, hasBannedPhrase, implausible, safetyCheck } from "./guardrails";
 import { isNoiseText } from "./noise";
+import { isQuestionTurn, matchGolden, mostlyEnglish, NO_ANSWER, type Golden, type LiveAnswer } from "./offscript";
 import {
   T,
   confirmDoor1,
@@ -70,6 +71,7 @@ import {
   explainDoor2,
   line,
   nextSteps,
+  SHORT_ASK,
   type Line,
   type WhyTopic,
 } from "./templates.hi";
@@ -278,6 +280,8 @@ interface Ctx {
   answered?: boolean;
   /** A path was just picked: the acknowledgement for whatever is asked first. */
   lead?: (a: Ask) => Line;
+  /** Phase 5.2 A3: an off-topic question no golden answer covered; the browser may fetch a live answer. */
+  offScript?: boolean;
   /** Numbers quoted from our data files in this turn (product answers), allowed past the digit check. */
   allow?: number[];
 }
@@ -306,11 +310,11 @@ function slotChips(s: Session): Card {
 }
 
 /** Ask a question. Capture asks carry the live slot chips. */
-function ask(c: Ctx, a: Ask, prefix?: Line) {
+function ask(c: Ctx, a: Ask, prefix?: Line, short = false) {
   const p = phaseFor(a);
   if (p) c.s.phase = p;
-  const q = askLine(c.s, a);
-  const l = prefix ? line(`${prefix.display} ${q.display}`, `${prefix.en} ${q.en}`) : q;
+  const q = (short && shortAsk(c.s, a)) || askLine(c.s, a);
+  const l = prefix ? cat(prefix, q) : q;
   const cards: Card[] = [];
   if (p && c.s.door) cards.push(slotChips(c.s));
   if (a === "confirm") {
@@ -322,27 +326,59 @@ function ask(c: Ctx, a: Ask, prefix?: Line) {
 }
 
 /** Say the current question again, optionally after a short line ("samajh nahi aaya"). */
-function reask(c: Ctx, prefix?: Line) {
+function reask(c: Ctx, prefix?: Line, short = false) {
   const a = c.s.ask;
   if (c.s.repair) return askRepair(c, prefix);
   if (!a) {
     if (prefix) say(c, prefix);
     return;
   }
-  ask(c, a, prefix);
+  ask(c, a, prefix, short);
 }
+
+/** Two lines as one, keeping each line's own speech (an English answer keeps its digits). */
+function cat(a: Line, b: Line): Line {
+  return { display: `${a.display} ${b.display}`, speak: `${a.speak} ${b.speak}`, en: `${a.en} ${b.en}` };
+}
+
+/** Phase 5.2 A3: the pending question in its short form, said after an off-script answer. */
+function shortAsk(_s: Session, a: Ask): Line | undefined {
+  const k = SHORT_ASK_OF[a];
+  return k ? SHORT_ASK[k]() : undefined;
+}
+
+const SHORT_ASK_OF: Partial<Record<Ask, keyof typeof SHORT_ASK>> = {
+  door: "door",
+  "loan.principal": "principal",
+  "loan.instalment": "instalment",
+  "existing.instalment": "instalment",
+  "offer.instalment": "instalment",
+  "loan.frequency": "frequency",
+  "existing.frequency": "frequency",
+  "offer.frequency": "frequency",
+  "loan.count": "count",
+  "offer.count": "count",
+  "loan.fees": "fees",
+  "offer.fees": "fees",
+  "need.amountPurpose": "amountPurpose",
+  "need.amount": "amount",
+  "need.purpose": "purpose",
+  "offer.has": "offerHas",
+  assets: "assets",
+  confirm: "confirm",
+};
 
 function askRepair(c: Ctx, prefix?: Line) {
   const r = c.s.repair!;
   c.s.phase = "REPAIR";
   const misses = c.s.repairs[r.slot] ?? 0;
   if (misses >= 2) {
-    const l = prefix ? line(`${prefix.display} ${T.keypad().display}`, `${prefix.en} ${T.keypad().en}`) : T.keypad();
+    const l = prefix ? cat(prefix, T.keypad()) : T.keypad();
     say(c, l, { keypadFor: r.slot, expects: r.slot });
     return;
   }
   const l = T.repair(r.value, r.frequency);
-  say(c, prefix ? line(`${prefix.display} ${l.display}`, `${prefix.en} ${l.en}`) : l, { expects: r.slot });
+  say(c, prefix ? cat(prefix, l) : l, { expects: r.slot });
 }
 
 // ---------- slot updates ----------
@@ -1709,17 +1745,24 @@ function callStart(c: Ctx) {
   c.out[0] = { ...first, ...l, chips: c.s.ask === "door" ? CALL_START_CHIPS : first.chips };
 }
 
-function onText(c: Ctx, raw: string, shown?: string) {
+function onText(c: Ctx, raw: string, shown?: string, answer?: LiveAnswer | "fallback") {
   const s = c.s;
   const safety = safetyCheck(raw);
   let text = safety.redacted;
   s.history.push({ who: "user", display: shown === undefined ? text : safetyCheck(shown).redacted });
 
   if (safety.kind === "sensitive") return reask(c, T.sensitive());
-  if (asksIfHuman(text)) {
-    if (s.ask) return reask(c, T.notHuman());
-    return say(c, T.notHuman());
+  // Phase 5.2 A4: an English speaker gets English subtitles for the rest of the call.
+  if (mostlyEnglish(raw)) {
+    s.english = true;
+    s.subtitles = true;
   }
+  // Phase 5.2 A3: the browser's second step for an off-script turn, with the checked live answer or the template.
+  if (answer !== undefined && s.phase !== "HOME") return offScriptAnswer(c, answer === "fallback" ? undefined : answer);
+  const d1 = s.results?.door1;
+  const bestRoute = !!d1?.top && (s.ask === "howTo" || s.ask === "openOffer" || s.ask === "productOffer") && asksBestRoute(text);
+  // Phase 5.2 A2: reviewed answers to the questions judges ask, before any rule or model.
+  const golden = s.phase !== "HOME" && !bestRoute ? matchGolden(text) : undefined;
   if (safety.kind === "distress" || safety.kind === "harassment") {
     if (s.phase !== "DISTRESS" && s.phase !== "RED_FLAG") s.resume = { phase: s.phase, ask: s.ask };
     if (safety.kind === "distress") {
@@ -1727,8 +1770,18 @@ function onText(c: Ctx, raw: string, shown?: string) {
       return say(c, T.distress(), { cards: [{ type: "safety", kind: "distress" }], ask: "resume" });
     }
     s.phase = "RED_FLAG";
-    say(c, T.redFlag(), { cards: [{ type: "safety", kind: "red_flag" }] });
+    // Threats alone get the reviewed RBI answer (Q21). Violence or a visit home gets the 112 line.
+    const pack = golden?.id === "harassment" && !VIOLENT.test(normalise(text));
+    const g = pack ? offLine(s, golden.hi, golden.en) : T.redFlag();
+    c.allow = [...(c.allow ?? []), ...numbersIn(`${g.display} ${g.en}`)];
+    say(c, g, { cards: [{ type: "safety", kind: "red_flag" }] });
+    if (pack) Object.assign(c.out[c.out.length - 1], { answerKind: "golden", answerId: golden.id });
     return say(c, T.redFlagResume(), { ask: "resume" });
+  }
+  if (golden) return onGolden(c, golden);
+  if (asksIfHuman(text)) {
+    if (s.ask) return reask(c, T.notHuman());
+    return say(c, T.notHuman());
   }
   // "एक मिनट रुकिए": silence while waiting is not a miss.
   if (s.flags.waiting) {
@@ -1739,8 +1792,7 @@ function onText(c: Ctx, raw: string, shown?: string) {
   // Phase 4.4: "मैंने" alone is a start, not a miss.
   if (s.ask && s.ask !== "consent" && isFragment(text)) return say(c, T.goAhead(), { ask: s.ask, chips: CHIPS[s.ask] ?? [] });
   // "तो सबसे सही रास्ता क्या है?" after a new-loan result: the recommendation again, in two lines.
-  const d1 = s.results?.door1;
-  if (d1?.top && (s.ask === "howTo" || s.ask === "openOffer" || s.ask === "productOffer") && asksBestRoute(text)) return reask(c, door1Top(d1, false));
+  if (bestRoute) return reask(c, door1Top(d1!, false));
   // Phase 4.3: after three reprompts, silence gets no new line. The question and chips stay on screen
   // and the mic keeps listening, instead of the same reprompt over and over.
   if (!text.trim() && s.ask && s.misses?.ask === s.ask && s.misses.n >= 3) return;
@@ -1789,8 +1841,12 @@ function onText(c: Ctx, raw: string, shown?: string) {
     if (st && !(st === "thanks" && (s.ask === "openOffer" || s.phase === "CLOSE"))) return onSmallTalk(c, st);
     const pq = productQuestion(text);
     if (pq) return onProduct(c, pq);
-    if (safety.kind === "out_of_scope" || (offTopic(text) && !numbersIn(text).length)) return backTo(c, T.offTopic());
+    if (safety.kind === "out_of_scope" || (offTopic(text) && !numbersIn(text).length)) {
+      c.offScript = true;
+      return backTo(c, T.offTopic());
+    }
   } else if (safety.kind === "out_of_scope") {
+    c.offScript = true;
     return say(c, T.outOfScope());
   }
 
@@ -1851,6 +1907,45 @@ function backTo(c: Ctx, l: Line) {
   say(c, line(`${l.display} ${t.display}`, `${l.en} ${t.en}`), { ask: s.ask ?? "door", chips: s.ask === "door" || !s.ask ? CALL_START_CHIPS : CHIPS[s.ask] });
 }
 
+// ---------- off-script answers (Phase 5.2 A) ----------
+
+/** Harassment that is physical or at the door: 112 comes first. */
+const VIOLENT = /(^| )(ghar a|ghar aa|घर आ|घर पर आ|mar ?pit|mar ?pit|marpit|मार ?पीट|पिटाई|pitai|mar d|मार द|hath utha|हाथ उठा)/;
+
+/** An off-script answer: Hindi, or English for an English speaker (A4). English keeps its digits in speech. */
+function offLine(s: Session, hi: string, en: string): Line {
+  return s.english ? { display: en, speak: en, en } : line(hi, en);
+}
+
+function onGolden(c: Ctx, g: Golden) {
+  if (g.id === "speak_english") c.s.subtitles = true;
+  steerBack(c, offLine(c.s, g.hi, g.en), "golden", g.id);
+}
+
+function offScriptAnswer(c: Ctx, a?: LiveAnswer) {
+  steerBack(c, a ? offLine(c.s, a.hi, a.en) : offLine(c.s, NO_ANSWER.hi, NO_ANSWER.en), a ? "live" : "fallback");
+}
+
+/** Say the answer, then the pending question in its short form (A3 steer back). */
+function steerBack(c: Ctx, l: Line, kind: NonNullable<Reply["answerKind"]>, id?: string) {
+  const s = c.s;
+  const n = c.out.length;
+  // The answer's numbers come from the knowledge pack (golden answers are reviewed; live ones checked).
+  c.allow = [...(c.allow ?? []), ...numbersIn(`${l.display} ${l.en}`)];
+  if (s.phase === "DISTRESS" || s.phase === "RED_FLAG") {
+    say(c, l);
+    say(c, T.redFlagResume(), { ask: "resume" });
+  } else if (s.phase === "CONSENT") reask(c, l);
+  else if (OPEN_ASKS.has(s.ask)) {
+    const door = s.ask === "door" || !s.ask;
+    say(c, cat(l, door ? T.shortDoor() : T.talkLoan()), { ask: s.ask ?? "door", chips: door ? CALL_START_CHIPS : CHIPS[s.ask!] });
+  } else reask(c, l, true);
+  for (const r of c.out.slice(n)) {
+    r.answerKind = kind;
+    if (id) r.answerId = id;
+  }
+}
+
 function onSmallTalk(c: Ctx, st: NonNullable<ReturnType<typeof smallTalk>>) {
   const s = c.s;
   const open = OPEN_ASKS.has(s.ask);
@@ -1885,7 +1980,10 @@ function onSmallTalk(c: Ctx, st: NonNullable<ReturnType<typeof smallTalk>>) {
 
 function onProduct(c: Ctx, topics: Topic[] | "unknown") {
   const s = c.s;
-  if (topics === "unknown") return backTo(c, T.notInData());
+  if (topics === "unknown") {
+    c.offScript = true;
+    return backTo(c, T.notInData());
+  }
   // The same product asked again right after its answer: do not say it all again word for word.
   if (s.ask === "productOffer" && topics.length === 1 && s.productTopic === topics[0]) {
     const offer = topics[0] === "cibil" || topics[0] === "apr" ? T.offerCheck() : T.offerCalc();
@@ -1984,7 +2082,10 @@ export function step(prev: Session, input: Input): StepResult {
       break;
     case "text": {
       const before = numbers(s);
-      onText(c, input.text, input.shown);
+      onText(c, input.text, input.shown, input.answer);
+      // A3: a question the rules could not place, with no number in it, may get a live answer.
+      if (!input.answer && c.missed && !c.out.some((r) => r.answerKind) && isQuestionTurn(input.text) && !numbersIn(input.text).length && !findNumbers(tokenize(input.text)).length)
+        c.offScript = true;
       const after = numbers(s);
       const set = NUM_KEYS.filter((k) => after[k] !== undefined && after[k] !== before[k]);
       if (set.length) s.lastSet = set;
@@ -2015,7 +2116,8 @@ export function step(prev: Session, input: Input): StepResult {
   const replies = finalize(s, c.out, c.allow);
   for (const r of replies) s.history.push({ who: "app", display: r.display, en: r.en });
   if (replies.length) s.last = replies;
-  return { session: s, replies, rejected, missed: c.missed };
+  const offScript = c.offScript && input.type === "text" && !input.answer ? (true as const) : undefined;
+  return { session: s, replies, rejected, missed: c.missed, ...(offScript ? { offScript } : {}) };
 }
 
 /** Run several inputs in order. Handy for demo mode and tests. */

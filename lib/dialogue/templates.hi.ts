@@ -256,6 +256,7 @@ export const T = {
   waiting: () => line("जी, आराम से। जब तैयार हों, बोलिए।", "Sure, take your time. Speak when you're ready."),
   calm: () => line("मैं आपकी मदद के लिए हूँ। चलिए, आपके सवाल पर लौटते हैं।", "I'm here to help. Let's get back to your question."),
   offTopic: () => line("मैं loan और पैसों से जुड़ी बातों में मदद करती हूँ।", "I help with loans and money matters."),
+  shortDoor: () => SHORT_ASK.door(),
   talkLoan: () => line("बताइए, किसी loan के बारे में बात करें?", "Shall we talk about a loan?"),
   // Product questions (A2.4)
   backToIt: () => line("अब आपके लिए हिसाब लगाते हैं।", "Now let's work it out for you."),
@@ -646,3 +647,19 @@ export function heardParts(door: "naya" | "purana", slots: Slots): [string[], st
   }
   return [hi, en];
 }
+
+/** Phase 5.2 A3: pending questions in their short form, said after an off-script answer. */
+export const SHORT_ASK = {
+  door: () => line("तो, नया loan चाहिए या पुराना loan चल रहा है?", "So, do you need a new loan, or is an old one running?"),
+  principal: () => line("तो, loan कितने का लिया था?", "So, how much was the loan?"),
+  instalment: () => line("तो, किस्त कितनी है?", "So, how much is the instalment?"),
+  frequency: () => line("तो, किस्त रोज़ की है, हफ़्ते की या महीने की?", "So, is the instalment daily, weekly or monthly?"),
+  count: () => line("तो, कुल कितनी किस्तें हैं?", "So, how many instalments in all?"),
+  fees: () => line("तो, कोई फ़ीस कटी थी?", "So, was any fee deducted?"),
+  amountPurpose: () => line("तो, कितने पैसे चाहिए, और किस काम के लिए?", "So, how much do you need, and for what?"),
+  amount: () => line("तो, कितने पैसे चाहिए?", "So, how much do you need?"),
+  purpose: () => line("तो, पैसे किस काम के लिए चाहिए?", "So, what do you need the money for?"),
+  offerHas: () => line("तो, किसी ने loan का offer दिया है?", "So, has anyone offered you a loan?"),
+  assets: () => line("तो, आपके पास सोना, FD या ज़मीन है?", "So, do you have gold, an FD or land?"),
+  confirm: () => line("तो, कार्ड पर लिखा सही है?", "So, is what's on the card right?"),
+};

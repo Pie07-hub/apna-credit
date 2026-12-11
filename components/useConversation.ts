@@ -3,6 +3,7 @@
 import { apiFetch } from "@/components/net/session";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { answerType, newSession, notATurn, step, type Ask, type Input, type Reply, type Session, type StepResult } from "@/lib/dialogue";
+import { validateLiveAnswer, type LiveAnswer } from "@/lib/dialogue/offscript";
 import { formatINR } from "@/lib/finance";
 import { createMicAnalyser } from "@/lib/voice-sphere/audio";
 import { isDegrading, llmAvailable, PROVIDER_TIMEOUT_MS, sttProvider } from "@/lib/voice/chain";
@@ -28,6 +29,8 @@ export type TurnState = "idle" | "thinking" | "speaking" | "listening";
 
 /** Show the thinking state only when a reply takes longer than this (design v4.1 A). */
 export const THINK_SHOW_MS = 300;
+/** Phase 5.2 A3: the live off-script answer cap. */
+export const ANSWER_MS = 3000;
 
 /**
  * "voice": hands-free listening. "text": the Fallback screen, only when voice input is impossible (mic denied,
@@ -363,8 +366,23 @@ export function useConversation() {
     const vt = via === "voice" ? vturn.current : null;
     let res = step(prev, input);
 
-    // Rules first, always. Only a miss on a slot question may ask the LLM helper, once.
-    if (res.missed && input.type === "text" && input.text.trim() && isLlmAsk(res.missed) && llmAvailable(getChain())) {
+    // Phase 5.2 A3: an off-script question no golden answer covers. A live answer within 3 s (the filler
+    // covers the wait), checked again here; otherwise, or with no key, the no-answer template.
+    if (res.offScript && input.type === "text" && !input.answer) {
+      let answer: LiveAnswer | "fallback" = "fallback";
+      if (llmAvailable(getChain())) {
+        const think = setTimeout(() => my === token.current && setTurn("thinking"), THINK_SHOW_MS);
+        const u0 = performance.now();
+        if (vt) vt.understanding = true;
+        const a = await answerRemote(input.text, prev);
+        if (vt) vt.understanding = false;
+        clearTimeout(think);
+        t.understandMs = Math.round(performance.now() - u0);
+        if (my !== token.current) return;
+        if (a) answer = a;
+      }
+      res = step(prev, { ...input, answer });
+    } else if (res.missed && input.type === "text" && input.text.trim() && isLlmAsk(res.missed) && llmAvailable(getChain())) {
       const think = setTimeout(() => my === token.current && setTurn("thinking"), THINK_SHOW_MS);
       const u0 = performance.now();
       if (vt) vt.understanding = true;
@@ -812,6 +830,28 @@ function reportTiming(t: TurnTiming) {
     if (!navigator.sendBeacon?.("/api/timing", new Blob([body], { type: "application/json" })))
       void fetch("/api/timing", { method: "POST", body, keepalive: true }).catch(() => {});
   } catch {}
+}
+
+/** Phase 5.2 A3: /api/answer within 3 s, checked again in the browser. null means say the template. */
+async function answerRemote(text: string, s: Session): Promise<LiveAnswer | null> {
+  try {
+    const pending = s.last?.map((r) => r.display).join(" ");
+    const res = await apiFetch("/api/answer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, pending, english: !!s.english || undefined }),
+      signal: AbortSignal.timeout(ANSWER_MS),
+    });
+    if (!res.ok) {
+      if (res.status === 503 || (isDegrading(res.status) && res.status !== 429)) degradeProvider("llm", String(res.status));
+      return null;
+    }
+    const body = (await res.json()) as { answer?: unknown; en?: unknown };
+    return validateLiveAnswer(body, !!s.english) ?? null;
+  } catch {
+    // A slow answer is not the helper failing: the template is said and the next turn may try again.
+    return null;
+  }
 }
 
 /** /api/understand within the given budget. Degrades the helper on auth, quota and server errors. */

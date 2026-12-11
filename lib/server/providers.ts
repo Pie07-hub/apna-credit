@@ -5,6 +5,7 @@
 import "server-only";
 import { parseModelJson, UNDERSTAND_SCHEMA, understandPrompt, validateUnderstood, type UnderstandContext, type Understood } from "../voice/understand";
 import { elevenTtsRequest, voiceSettingsUrl, type ElevenFormat } from "./eleven";
+import { answerPrompt, validateLiveAnswer, type LiveAnswer } from "../dialogue/offscript";
 import type { ServerEnv } from "./env";
 
 export const UPSTREAM_TIMEOUT_MS = 6000;
@@ -137,6 +138,44 @@ export async function sarvamUnderstand(env: ServerEnv, text: string, ask: string
   const body = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
   const content = body.choices?.[0]?.message?.content;
   return validateUnderstood(typeof content === "string" ? parseModelJson(content) : undefined);
+}
+
+/** The live off-script answer cap (Phase 5.2 A3): the browser's filler covers the wait. */
+export const ANSWER_TIMEOUT_MS = 3000;
+
+/**
+ * Sarvam-105B for an off-script question (Phase 5.2 A3): temperature 0, the knowledge pack in the prompt,
+ * and the reply checked in code. undefined when the answer fails a check; the browser then says the template.
+ */
+export async function sarvamAnswer(env: ServerEnv, text: string, pending: string | undefined, english: boolean): Promise<LiveAnswer | undefined> {
+  let res: Response;
+  try {
+    res = await fetch("https://api.sarvam.ai/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${env.sarvamKey!}`, "api-subscription-key": env.sarvamKey!, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: env.sarvamLlmModel,
+        temperature: 0,
+        max_tokens: 300,
+        messages: [
+          { role: "system", content: answerPrompt(pending, english) },
+          { role: "user", content: text },
+        ],
+      }),
+      signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS),
+      cache: "no-store",
+    });
+  } catch (e) {
+    const timeout = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+    throw new UpstreamError(timeout ? 504 : 502, "llm");
+  }
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => {});
+    throw new UpstreamError(res.status, "llm");
+  }
+  const body = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
+  const content = body.choices?.[0]?.message?.content;
+  return validateLiveAnswer(typeof content === "string" ? parseModelJson(content) : undefined, english);
 }
 
 /** Maps an error to the response the browser sees. */

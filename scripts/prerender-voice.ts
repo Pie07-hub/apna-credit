@@ -20,6 +20,7 @@ import {
   type ElevenVoice,
 } from "../lib/server/eleven";
 import { cacheTexts, fixedDisplays, type VoiceManifest } from "../lib/voice/voice-cache";
+import { offScriptSpeech } from "../lib/dialogue/offscript";
 
 const ROOT = process.cwd();
 const MAX_CHARS = 12_000;
@@ -112,7 +113,8 @@ async function fixedLines() {
   const dir = path.join(ROOT, "public", "voice");
   const manifestFile = path.join(dir, "manifest.json");
   const src = readFileSync(path.join(ROOT, "lib", "dialogue", "templates.hi.ts"), "utf8");
-  const texts = cacheTexts(fixedDisplays(src).map(toSpeech));
+  // Phase 5.2 A2: the golden answers (Hindi and English) and the no-answer template play instantly too.
+  const texts = cacheTexts([...fixedDisplays(src).map(toSpeech), ...offScriptSpeech()]);
   const fp = voiceFingerprint(sakshi);
   const old: VoiceManifest | null = existsSync(manifestFile) ? JSON.parse(readFileSync(manifestFile, "utf8")) : null;
   const lines: Record<string, string> = {};

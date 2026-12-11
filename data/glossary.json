@@ -1,0 +1,66 @@
+{
+  "last_checked": "2026-12-11",
+  "note_en": "The knowledge pack for off-script answers (Phase 5.2 A1). Golden answers and the live /api/answer route may use only this file, data/schemes.json and data/options.json.",
+  "facts": [
+    {
+      "id": "cibil",
+      "topic_en": "Credit score / CIBIL",
+      "hi": "क्रेडिट स्कोर (CIBIL) 300 से 900 तक का 3 अंकों का नंबर है, जो क्रेडिट ब्यूरो आपके चुकाने के रिकॉर्ड से देते हैं; जितना ऊँचा, उतना अच्छा। हर EMI समय पर भरने और कार्ड कम इस्तेमाल करने से स्कोर बढ़ता है; अपना स्कोर खुद देखने से वह कम नहीं होता।",
+      "en": "A credit score (CIBIL) is a 3-digit number from 300 to 900 that credit bureaus give from your repayment record; higher is better. Paying every EMI on time and keeping card use low raise it; checking your own score does not lower it."
+    },
+    {
+      "id": "flat_rate",
+      "topic_en": "Flat rate vs real yearly cost",
+      "hi": "फ्लैट रेट में ब्याज पूरी रकम पर पूरे समय लगता है, भले आप किस्तों में लौटा रहे हों, इसलिए असली सालाना खर्च बताए गए फ्लैट रेट से काफ़ी ज़्यादा होता है, अक्सर लगभग दोगुना। अपना क्रेडिट हमेशा असली सालाना खर्च दिखाता है।",
+      "en": "A flat rate charges interest on the full amount for the whole loan even as you repay it, so the real yearly cost is much higher than the quoted flat rate, often close to double. Apna Credit always shows the real yearly cost."
+    },
+    {
+      "id": "kfs",
+      "topic_en": "KFS (Key Fact Statement)",
+      "hi": "रिटेल और MSME लोन के लिए RBI का नियम है कि लेंडर साइन करने से पहले KFS (की फ़ैक्ट स्टेटमेंट) दे, जिसमें सालाना खर्च (APR) और सारे चार्ज लिखे हों; ये 1 अक्टूबर 2024 से लागू है। KFS ज़रूर माँगिए।",
+      "en": "For retail and MSME loans, RBI requires the lender to give a Key Fact Statement showing the yearly cost (APR) and all charges before you sign, since 1 Oct 2024. Ask for it."
+    },
+    {
+      "id": "bounce",
+      "topic_en": "EMI bounce",
+      "hi": "EMI बाउंस होने पर लेंडर KFS में लिखी बाउंस फ़ीस और पेनल चार्ज लेता है, और छूटी EMI क्रेडिट ब्यूरो को जाती है, जिससे स्कोर गिरता है। लेंडर को पहले ही बताइए और नई तारीख माँगिए।",
+      "en": "On an EMI bounce the lender charges a bounce fee and penal charges as written in the KFS, and a missed EMI is reported to credit bureaus, which lowers your score. Tell the lender early and ask for a new date."
+    },
+    {
+      "id": "harassment",
+      "topic_en": "Recovery harassment",
+      "hi": "RBI के नियम से रिकवरी एजेंट धमका या गाली नहीं दे सकते, और सुबह 8 से पहले या शाम 7 के बाद कॉल नहीं कर सकते। पहले लेंडर के शिकायत अधिकारी से, फिर RBI के पोर्टल cms.rbi.org.in पर शिकायत कीजिए; नकली लोन ऐप या धोखे के लिए साइबर हेल्पलाइन 1930 पर कॉल कीजिए।",
+      "en": "RBI rules say recovery agents may not threaten or abuse you, and may not call before 8 am or after 7 pm. Complain first to the lender's grievance officer, then on the RBI complaint portal cms.rbi.org.in. For a fake loan app or fraud, call the cyber crime helpline 1930."
+    },
+    {
+      "id": "about_free",
+      "topic_en": "About Apna Credit: free",
+      "hi": "अपना क्रेडिट उधार लेने वालों के लिए मुफ़्त है। साक्षी कभी लोन नहीं देती।",
+      "en": "Apna Credit is free for borrowers. Sakshi never lends."
+    },
+    {
+      "id": "about_money",
+      "topic_en": "About Apna Credit: how it earns",
+      "hi": "जब कोई पार्टनर से औपचारिक लोन लेता है, तो पैसा लेंडर अपना क्रेडिट को देता है, उधार लेने वाला नहीं।",
+      "en": "When someone takes a formal loan through a partner, the lender pays Apna Credit, not the borrower."
+    },
+    {
+      "id": "about_privacy",
+      "topic_en": "About Apna Credit: privacy",
+      "hi": "अपना क्रेडिट कभी आधार, PAN या OTP नहीं माँगता। आवाज़ सेव नहीं होती।",
+      "en": "Apna Credit never asks for Aadhaar, PAN or OTP. The voice is not stored."
+    },
+    {
+      "id": "about_samples",
+      "topic_en": "About Apna Credit: sample rates",
+      "hi": "सैंपल रेट पर \"सैंपल\" लिखा होता है और साथ में \"लगभग\" बोला जाता है।",
+      "en": "Sample rates are marked \"sample\" and come with \"about\"."
+    },
+    {
+      "id": "about_builder",
+      "topic_en": "About Apna Credit: who built it",
+      "hi": "अपना क्रेडिट को Payash Gaur ने Scaler × Wispr Flow buildathon के लिए बनाया।",
+      "en": "Apna Credit was built by Payash Gaur for the Scaler × Wispr Flow buildathon."
+    }
+  ]
+}

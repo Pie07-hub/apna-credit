@@ -6,5 +6,5 @@ import { apiFetch } from "@/components/net/session";
 // start. Called when Home loads and again when the call button is pressed.
 export function warmRoutes() {
   if (typeof window === "undefined") return;
-  for (const r of ["/api/stt", "/api/tts", "/api/understand"]) apiFetch(`${r}?warm=1`, { cache: "no-store" }).catch(() => {});
+  for (const r of ["/api/stt", "/api/tts", "/api/understand", "/api/answer"]) apiFetch(`${r}?warm=1`, { cache: "no-store" }).catch(() => {});
 }

@@ -112,3 +112,42 @@ describe("C: per-session limits on one shared IP", () => {
     expect(h.limits.perIpWithoutSession.understand).toBe(30);
   });
 });
+
+describe("A3: /api/answer", () => {
+  const ask = (body: unknown, sid = "answer-session-01") =>
+    new Request("http://x/api/answer", {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: { "content-type": "application/json", "x-forwarded-for": IP, "x-ac-session": sid },
+    });
+  const model = (content: string) => vi.fn(async (_u: string, init: RequestInit) => {
+    const b = JSON.parse(init.body as string);
+    expect(b.temperature).toBe(0);
+    expect(b.messages[0].content).toContain("cms.rbi.org.in");
+    return Response.json({ choices: [{ message: { content } }] });
+  });
+
+  it("no key: 503 key not set", async () => {
+    delete process.env.SARVAM_API_KEY;
+    const r = await (await import("@/app/api/answer/route")).POST(ask({ text: "x?" }));
+    expect(r.status).toBe(503);
+    expect(await r.json()).toEqual({ error: "key not set" });
+  });
+
+  it("a checked answer comes back; one that fails a check is null", async () => {
+    const { POST } = await import("@/app/api/answer/route");
+    vi.stubGlobal("fetch", model('{"answer": "CIBIL स्कोर 300 से 900 तक होता है।", "en": "A CIBIL score runs from 300 to 900."}'));
+    expect(await (await POST(ask({ text: "score kya hai?" }))).json()).toEqual({ answer: "CIBIL स्कोर 300 से 900 तक होता है।", en: "A CIBIL score runs from 300 to 900." });
+    vi.stubGlobal("fetch", model('{"answer": "आपका लोन पक्का approve होगा, ब्याज ₹437।", "en": "Approved."}'));
+    expect(await (await POST(ask({ text: "x?" }))).json()).toEqual({ answer: null });
+  });
+
+  it("30 a minute per session", async () => {
+    vi.stubGlobal("fetch", model('{"answer": "जी।", "en": "Yes."}'));
+    const { POST } = await import("@/app/api/answer/route");
+    const codes: number[] = [];
+    for (let i = 0; i < 31; i++) codes.push((await POST(ask({ text: "x?" }, "answer-session-02"))).status);
+    expect(codes.slice(0, 30).every((c) => c === 200)).toBe(true);
+    expect(codes[30]).toBe(429);
+  });
+});

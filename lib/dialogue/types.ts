@@ -233,6 +233,8 @@ export interface Session {
   partial?: string;
   /** The scripted demo replay: it never offers to save. */
   demo?: boolean;
+  /** Phase 5.2 A4: the user speaks English. Off-script answers come back in English; the core flow stays Hindi. */
+  english?: boolean;
 }
 
 /**
@@ -287,6 +289,9 @@ export interface Reply {
   slower?: boolean;
   /** The user said yes to saving: the app stores this summary in localStorage. */
   save?: SavedSummary;
+  /** Phase 5.2 A: an off-script answer. golden: a reviewed answer (answerId); live: the checked model answer; fallback: the template. */
+  answerKind?: "golden" | "live" | "fallback";
+  answerId?: string;
 }
 
 export type Input =
@@ -297,7 +302,11 @@ export type Input =
   | { type: "start"; userName?: string; door?: Door; consented?: boolean; schemeId?: string }
   | { type: "door"; door: Door }
   /** shown: what the transcript shows when text is a rewritten form of the user's words (LLM helper). */
-  | { type: "text"; text: string; shown?: string }
+  /**
+   * answer: Phase 5.2 A3. The checked /api/answer reply for a turn the reducer flagged offScript, or
+   * "fallback" for the no-answer template. Only the browser sets it, after the first step.
+   */
+  | { type: "text"; text: string; shown?: string; answer?: { hi: string; en: string } | "fallback" }
   | { type: "yes" }
   | { type: "no" }
   | { type: "keypad"; slot: SlotKey; value: number }
@@ -313,4 +322,6 @@ export interface StepResult {
   rejected?: "not_confirmed";
   /** The question whose answer the rules could not read this turn. */
   missed?: Ask;
+  /** Phase 5.2 A3: an off-topic question no golden answer covers. The browser may ask /api/answer and step again. */
+  offScript?: true;
 }

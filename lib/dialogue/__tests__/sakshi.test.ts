@@ -19,7 +19,8 @@ describe("guardrail: she never claims to be human", () => {
     const start = step(newSession(), { type: "start", door: "purana", consented: true });
     const r = step(start.session, { type: "text", text: "क्या आप इंसान हैं?" });
     expect(r.replies[0].display.startsWith(HUMAN_REPLY)).toBe(true);
-    expect(r.replies[0].display).toContain("कितने पैसे लिए थे?");
+    // Phase 5.2 A3: the pending question again, in its short form.
+    expect(r.replies[0].display).toContain("तो, loan कितने का लिया था?");
     expect(r.session.ask).toBe(start.session.ask);
     expect(r.session.slots.loan).toEqual({});
   });
@@ -27,7 +28,11 @@ describe("guardrail: she never claims to be human", () => {
   it("answers even before a door is chosen", () => {
     const start = step(newSession(), { type: "start", consented: true });
     const r = step(start.session, { type: "text", text: "are you human?" });
-    expect(r.replies[0].display.startsWith(HUMAN_REPLY)).toBe(true);
+    // Phase 5.2 A4: an English question gets the answer in English, and English subtitles come on.
+    expect(r.replies[0].display.startsWith("No, I'm Sakshi, Apna Credit's AI loan expert.")).toBe(true);
+    expect(r.session.subtitles).toBe(true);
+    const hi = step(start.session, { type: "text", text: "क्या तुम इंसान हो?" });
+    expect(hi.replies[0].display.startsWith(HUMAN_REPLY)).toBe(true);
   });
 
   it("a claim to be human is a banned phrase", () => {

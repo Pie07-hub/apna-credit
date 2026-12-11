@@ -1,4 +1,5 @@
 // Phase 5.1: speed, stage mode, noise and empty turns, the voice cache and the credit guard.
+import { offScriptSpeech } from "@/lib/dialogue/offscript";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -122,7 +123,7 @@ describe("A4 voice cache manifest", () => {
   });
   it("the committed manifest covers every fixed sentence, the fillers and the listening line", () => {
     const src = readFileSync(path.join(process.cwd(), "lib/dialogue/templates.hi.ts"), "utf8");
-    const want = cacheTexts(fixedDisplays(src).map(toSpeech));
+    const want = cacheTexts([...fixedDisplays(src).map(toSpeech), ...offScriptSpeech()]);
     const lines = (manifest as VoiceManifest).lines;
     for (const t of want) expect(lines[t], t).toMatch(/^[0-9a-f]{40}\.mp3$/);
     for (const f of [...FILLERS, "जी, मैं सुन रही हूँ।", "बोलिए।"]) expect(lines[f]).toBeDefined();
