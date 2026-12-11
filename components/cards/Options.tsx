@@ -1,4 +1,5 @@
-import type { Card } from "@/lib/dialogue";
+import { shareNewLoan, type Card } from "@/lib/dialogue";
+import { ShareButton } from "./ShareButton";
 import { VerdictBadge } from "./Verdict";
 import { getOption, type OptionId } from "@/lib/recommend";
 import { StarIcon, RupeeIcon } from "../Icons";
@@ -112,6 +113,11 @@ export function Options({ card, subtitles }: { card: OptionsCard; subtitles: boo
           </>
         )}
         <p className="mx-0.5 mt-1.5 text-[12px] text-ink-4">सैंपल रेट, बैंक से पक्का करें · हम किसी प्राइवेट लेंडर की सलाह नहीं देते</p>
+        {top && (
+          <div className="mt-2.5">
+            <ShareButton text={shareNewLoan(rank)!} subtitles={subtitles} />
+          </div>
+        )}
       </section>
 
       {offerSaving && offerSaving.saving > 0 && (

@@ -8,3 +8,4 @@ export * from "./answers";
 export * from "./products";
 export * from "./answer-types";
 export * from "./noise";
+export * from "./share";

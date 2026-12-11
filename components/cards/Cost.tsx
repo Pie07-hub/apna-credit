@@ -4,6 +4,8 @@ import { useState } from "react";
 import type { Door2Result } from "@/lib/dialogue";
 import { about, amt, approx, FREQ_HI, pct1, rate, UNIT_HI } from "./fmt";
 import { SampleTag } from "./Shell";
+import { ShareButton } from "./ShareButton";
+import { shareOldLoan } from "@/lib/dialogue";
 
 const EN_UNIT = { daily: "days", weekly: "weeks", monthly: "months" } as const;
 
@@ -83,6 +85,9 @@ export function Cost({ result, subtitles }: { result: Door2Result; subtitles: bo
           )}
         </>
       )}
+      <div className="mx-4 mt-3">
+        <ShareButton text={shareOldLoan(result)} subtitles={subtitles} />
+      </div>
       <div className="mt-2.5 flex items-center justify-between border-t border-[#EFEAF8] px-4 py-2.5 text-[13px]">
         <SampleTag subtitles={subtitles} />
         <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="min-h-10 text-[15px] font-bold text-primary">
