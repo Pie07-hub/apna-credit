@@ -383,6 +383,11 @@ function askRepair(c: Ctx, prefix?: Line) {
 
 // ---------- slot updates ----------
 
+/** The frequency already heard for the loan or offer, for "एक साल" style tenures. */
+function knownFrequency(s: Session) {
+  return s.door === "naya" ? (s.slots.offer?.frequency ?? s.slots.loan.frequency) : s.slots.loan.frequency;
+}
+
 function mergeTerms(target: LoanSlots, src: LoanSlots) {
   for (const [k, v] of Object.entries(src)) if (v !== undefined) (target as Record<string, unknown>)[k] = v;
   if (target.inHand !== undefined && target.principal !== undefined && target.fees === undefined && target.inHand <= target.principal) {
@@ -914,6 +919,17 @@ function onSwitch(c: Ctx, door: Door, text: string) {
   advance(c, T.switchTo(door));
 }
 
+/**
+ * Phase 5.2 F1: the user said "हाँ" again after the sanity gate, so the numbers are what they mean.
+ * Still no yearly percentage: only the engine's plain totals, then the closing offer. Before this a
+ * second "हाँ" asked "क्या बदलना है?" again and again.
+ */
+function keptTooHigh(c: Ctx, cost: { cashReceived: number; totalRepay: number; totalInterest: number }) {
+  delete c.s.flags.sanityAsked;
+  c.allow = [...(c.allow ?? []), ...[cost.cashReceived, cost.totalRepay, cost.totalInterest].map(Math.round)];
+  offerHelp(c, T.tooHighKept(cost.cashReceived, cost.totalRepay, cost.totalInterest));
+}
+
 /** "और क्या मदद कर सकती हूँ?" Nothing new starts until the user clearly asks for it. */
 function offerHelp(c: Ctx, before?: Line) {
   const s = c.s;
@@ -974,7 +990,7 @@ function computeDoor2(c: Ctx) {
       s.flags.sanityAsked = true;
       return ask(c, "confirm", T.tooHigh());
     }
-    return say(c, T.confirmWhat(), { ask: "confirm.what" });
+    return keptTooHigh(c, a.cost);
   }
   const b = a.balance;
   // An expensive loan gets the assets question and the cheapest switch: closing it early if days are
@@ -1077,7 +1093,7 @@ function computeDoor1(c: Ctx) {
       s.flags.sanityAsked = true;
       return ask(c, "confirm", T.tooHigh());
     }
-    return say(c, T.confirmWhat(), { ask: "confirm.what" });
+    return keptTooHigh(c, oc);
   }
   s.results = { ...s.results, door1: result };
   s.phase = "RESULT";
@@ -1314,7 +1330,7 @@ function onCapture(c: Ctx, text: string) {
   // A call from a Home card: the first answer is free text. Read it like a door answer.
   if (s.flags.openStart) {
     delete s.flags.openStart;
-    const x = extractSlots(text, { door: s.door, expects: a ? NLU_EXPECTS[a] : undefined });
+    const x = extractSlots(text, { door: s.door, frequency: knownFrequency(s), expects: a ? NLU_EXPECTS[a] : undefined });
     const door = x.door ?? s.door!;
     chooseDoor(s, door);
     delete s.ask;
@@ -1527,7 +1543,7 @@ function onCapture(c: Ctx, text: string) {
     }
   }
 
-  const x = extractSlots(text, { expects: a ? NLU_EXPECTS[a] : undefined, door: s.door });
+  const x = extractSlots(text, { expects: a ? NLU_EXPECTS[a] : undefined, door: s.door, frequency: knownFrequency(s) });
   // Phase 4.4: the pending question decides. An amount said to the fees question is the fee, even with "लिए थे".
   if (a === "loan.fees" || a === "offer.fees") {
     const t = a === "loan.fees" ? x.loan : x.offer.principal !== undefined || x.offer.fees !== undefined ? x.offer : x.loan;
@@ -1562,7 +1578,7 @@ function onRepair(c: Ctx, text: string) {
     delete s.repair;
     return advance(c);
   }
-  const x = extractSlots(text, { expects: nluSlot(r.slot), door: s.door });
+  const x = extractSlots(text, { expects: nluSlot(r.slot), door: s.door, frequency: knownFrequency(s) });
   const v = valueFor(x, r.slot);
   if (v === undefined) {
     s.repairs[r.slot] = (s.repairs[r.slot] ?? 0) + 1;

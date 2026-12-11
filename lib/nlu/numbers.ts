@@ -3,13 +3,24 @@
 // paune do sau, ek hazaar chhah sau sattar, and Devanagari forms of all of these.
 
 import { HINDI_NUMBERS, MULTIPLIERS } from "../finance/hindi-words";
-import { lexicon, normWord, tokenize, type Token } from "./normalise";
+import { lexicon, normWord, registerNumberWords, tokenize, type Token } from "./normalise";
 
 const SMALL = new Map<string, number>();
 for (const h of HINDI_NUMBERS) for (const w of [...h.deva, ...h.roman]) SMALL.set(normWord(w), h.n);
+registerNumberWords([...HINDI_NUMBERS.flatMap((h) => h.deva), ...Object.values(MULTIPLIERS).flatMap((m) => m.deva), "डेढ़", "ढाई", "सवा", "साढ़े", "पौने"]);
 
 const MULT = new Map<string, number>();
 for (const m of Object.values(MULTIPLIERS)) for (const w of [...m.deva, ...m.roman]) MULT.set(normWord(w), m.value);
+
+// Phase 5.2 F1: English number words, as Hinglish speakers say them ("two thousand two hundred").
+const EN_ONES = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const EN_TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+/** English words and whether they are a tens word that a following 1 to 9 joins ("twenty two"). */
+const EN = new Map<string, { v: number; tens: boolean }>();
+EN_ONES.forEach((w, i) => EN.set(normWord(w), { v: i + 1, tens: false }));
+EN_TENS.forEach((w, i) => EN.set(normWord(w), { v: (i + 2) * 10, tens: true }));
+EN.set(normWord("fourty"), { v: 40, tens: true });
+for (const [w, v] of [["hundred", 100], ["thousand", 1000], ["thousands", 1000], ["lakh", 100000], ["lakhs", 100000]] as const) MULT.set(normWord(w), v);
 
 /** Fraction words that are a value on their own (dedh = 1.5, dhai = 2.5). */
 const FRACTION_BASE = new Map<string, number>([
@@ -41,7 +52,7 @@ export interface NumberSpan {
 }
 
 type Kind =
-  | { k: "num"; v: number; digits: boolean }
+  | { k: "num"; v: number; digits: boolean; enTens?: boolean; en?: boolean }
   | { k: "mult"; v: number }
   | { k: "adj"; v: number }
   | { k: "none" };
@@ -53,6 +64,8 @@ function classify(norm: string): Kind {
   if (d) return { k: "num", v: parseFloat(d[1]) * (d[2] ? 1000 : 1), digits: true };
   const small = SMALL.get(norm);
   if (small !== undefined) return { k: "num", v: small, digits: false };
+  const en = EN.get(norm);
+  if (en) return { k: "num", v: en.v, digits: false, enTens: en.tens, en: true };
   const base = FRACTION_BASE.get(norm);
   if (base !== undefined) return { k: "num", v: base, digits: false };
   const m = MULT.get(norm);
@@ -74,6 +87,8 @@ export function findNumbers(tokens: Token[]): NumberSpan[] {
   let lastMult = 0;
   let smallestBigMult = Infinity;
   let anyDigits = false;
+  /** The last word was an English tens word: "twenty" + "two" is 22. */
+  let lastEnTens = false;
   /** Token index where `current` started, so a phrase can be split there. */
   let curStart = 0;
 
@@ -114,7 +129,8 @@ export function findNumbers(tokens: Token[]): NumberSpan[] {
       const canJoin =
         active &&
         (last === "adj" ||
-          (last === "mult" && (current === 0 || (lastMult === 100 && c.v < 100))));
+          (last === "mult" && (current === 0 || (lastMult === 100 && c.v < 100))) ||
+          (last === "num" && lastEnTens && c.en === true && !c.enTens && c.v < 10));
       if (!canJoin) restart(i);
       if (current === 0) curStart = i;
       if (pendingAdj !== null) {
@@ -125,6 +141,7 @@ export function findNumbers(tokens: Token[]): NumberSpan[] {
       }
       if (c.digits) anyDigits = true;
       last = "num";
+      lastEnTens = c.enTens === true;
     } else if (c.k === "adj") {
       if (!(active && last === "mult" && current === 0)) restart(i);
       curStart = i;
@@ -133,7 +150,13 @@ export function findNumbers(tokens: Token[]): NumberSpan[] {
     } else {
       multiplier(c.v, i);
     }
-    if (tok.brk) flush(i + 1);
+    if (c.k !== "num") lastEnTens = false;
+    // Phase 5.2 F1: a stray "।" from speech-to-text before हज़ार / लाख does not end the number
+    // ("एक लाख पचहत्तर। हज़ार").
+    const nextKind = classify(tokens[i + 1]?.norm ?? "");
+    // A word number before सौ joins too ("पाँच। सौ"); a digit before सौ does not ("220, सौ दिन").
+    const bridge = c.k === "num" && nextKind.k === "mult" && (nextKind.v >= 1000 || (!c.digits && c.v < 100));
+    if (tok.brk && !bridge) flush(i + 1);
   });
   flush(tokens.length);
 
@@ -177,7 +200,7 @@ export function findNumbers(tokens: Token[]): NumberSpan[] {
       return next === undefined || tok.brk === true || UNIT_AFTER_EK.has(next);
     }
     const w = tok.norm;
-    if (w === normWord("ek") || w === normWord("एक")) {
+    if (w === normWord("ek") || w === normWord("एक") || w === normWord("one")) {
       return tok.money === true || (next !== undefined && UNIT_AFTER_EK.has(next));
     }
     if (w === normWord("do") || w === normWord("दो")) {

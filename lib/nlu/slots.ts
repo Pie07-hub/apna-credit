@@ -102,7 +102,14 @@ const NEED_AFTER = lexicon("chahiye", "chahie", "chaiye", "chahiyе", "jarurat",
 const FEE_WORD = lexicon("fee", "fees", "fis", "charge", "charj", "chaarj", "processing", "kat", "kata", "kati", "kate", "katega", "kategi", "katenge", "फीस", "फ़ीस", "चार्ज", "कटेगी", "कटेगा", "कटेंगे", "कटा", "कटी", "काटा", "काटे", "कट");
 const RATE_AFTER = lexicon("saikda", "saikra", "sekda", "sekra", "saikada", "taka", "pratishat", "percent", "सैकड़ा", "सैकडा", "टका", "प्रतिशत", "परसेंट");
 const MONTH_WORD = lexicon("mahina", "mahine", "monthly", "महीना", "महीने");
-const YEAR_WORD = lexicon("saal", "sal", "salana", "yearly", "annual", "साल", "सालाना");
+const YEAR_WORD = lexicon("saal", "sal", "salana", "yearly", "annual", "साल", "सालाना", "year", "years", "वर्ष", "baras", "बरस");
+/**
+ * Phase 5.2 F1: relatives people borrow from. Listed so a word glued by speech-to-text splits
+ * ("थाजीजा" -> "था जीजा"); a relative is never read as a lender's name on its own.
+ */
+export const RELATIVE_WORD = lexicon("चाचा", "चाची", "मामा", "मामी", "जीजा", "मौसी", "मौसा", "भाभी", "भैया", "दीदी", "बहन", "ताऊ", "फूफा", "बुआ", "नाना", "दादा", "chacha", "mama", "jija", "mausi", "bhabhi", "bhaiya", "didi");
+const SALANA = lexicon("salana", "yearly", "annual", "सालाना");
+const PER_YEAR: Record<Frequency, number> = { daily: 365, weekly: 52, monthly: 12 };
 const EARN_WORD = lexicon("kamai", "kamaai", "kamata", "kamati", "kamate", "income", "amdani", "aamdani", "munafa", "कमाई", "कमाता", "कमाती", "कमाते", "आमदनी", "मुनाफा");
 const HOUSE_WORD = lexicon("kharch", "kharcha", "kharche", "kharach", "kharchaa", "खर्च", "खर्चा", "खर्चे");
 const HAND_WORD = lexicon("hath", "haath", "हाथ");
@@ -176,6 +183,15 @@ function freqCueAt(tokens: Token[], i: number): Frequency | undefined {
 /** The first frequency word in a sentence: "roz", "har hafte", "mahine ki". For "is it daily or monthly?" answers. */
 export function detectFrequency(text: string): Frequency | undefined {
   const tokens = tokenize(text);
+  for (let i = 0; i < tokens.length; i++) {
+    const f = freqCueAt(tokens, i) ?? unitOf(tokens[i]);
+    if (f) return f;
+  }
+  return undefined;
+}
+
+/** Any frequency cue or unit word in the turn: "हर महीने 3,500, डेढ़ साल" is monthly. */
+function freqAnywhere(tokens: Token[]): Frequency | undefined {
   for (let i = 0; i < tokens.length; i++) {
     const f = freqCueAt(tokens, i) ?? unitOf(tokens[i]);
     if (f) return f;
@@ -352,6 +368,8 @@ export interface ExtractContext {
   expects?: SlotKey;
   /** Door already chosen, if any. */
   door?: Door;
+  /** Phase 5.2 F1: the instalment frequency already known, so "एक साल" can become 12 months. */
+  frequency?: Frequency;
 }
 
 export function extractSlots(input: string, ctx: ExtractContext = {}): Extraction {
@@ -386,6 +404,19 @@ export function extractSlots(input: string, ctx: ExtractContext = {}): Extractio
     // 1. Quoted rate: "paanch rupaye saikda".
     if (has(RATE_AFTER, next)) {
       terms.quotedRate = { per100: v, period: detectQuotedPeriod(tokens, span.end) };
+      continue;
+    }
+
+    // 2a. Phase 5.2 F1: a tenure in years ("एक साल", "डेढ़ साल", "2 years") becomes a count in the
+    // known frequency. With no frequency known yet the number is left alone, never read as 1 or 1.5.
+    if (YEAR_WORD.has(next?.norm ?? "") && !SALANA.has(next!.norm) && v > 0 && v <= 10 && !has(HAR, tokens[span.start - 1])) {
+      const f = terms.frequency ?? freqAnywhere(tokens) ?? ctx.frequency;
+      const per = f ? PER_YEAR[f] : undefined;
+      const tail = tokens.slice(span.end + 1, span.end + 4);
+      if (per && Number.isInteger(v * per) && !tail.some((t) => PAID_AFTER.has(t.norm) || REMAINING_AFTER.has(t.norm))) {
+        terms.count = v * per;
+        if (!terms.frequency) terms.frequency = f;
+      }
       continue;
     }
 

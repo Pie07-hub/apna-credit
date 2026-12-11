@@ -276,7 +276,7 @@ describe("Phase 4.4: last fixes before lock", () => {
     expect(r2.session.slots.loan.principal).toBe(2000);
   });
 
-  it("the sanity gate stops an absurd yearly cost, then asks what to change", () => {
+  it("the sanity gate stops an absurd yearly cost; a second हाँ gets plain totals, never a loop", () => {
     let s = purana();
     // Every number is plausible on its own, but ₹48,000 back on ₹10,000 is 4.8 times the loan.
     for (const t of ["दस हज़ार लिए थे", "हर महीने दो हज़ार", "चौबीस महीने", "नहीं"]) s = go(s, t).session;
@@ -285,8 +285,13 @@ describe("Phase 4.4: last fixes before lock", () => {
     expect(r.replies.map((x) => x.display).join(" ")).toContain("ये हिसाब बहुत ज़्यादा आ रहा है। एक बार नंबर पक्का कर लें?");
     expect(r.session.results?.door2).toBeUndefined();
     expect(r.replies.map((x) => x.display).join(" ")).not.toMatch(/\d{3,}%/);
+    // Phase 5.2 F1: a second "हाँ" used to ask "क्या बदलना है?" for ever. Now the engine's totals, no
+    // yearly percentage, then the closing offer.
     const again = go(r.session, "हाँ");
-    expect(again.session.ask).toBe("confirm.what");
+    const said = again.replies.map((x) => x.display).join(" ");
+    expect(said).toContain("जी, आपके नंबर से हाथ में ₹10,000 आए और ₹48,000 चुकाने हैं, यानी ₹38,000 ऊपर से, ये बहुत महंगा है।");
+    expect(said).not.toMatch(/%/);
+    expect(again.session.ask).toBe("openOffer");
     expect(again.session.results?.door2).toBeUndefined();
   });
 

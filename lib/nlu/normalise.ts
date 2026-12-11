@@ -34,6 +34,47 @@ const CURRENCY = new Set(
   ),
 );
 
+// Phase 5.2 F1: speech-to-text sometimes glues two words into one ("सेपाँच", "पचासभरता", "थासमूह",
+// "सौफ़ीस", "लिएथे"). A Devanagari token that is not itself a known word is split when every part is
+// one: a number word, a word in any of the parser's lexicons, or a short joining word. "सौदा" and
+// "एकदम" stay whole because "दा" and "दम" are not known words.
+const NUMBER_WORDS = new Set<string>();
+const KNOWN_WORDS = new Set<string>();
+const GLUE_WORDS = ["से", "का", "की", "के", "को", "में", "था", "थी", "थे", "है", "हैं", "तक", "हूँ", "हूं", "लिए", "लिये", "देना", "भरना", "जी", "भाई", "सेठ", "ऐप"];
+
+export function registerNumberWords(words: Iterable<string>) {
+  for (const w of words) NUMBER_WORDS.add(normWord(w));
+}
+
+const GLUE_SET = new Set(GLUE_WORDS.map(normWord));
+/** Letters (consonants and full vowels), not signs: "ना" has one, "पचास" three. */
+const letters = (w: string) => (w.match(/[\u0904-\u0939\u0958-\u0961]/g) ?? []).length;
+/** A part may be a one-letter word only if it is a joining word, so "जीना" never splits as "जी" + "ना". */
+const known = (w: string) => {
+  const n = normWord(w);
+  if (letters(w) < 2 && !GLUE_SET.has(n) && !NUMBER_WORDS.has(n)) return false;
+  return NUMBER_WORDS.has(n) || KNOWN_WORDS.has(n) || GLUE_SET.has(n);
+};
+const wholeKnown = (w: string) => KNOWN_WORDS.has(normWord(w)) || NUMBER_WORDS.has(normWord(w));
+
+/** "सेपाँच" -> ["से", "पाँच"], "एकलाखपचास" -> ["एक", "लाख", "पचास"]; anything else as it is. */
+function splitGlued(raw: string, depth = 0): string[] {
+  if (raw.length < 4 || !/^[ऀ-ॿ]+$/.test(raw) || wholeKnown(raw)) return [raw];
+  // Never split inside a vowel sign or virama: a part must start with a full letter.
+  for (let i = 2; i <= raw.length - 2; i++) {
+    const head = raw.slice(0, i);
+    const tail = raw.slice(i);
+    if (/^[\u093E-\u094D\u0951-\u0957\u0962\u0963\u0901-\u0903\u093C]/.test(tail)) continue;
+    if (!known(head)) continue;
+    if (known(tail)) return [head, tail];
+    if (depth < 2) {
+      const rest = splitGlued(tail, depth + 1);
+      if (rest.length > 1) return [head, ...rest];
+    }
+  }
+  return [raw];
+}
+
 export interface Token {
   /** The word as typed or heard (punctuation removed). */
   raw: string;
@@ -60,7 +101,7 @@ export function tokenize(text: string): Token[] {
   s = s.replace(/\b(rs|inr)(\d)/gi, "$1 $2");
   const tokens: Token[] = [];
   let moneyNext = false;
-  for (const raw of s.split(/\s+/)) {
+  for (const raw of s.split(/\s+/).flatMap((w) => splitGlued(w))) {
     if (!raw) continue;
     if (raw === "\u0001") {
       if (tokens.length) tokens[tokens.length - 1].brk = true;
@@ -89,7 +130,9 @@ export function normalise(text: string): string {
 
 /** A set of normalised words, for cue lookups. */
 export function lexicon(...words: string[]): Set<string> {
-  return new Set(words.map(normWord));
+  const set = new Set(words.map(normWord));
+  for (const w of set) KNOWN_WORDS.add(w);
+  return set;
 }
 
 /** Normalised phrase (several words) for substring matching against normalise(text). */

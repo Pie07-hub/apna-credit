@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "secrets-check": "bash scripts/secrets-check.sh",
-    "voice:prerender": "tsx scripts/prerender-voice.ts"
+    "voice:prerender": "tsx scripts/prerender-voice.ts",
+    "stress": "tsx scripts/stress/fuzz.ts"
   },
   "dependencies": {
     "next": "16.4.6",
