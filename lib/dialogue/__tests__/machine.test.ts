@@ -321,11 +321,11 @@ describe("other machine rules", () => {
     expect(r.session.phase).toBe("HOME");
     expect(r.session.flags.consent).toBe(false);
   });
-  it("personal need with no gold: no formal row, no private lender", () => {
+  it("personal need with no gold: the bank unsecured loan with the record caveat, no private lender (5.3 A6)", () => {
     const { session } = talk(["haan", "naya loan chahiye", "shaadi ke kharche ke liye pachaas hazaar chahiye", "nahi", "haan, poochiye", "nahi", "roz kamaai 1200, ghar ka kharcha 600", "kuch nahi", "kabhi nahi", "haan"]);
     const d1 = session.results!.door1!;
-    expect(d1.rank.options).toEqual([]);
-    expect(session.history.some((t) => t.display.startsWith("मुद्रा सिर्फ़ दुकान या काम के लिए है।"))).toBe(true);
-    expect(session.phase).toBe("CLOSE");
+    expect(d1.rank.options.map((o) => o.id)).toEqual(["bank_unsecured"]);
+    expect(d1.rank.notes).toContain("record_caveat");
+    expect(session.history.some((t) => t.display.includes("मुद्रा सिर्फ़"))).toBe(false);
   });
 });

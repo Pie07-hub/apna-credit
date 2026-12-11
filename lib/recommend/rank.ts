@@ -62,7 +62,9 @@ export type Note =
   | "unsecured_ok"
   | "property_option"
   | "property_not_needed"
-  | "pmegp";
+  | "pmegp"
+  /** Phase 5.3 (A6): a first-time personal borrower is shown the bank unsecured loan with this caveat. */
+  | "record_caveat";
 
 /** Property is worth mortgaging only for a large need. */
 export const PROPERTY_FLOOR = 500000;
@@ -111,14 +113,14 @@ export interface RankResult {
   notes: Note[];
 }
 
-function eligibility(o: OptionRecord, input: RankInput): { ok: true; months: number[] } | { ok: false; reason: Ineligible } {
+function eligibility(o: OptionRecord, input: RankInput, ignoreRecord = false): { ok: true; months: number[] } | { ok: false; reason: Ineligible } {
   const no = (hi = o.ineligible_hi, en = o.ineligible_en) => ({ ok: false as const, reason: { id: o.id, reason_hi: hi, reason_en: en } });
   const e = o.eligibility;
   if (!e.purposes.includes(input.purpose)) return no();
   if (e.business_types && !(input.businessType && e.business_types.includes(input.businessType))) return no();
   if (e.requires_gold && !input.hasGold) return no();
   if (e.requires_fd && !input.hasFd) return no();
-  if (e.requires_good_record && !(input.score !== "low" && input.history !== "late" && (input.history === "ontime" || input.score === "high"))) return no();
+  if (e.requires_good_record && !ignoreRecord && !(input.score !== "low" && input.history !== "late" && (input.history === "ontime" || input.score === "high"))) return no();
   const value = o.collateral === "gold" ? input.goldValue : o.collateral === "fd" ? input.fdValue : undefined;
   const ltv = ltvFor(o, input.amount);
   if (value !== undefined && ltv && value * ltv < input.amount) {
@@ -218,6 +220,16 @@ export function rank(input: RankInput): RankResult {
   });
   const options = priced.slice(0, 3);
 
+  // Phase 5.3 (A6): never a dead end for a personal need. With no record yet (not a late one), the bank
+  // unsecured loan is still worth asking about, with a caveat that the bank looks at the record.
+  if (input.purpose === "personal" && !options.length && input.history !== "late" && input.score !== "low") {
+    const bank = OPTIONS.find((o) => o.id === "bank_unsecured");
+    const e = bank && eligibility(bank, input, true);
+    if (bank && e && e.ok) {
+      options.push(price(bank, e.months, input));
+      notes.push("record_caveat");
+    }
+  }
   if (input.purpose === "personal" && !options.length) notes.push("personal_no_formal");
   if (options.some((o) => o.subsidyPct > 0)) notes.push("svanidhi_subsidy");
   if (options.some((o) => o.warnings.includes("gold_loss"))) notes.push("gold_loss");

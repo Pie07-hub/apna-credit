@@ -266,9 +266,9 @@
     {
       "n": 27,
       "speaker": "app",
-      "display": "फ़ीस मिलाकर ये लोन हर सौ रुपये पे साल का लगभग ₹85 का है। पप्पू भाई के साथ रोज़ लगभग ₹420 जाएँगे, यानी हर ₹100 कमाई में से ₹35: हाथ तंग रहेगा। ये सलाह है, फ़ैसला आपका।",
-      "speak": "फीस मिलाकर ये लोन हर सौ रुपये पे साल का लगभग पचासी रुपये का है। पप्पू भाई के साथ रोज़ लगभग चार सौ बीस रुपये जाएँगे, यानी हर सौ रुपये कमाई में से पैंतीस रुपये: हाथ तंग रहेगा। ये सलाह है, फ़ैसला आपका।",
-      "en": "Counting the fee, this loan costs about ₹85 on every ₹100 a year. With Pappu bhai's loan, about ₹420 a day goes out, ₹35 of every ₹100 you earn: money will be tight. This is advice; the decision is yours.",
+      "display": "ये लोन महँगा है: हर ₹100 पे साल का लगभग ₹85, बैंक के सैंपल रेट पर लगभग ₹12। पप्पू भाई के साथ रोज़ लगभग ₹420 जाएँगे, यानी हर ₹100 कमाई में से ₹35: हाथ तंग रहेगा।",
+      "speak": "ये लोन महँगा है: हर सौ रुपये पे साल का लगभग पचासी रुपये, बैंक के सैंपल रेट पर लगभग बारह रुपये। पप्पू भाई के साथ रोज़ लगभग चार सौ बीस रुपये जाएँगे, यानी हर सौ रुपये कमाई में से पैंतीस रुपये: हाथ तंग रहेगा।",
+      "en": "This loan is costly: about ₹85 on every ₹100 a year, against about ₹12 at a bank's sample rate. With Pappu bhai's loan, about ₹420 a day goes out, ₹35 of every ₹100 you earn: money will be tight.",
       "cards": [
         "offer",
         "afford"
@@ -289,9 +289,9 @@
     {
       "n": 29,
       "speaker": "app",
-      "display": "पहली बार है, तो छोटी रकम से शुरू करके अपना record बनाइए। बताऊँ, कैसे मिलेगा?",
-      "speak": "पहली बार है, तो छोटी रकम से शुरू करके अपना record बनाइए। बताऊँ, कैसे मिलेगा?",
-      "en": "As it's your first time, start small and build a repayment record. Shall I tell you how to get it?",
+      "display": "पहली बार है, तो छोटी रकम से शुरू करके अपना record बनाइए। ये सलाह है, फ़ैसला आपका। बताऊँ, कैसे मिलेगा?",
+      "speak": "पहली बार है, तो छोटी रकम से शुरू करके अपना record बनाइए। ये सलाह है, फ़ैसला आपका। बताऊँ, कैसे मिलेगा?",
+      "en": "As it's your first time, start small and build a repayment record. This is advice; the decision is yours. Shall I tell you how to get it?",
       "cards": [],
       "audio": "29-app-build-history.mp3"
     },

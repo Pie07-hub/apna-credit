@@ -46,7 +46,7 @@ describe("B: new-loan replays", () => {
     const r = call(["एक app तीस हज़ार दे रहा है, छह महीने तक हर महीने छह हज़ार, पंद्रह सौ फीस कटेगी। ले लूँ?", "दुकान के लिए", "हाँ", "नहीं", "हाँ"], "naya");
     const offer = r.session.results!.door1!.rank.comparison.find((c) => c.kind === "offer")!;
     expect(offer.cost.nominalAnnualPct).toBeCloseTo(85.4, 1);
-    expect(r.text).toContain("हर सौ रुपये पे साल का लगभग ₹85");
+    expect(r.text).toContain("ये लोन महँगा है: हर ₹100 पे साल का लगभग ₹85, बैंक के सैंपल रेट पर लगभग ₹12।");
     expect(r.text).toContain("फ़ैसला आपका");
     expect(r.replies.flatMap((x) => x.cards).some((c) => c.type === "offer")).toBe(true);
   });

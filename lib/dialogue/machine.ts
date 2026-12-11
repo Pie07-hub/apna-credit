@@ -2,7 +2,7 @@
 // It runs in the browser. It asks one question at a time, reads every money number back, and computes
 // only after a clear "haan". COMPUTE calls the engine and the recommender, never an LLM.
 
-import { analyseExistingLoan, balance, quotedRateToAnnual, roundDerivedTotal, tenureMonths, toDaily, type LoanTerms } from "../finance";
+import { analyseExistingLoan, DEFAULT_SAMPLE_RATE_PCT, balance, quotedRateToAnnual, roundDerivedTotal, tenureMonths, toDaily, type LoanTerms } from "../finance";
 import {
   detectFrequency,
   borrowedPast,
@@ -65,6 +65,7 @@ import {
   confirmDoor1,
   confirmDoor2,
   door1Offer,
+  ADVICE,
   door1Top,
   door2Coach,
   door2Cost,
@@ -1121,18 +1122,25 @@ function computeDoor1(c: Ctx) {
         existingName: result.existingName,
       });
     }
-    say(c, door1Offer(result), { cards });
+    // Phase 5.3 (A7): the bank sample rate is named next to an expensive offer's cost.
+    c.allow = [...(c.allow ?? []), DEFAULT_SAMPLE_RATE_PCT];
+    say(c, door1Offer(result, !result.top), { cards });
   }
 
   const top = result.top;
   if (!top) {
-    say(c, T.personalNoFormal(), { cards: [{ type: "note", kind: "personal_no_formal" }, { type: "options", rank: r, input }] });
+    // Phase 5.3 (A6): never an empty options card. After an offer check the verdict already closed it.
+    if (!result.offerRow) say(c, T.personalNoFormal(), { cards: [{ type: "note", kind: "personal_no_formal" }] });
     return offerHelp(c);
   }
   s.phase = "OPTIONS";
   const notes: Line[] = [];
   if (top.warnings.includes("gold_loss")) notes.push(T.goldLoss());
   if (top.subsidyPct > 0) notes.push(T.svanidhiSubsidy(top.subsidyPct));
+  if (r.notes.includes("record_caveat")) {
+    notes.push(T.recordCaveat());
+    c.allow = [...(c.allow ?? []), top.record.rate_min, top.record.rate_max];
+  }
   const extra: [(typeof r.notes)[number], () => Line][] = [
     ["build_history", T.buildHistory],
     ["secured_first", T.securedFirst],
@@ -1143,6 +1151,8 @@ function computeDoor1(c: Ctx) {
   ];
   for (const [n, t] of extra) if (r.notes.includes(n) && notes.length < 2) notes.push(t());
   if (s.flags.profileDeclined) notes.push(T.laterMoreExact());
+  // Phase 5.3 (A7): after an offer check the advice line closes the cheaper option.
+  if (result.offerRow) notes.push(ADVICE());
   if (!notes.length) return say(c, door1Top(result, true), { cards: [{ type: "options", rank: r, input }], ask: "howTo" });
   say(c, door1Top(result, false), { cards: [{ type: "options", rank: r, input }] });
   const howTo = T.howTo();

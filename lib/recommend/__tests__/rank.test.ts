@@ -74,11 +74,16 @@ describe("rank (brief 5.3)", () => {
     for (const o of r.options) expect(o.record.collateral === "none" || o.id === "gold_loan_bank").toBe(true);
   });
 
-  it("R2: personal purpose with no gold has no formal row and no private lender", () => {
+  it("R2: personal purpose with no gold: only the bank unsecured loan, with the record caveat (5.3 A6); no private lender", () => {
     expect(detectPurpose("shaadi ka kharcha")).toBe("personal");
     const r = rank({ amount: 30000, purpose: "personal", profile: { dailyEarnings: 1200, dailyHousehold: 600 } });
-    expect(r.options).toEqual([]);
-    expect(r.notes).toContain("personal_no_formal");
+    expect(r.options.map((o) => o.id)).toEqual(["bank_unsecured"]);
+    expect(r.notes).toContain("record_caveat");
+    expect(r.notes).not.toContain("personal_no_formal");
+    // A late repayment gets no unsecured loan: then it is the bank conversation only.
+    const late = rank({ amount: 30000, purpose: "personal", history: "late" });
+    expect(late.options).toEqual([]);
+    expect(late.notes).toContain("personal_no_formal");
     expect(r.ineligible.find((i) => i.id === "mudra_shishu")?.reason_hi).toContain("दुकान या काम");
     expect(r.comparison).toEqual([]);
   });

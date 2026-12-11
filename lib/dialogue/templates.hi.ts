@@ -3,6 +3,7 @@
 // and slot values into sentences; they never compute a rupee themselves beyond rounding for display.
 
 import {
+  DEFAULT_SAMPLE_RATE_PCT,
   roundDerivedTotal,
   roundInstalment,
   rupees,
@@ -456,10 +457,16 @@ export const T = {
   /** Used when a reply fails the digit check. Contains no numbers. */
   safeGeneric: () =>
     line("माफ़ कीजिए, ये हिसाब बोलने में दिक्कत आई। नंबर कार्ड पर देखिए।", "Sorry, something went wrong saying this. Please see the numbers on the card."),
+  /** Phase 5.3 (A6): the caveat and one safe next step for a first-time personal borrower. */
+  recordCaveat: () =>
+    line(
+      "बैंक पहले के लोन का record देखता है, इसलिए मिलना तय नहीं। जिस बैंक में तनख्वाह या पैसे आते हैं, वहीं पहले पूछिए, और महँगे app loan से बचिए।",
+      "The bank looks at your past repayment record, so it isn't certain. Ask first at the bank where your salary or money comes in, and stay away from costly app loans.",
+    ),
   personalNoFormal: () =>
     line(
-      "मुद्रा सिर्फ़ दुकान या काम के लिए है। घर के काम के लिए अपने बैंक से बात कीजिए। ये सलाह है, फ़ैसला आपका।",
-      "Mudra is only for a shop or business. For a household need, talk to your own bank. This is advice; the decision is yours.",
+      "घर के काम के लिए उसी बैंक से पूछिए जहाँ आपके पैसे आते हैं, और महँगे app loan से बचिए। ये सलाह है, फ़ैसला आपका।",
+      "For a household need, ask the bank where your money comes in, and stay away from costly app loans. This is advice; the decision is yours.",
     ),
   goldLoss: () => line("ध्यान रहे, किस्त न भरी तो सोना नीलाम हो सकता है।", "Remember, if the loan isn't repaid, the gold can be auctioned."),
   buildHistory: () =>
@@ -636,15 +643,24 @@ export function door2Refinance(r: Door2Result): Line {
 }
 
 /** Demo line 18: the offer's real cost and the affordability verdict. */
-export function door1Offer(d: Door1Result): Line {
+/** Phase 5.3 (A7): above this multiple of the bank sample rate the verdict says "महँगा" first. */
+export const COSTLY_MULTIPLE = 2;
+export const ADVICE = () => line("ये सलाह है, फ़ैसला आपका।", "This is advice; the decision is yours.");
+
+/** `verdict` false: the advice line comes later, after the cheaper option. */
+export function door1Offer(d: Door1Result, verdict = true): Line {
   const row = d.offerRow!;
   const rate = rupees(wholeRate(row.cost.nominalAnnualPct));
-  const s1 = row.terms.fees
-    ? line(`फ़ीस मिलाकर ये लोन हर सौ रुपये पे साल का लगभग ${rate} का है।`, `Counting the fee, this loan costs about ${rate} on every ₹100 a year.`)
-    : line(`ये लोन हर सौ रुपये पे साल का लगभग ${rate} का है।`, `This loan costs about ${rate} on every ₹100 a year.`);
-  const verdict = line("ये सलाह है, फ़ैसला आपका।", "This is advice; the decision is yours.");
+  const bank = rupees(DEFAULT_SAMPLE_RATE_PCT);
+  const costly = row.cost.nominalAnnualPct > COSTLY_MULTIPLE * DEFAULT_SAMPLE_RATE_PCT;
+  const s1 = costly
+    ? line(`ये लोन महँगा है: हर ₹100 पे साल का लगभग ${rate}, बैंक के सैंपल रेट पर लगभग ${bank}।`, `This loan is costly: about ${rate} on every ₹100 a year, against about ${bank} at a bank's sample rate.`)
+    : row.terms.fees
+      ? line(`फ़ीस मिलाकर ये लोन हर सौ रुपये पे साल का लगभग ${rate} का है।`, `Counting the fee, this loan costs about ${rate} on every ₹100 a year.`)
+      : line(`ये लोन हर सौ रुपये पे साल का लगभग ${rate} का है।`, `This loan costs about ${rate} on every ₹100 a year.`);
+  const tail = verdict ? [ADVICE()] : [];
   const a = row.afford;
-  if (!a) return join(s1, verdict);
+  if (!a) return join(s1, ...tail);
   const outgo = rupees(roundInstalment(a.totalDailyOutgo));
   const per100 = rupees(Math.round(a.burdenPer100));
   let withHi = "रोज़ लगभग";
@@ -657,7 +673,7 @@ export function door1Offer(d: Door1Result): Line {
     `${withHi} ${outgo} जाएँगे, यानी हर ₹100 कमाई में से ${per100}: ${VERDICT_HI[a.verdict]}।`,
     `${withEn} ${outgo} a day goes out, ${per100} of every ₹100 you earn: ${VERDICT_EN[a.verdict]}.`,
   );
-  return join(s1, s2, verdict);
+  return join(s1, s2, ...tail);
 }
 
 /** Demo line 19: the cheapest right path. `ask` adds "बताऊँ, कैसे मिलेगा?". */

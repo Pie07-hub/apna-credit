@@ -246,3 +246,30 @@ describe("P1 6-10", () => {
     expect(k.session.ask).toBe("loan.instalment");
   });
 });
+
+describe("P1 11-12", () => {
+  const OFFER = "एक app तीस हज़ार दे रहा है, छह महीने तक हर महीने छह हज़ार, पंद्रह सौ फीस कटेगी। ले लूँ?";
+  it("11: an expensive offer says 'महँगा' first, then the cheaper option, then the advice line; no stray Mudra line", () => {
+    let r = go(start(), OFFER);
+    for (const t of ["घर के काम के लिए", "नहीं", "हाँ"]) {
+      if (r.session.phase === "OPTIONS" || r.session.phase === "CLOSE") break;
+      r = go(r.session, t);
+    }
+    const text = said(r.replies);
+    expect(text).toContain("ये लोन महँगा है: हर ₹100 पे साल का लगभग ₹85, बैंक के सैंपल रेट पर लगभग ₹12।");
+    expect(text).not.toContain("मुद्रा सिर्फ़");
+    const iCost = text.indexOf("महँगा");
+    const iAdvice = text.indexOf("ये सलाह है, फ़ैसला आपका।");
+    expect(iAdvice).toBeGreaterThan(iCost);
+    expect(text.indexOf("ये सलाह है, फ़ैसला आपका।", iAdvice + 1)).toBe(-1);
+    for (const rep of r.replies) for (const cd of rep.cards) if (cd.type === "options") expect(cd.rank.options.length).toBeGreaterThan(0);
+  });
+  it("12: a first-time personal borrower sees the bank unsecured loan with the caveat, never an empty card", () => {
+    const r = run(start("naya"), ["शादी के लिए एक लाख चाहिए", "नहीं", "हाँ", "नहीं", "रोज़ दो हज़ार कमाता हूँ, घर का खर्च रोज़ पाँच सौ", "नहीं", "कभी नहीं", "हाँ"]);
+    expect(r.session.results?.door1?.top?.id).toBe("bank_unsecured");
+    const text = said(r.replies);
+    expect(text).toContain("बैंक पहले के लोन का record देखता है");
+    expect(text).toContain("महँगे app loan से बचिए");
+    for (const rep of r.replies) for (const cd of rep.cards) if (cd.type === "options") expect(cd.rank.options.length).toBeGreaterThan(0);
+  });
+});
