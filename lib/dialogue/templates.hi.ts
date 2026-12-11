@@ -501,8 +501,9 @@ export function confirmDoor2(loan: Slots["loan"], speaksAs: G, first = false): L
   const [fromHi, fromEn] = loan.lenderName ? [`${loan.lenderName} से `, ` from ${romanName(loan.lenderName)}`] : ["", ""];
   const feeHi = loan.feesUnknown ? "फ़ीस पता नहीं" : loan.fees ? `${rupees(loan.fees)} फ़ीस` : "कोई फ़ीस नहीं";
   const feeEn = loan.feesUnknown ? "fee not known" : loan.fees ? `${rupees(loan.fees)} fee` : "no fee";
-  const paidHi = loan.paid !== undefined ? `, और ${loan.paid} ${UNIT_HI[f]} दे ${g(speaksAs, "चुके", "चुकी")} हैं` : "";
-  const paidEn = loan.paid !== undefined ? `, ${loan.paid} ${unitEn(f, loan.paid)} already paid` : "";
+  // Phase 5.3 (I-1): nothing paid yet is said in words, never "0 महीने".
+  const paidHi = loan.paid === 0 ? ", और अभी कोई किस्त नहीं दी" : loan.paid !== undefined ? `, और ${loan.paid} ${UNIT_HI[f]} दे ${g(speaksAs, "चुके", "चुकी")} हैं` : "";
+  const paidEn = loan.paid === 0 ? ", nothing paid yet" : loan.paid !== undefined ? `, ${loan.paid} ${unitEn(f, loan.paid)} already paid` : "";
   return confirmTail(
     `तो आपने ${fromHi}${rupees(loan.principal!)} लिए, ${FREQ_HI[f]} ${rupees(loan.instalment!)}, ${loan.count} ${UNIT_HI[f]} के लिए, ${feeHi}${paidHi}`,
     `So you borrowed ${rupees(loan.principal!)}${fromEn}, ${rupees(loan.instalment!)} ${FREQ_EN[f]} for ${loan.count} ${unitEn(f, loan.count!)}, ${feeEn}${paidEn}`,

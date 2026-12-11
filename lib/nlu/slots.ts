@@ -96,6 +96,11 @@ const HAR = lexicon("har", "per", "prati", "हर", "प्रति");
 const MAX_COUNT: Record<Frequency, number> = { daily: 1000, weekly: 200, monthly: 120 };
 
 const PAID_AFTER = lexicon("chuka", "chuki", "chuke", "chuka", "diye", "bhare", "paid", "चुका", "चुकी", "चुके", "दिए", "भरे", "भर");
+/** Phase 5.3 (I-1): a plan, not a past payment: "10 महीने में चुका दूँगा", "में चुकाना है", "में खत्म होगा". */
+const FUTURE_AFTER = lexicon(
+  "dunga", "dungi", "dunge", "denge", "chukana", "chukane", "chukaunga", "chukaungi", "bharunga", "bharungi", "hoga", "hogi", "khatam", "khatm",
+  "दूँगा", "दूंगा", "दूँगी", "दूंगी", "देंगे", "चुकाना", "चुकाने", "चुकाऊँगा", "चुकाऊंगा", "चुकाऊँगी", "भरूँगा", "भरूंगा", "भरूँगी", "होगा", "होगी", "खत्म", "ख़त्म",
+);
 const REMAINING_AFTER = lexicon("baki", "baaki", "bache", "bacha", "बाकी", "बाक़ी", "बचे", "बचा");
 const PAY_VERB = lexicon("deta", "deti", "dete", "dena", "dene", "bharta", "bharti", "bharna", "chukata", "देता", "देती", "देते", "देना", "देने", "भरता", "भरती", "भरना");
 
@@ -434,7 +439,8 @@ export function extractSlots(input: string, ctx: ExtractContext = {}): Extractio
       const f = terms.frequency ?? freqAnywhere(tokens) ?? ctx.frequency;
       const per = f ? PER_YEAR[f] : undefined;
       const tail = tokens.slice(span.end + 1, span.end + 4);
-      if (per && Number.isInteger(v * per) && !tail.some((t) => PAID_AFTER.has(t.norm) || REMAINING_AFTER.has(t.norm))) {
+      const future = tail.some((t) => FUTURE_AFTER.has(t.norm));
+      if (per && Number.isInteger(v * per) && (future || !tail.some((t) => PAID_AFTER.has(t.norm) || REMAINING_AFTER.has(t.norm)))) {
         terms.count = v * per;
         if (!terms.frequency) terms.frequency = f;
       }
@@ -453,7 +459,11 @@ export function extractSlots(input: string, ctx: ExtractContext = {}): Extractio
         continue;
       }
       const tail = tokens.slice(span.end + 1, span.end + 4);
-      if (tail.some((t) => PAID_AFTER.has(t.norm))) terms.paid = v;
+      // Phase 5.3 (I-1): tense decides. "में चुका दूँगा" is the total; "दे चुका हूँ" is paid so far.
+      if (tail.some((t) => FUTURE_AFTER.has(t.norm))) {
+        terms.count = v;
+        if (unit && !terms.frequency) terms.frequency = unit;
+      } else if (tail.some((t) => PAID_AFTER.has(t.norm))) terms.paid = v;
       else if (tail.some((t) => REMAINING_AFTER.has(t.norm))) terms.remaining = v;
       else if (has(urgencyLex, tail[0])) {
         // "do din mein chahiye" is urgency, handled below.
@@ -546,6 +556,17 @@ export function extractSlots(input: string, ctx: ExtractContext = {}): Extractio
   if (hasPhrase(normText, ["kuch nahi kata", "kuch nahin kata", "कुछ नहीं कटा", "no fee", "bina fee"])) terms.fees = 0;
   if ((ctx.expects === "loan.fees" || ctx.expects === "offer.fees") && terms.fees === undefined && isNo(input)) {
     terms.fees = 0;
+  }
+
+  // Phase 5.3 (I-1): nothing paid yet.
+  if (
+    terms.paid === undefined &&
+    hasPhrase(normText, [
+      "kuch nahi diya", "kuch nahin diya", "kuch nahi bhara", "abhi shuru hua", "abhi shuru hi hua", "pehli kist", "nothing paid", "not paid anything",
+      "कुछ नहीं दिया", "कुछ नहीं भरा", "अभी शुरू हुआ", "अभी शुरू ही हुआ", "पहली किस्त", "एक भी किस्त नहीं",
+    ])
+  ) {
+    terms.paid = 0;
   }
 
   // Unclaimed numbers go to the slot the last question asked for.

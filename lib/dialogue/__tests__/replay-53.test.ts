@@ -283,3 +283,34 @@ describe("P2 13 (X7): a bare 'नहीं' to 'ऑफ़र कितने क
     expect(r.session.ask).not.toBe("offer.principal");
   });
 });
+
+describe("I-1: tense decides count or paid; 'बदलो, महीने' clears that field", () => {
+  const atCount = () => go(start("purana"), "बैंक से एक लाख लिए, हर महीने दस हज़ार").session;
+  it("'10 महीने में चुका दूँगा' → count 10, no paid", () => {
+    const r = go(atCount(), "10 महीने में चुका दूँगा");
+    expect(r.session.slots.loan.count).toBe(10);
+    expect(r.session.slots.loan.paid).toBeUndefined();
+  });
+  it.each(["दो साल में चुकाना है", "बारह महीने में खत्म होगा"])("'%s' is the total, not paid", (t) => {
+    const r = go(atCount(), t);
+    expect(r.session.slots.loan.paid).toBeUndefined();
+    expect(r.session.slots.loan.count).toBeGreaterThan(0);
+  });
+  it("'4 महीने दे चुका हूँ' → paid 4", () => {
+    expect(go(atCount(), "4 महीने दे चुका हूँ").session.slots.loan.paid).toBe(4);
+  });
+  it("after a wrong paid value, 'मैंने कुछ नहीं दिया' → paid 0, said in words", () => {
+    const s = go(start("purana"), "बैंक से एक लाख लिए, हर महीने दस हज़ार, 12 महीने, 4 महीने दे चुका हूँ").session;
+    const r = go(s, "मैंने कुछ नहीं दिया");
+    expect(r.session.slots.loan.paid).toBe(0);
+    expect(said(r.replies)).toContain("अभी कोई किस्त नहीं दी");
+    expect(said(r.replies)).not.toContain("0 महीने");
+  });
+  it("'बदलो, महीने' at the read-back clears the count and asks it again; the old value never stays", () => {
+    const s = run(start("purana"), ["बैंक से एक लाख लिए, हर महीने दस हज़ार, 12 महीने", "नहीं"]).session;
+    const r = go(s, "बदलो, महीने");
+    expect(r.session.slots.loan.count).toBeUndefined();
+    expect(r.session.ask).toBe("loan.count");
+    expect(go(r.session, "10 महीने में चुका दूँगा").session.slots.loan).toMatchObject({ count: 10 });
+  });
+});

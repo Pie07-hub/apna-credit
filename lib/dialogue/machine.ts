@@ -1830,6 +1830,39 @@ function applyCorrection(s: Session, x: Extraction): boolean {
   return JSON.stringify(s.slots) !== before;
 }
 
+const CHANGE_WORD = /(बदलो|बदलिए|बदलना|\bbadlo\b|\bbadliye\b|\bbadalna\b|\bchange\b|गलत|ग़लत|\bgalat\b)/i;
+type Field = "principal" | "instalment" | "count" | "paid" | "fees";
+const FIELD_WORDS: [Field, string[]][] = [
+  ["paid", ["de chuka", "de chuke", "bhar chuka", "दे चुका", "दे चुके", "दे चुकी", "भर चुका", "चुकाए", "paid"]],
+  ["fees", ["fee", "fees", "phees", "फ़ीस", "फीस", "charge", "चार्ज"]],
+  ["count", ["mahine", "mahina", "din", "hafte", "kitni kiste", "kiste", "saal", "महीने", "महीना", "दिन", "हफ्ते", "कितनी किस्तें", "किस्तें", "साल", "months", "days"]],
+  ["instalment", ["kist", "kisht", "emi", "installment", "किस्त", "क़िस्त"]],
+  ["principal", ["rakam", "liye", "paise", "amount", "loan amount", "रकम", "लिए", "पैसे"]],
+];
+
+/** "बदलो, महीने": a change word and one field name, no number. */
+function fieldToChange(text: string): Field | undefined {
+  if (!CHANGE_WORD.test(text) || numbersIn(text).length || findNumbers(tokenize(text)).length) return undefined;
+  const n = normalise(text);
+  return FIELD_WORDS.find(([, w]) => hasPhrase(n, w))?.[0];
+}
+
+function clearField(c: Ctx, f: Field) {
+  const s = c.s;
+  const terms = s.door === "purana" ? s.slots.loan : s.slots.offer;
+  delete terms[f];
+  if (f === "fees") {
+    delete terms.feesUnknown;
+    if (s.door === "purana") delete s.flags.loanFeesAsked;
+    else delete s.flags.offerFeesAsked;
+  }
+  if (doorResult(s)) dropResult(s);
+  delete s.confirmedSnapshot;
+  if (s.phase === "CONFIRM" || s.phase === "RESULT" || s.phase === "OPTIONS" || s.phase === "CLOSE") s.phase = s.door === "purana" ? "CAPTURE_LOAN" : "CAPTURE_OFFER";
+  c.answered = false;
+  advance(c, T.ackWord("ठीक है।"));
+}
+
 function onConfirm(c: Ctx, text: string) {
   const s = c.s;
   const bare = bareNumber(text);
@@ -2082,6 +2115,11 @@ function onText(c: Ctx, raw: string, shown?: string, answer?: LiveAnswer | "fall
     const existingQ = s.ask === "existing.has" || s.ask === "existing.instalment" || s.ask === "existing.frequency";
     const to = switchDoor(text, s.door, existingQ);
     if (to) return onSwitch(c, to, text);
+  }
+  // Phase 5.3 (I-1): "बदलो, महीने" clears that field and asks it again.
+  if (s.door && (CALL_PHASES.has(s.phase) || s.results)) {
+    const f = fieldToChange(text);
+    if (f) return clearField(c, f);
   }
   // Phase 5.3 (C2): "गलत है", "नहीं रुको" right after a result reopen the read-back.
   if (s.door && justShowedResult(s) && takesBackResult(text)) return reopenReadback(c, text);
