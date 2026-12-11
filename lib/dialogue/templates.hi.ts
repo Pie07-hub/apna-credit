@@ -394,6 +394,10 @@ export const T = {
       ? line("जी, ठीक है, पुराने loan की बात करते हैं।", "Sure, let's talk about your old loan.")
       : line("जी, ठीक है, नए loan की बात करते हैं।", "Sure, let's talk about a new loan."),
   sensitive: () => line("कृपया ये नंबर मत बोलिए, इसकी ज़रूरत नहीं है।", "Please don't say that number; it isn't needed."),
+  /** Phase 5.3 (E2): "OTP आया है, बता दूँ?" Then the pending question again. */
+  secretGuard: () => line("OTP, PIN या पासवर्ड कभी किसी को मत बताइए, मुझे भी नहीं। मुझे इनकी ज़रूरत नहीं है।", "Never tell anyone your OTP, PIN or password, not even me. I don't need them."),
+  /** Phase 5.3 (C2): "गलत है" right after a result reopens the read-back. */
+  reopenWhat: () => line("कोई बात नहीं, क्या बदलना है?", "No problem, what should I change?"),
   outOfScope: () => line("मैं loan और पैसों से जुड़ी बातों में मदद करती हूँ।", "I help with loans and money matters."),
   redFlag: () =>
     line(

@@ -114,7 +114,26 @@ export function detectIntent(text: string): IntentResult {
 }
 
 const PURANA = ["liye the", "liya tha", "li thi", "le rakha", "chal raha", "chal rahi", "de chuka", "de chuki", "deta hun", "deti hun", "purana", "purane", "purani", "pehle se", "loan ka hisab", "loan hai", "loan chal", "लिए थे", "लिया था", "ले रखा", "चल रहा", "चल रही", "दे चुका", "दे चुकी", "देता हूं", "देती हूं", "पुराना", "पुराने", "पुरानी", "पहले से", "लोन का हिसाब", "लोन है", "लोन चल"];
-const NAYA = ["chahiye", "chahie", "le lun", "le lu", "lena hai", "naya", "चाहिए", "चाहिये", "ले लूं", "ले लू", "लेना है", "नया"];
+const NAYA = ["chahiye", "chahie", "le lun", "le lu", "lena hai", "naya", "चाहिए", "चाहिये", "ले लूं", "ले लू", "लेना है", "नया",
+  // Phase 5.3 (X1): a need is a new loan ("मुझे पैसों की ज़रूरत है").
+  "zarurat", "jarurat", "zaroorat", "jaroorat", "ज़रूरत", "जरूरत", "need", "want", "i need", "looking for"];
+/**
+ * Phase 5.3 (X1): past-tense borrowing. "लिए" alone is also "for" ("दुकान के लिए"), so the door only
+ * reads it as borrowing after an amount or a lender (see borrowedPast).
+ */
+const BORROWED = ["liya hai", "le liya", "loan liya", "udhar liya", "karz liya", "karza liya", "liye hain", "lia hai",
+  "लिया है", "ले लिया", "लोन लिया", "उधार लिया", "कर्ज लिया", "कर्जा लिया", "लिए हैं",
+  "took", "borrowed", "have taken", "i have a loan", "running loan", "taken a loan", "took a loan"];
+
+/** "बैंक से एक लाख लिए", "मैंने बीस हज़ार का लोन लिया है": a loan already taken (not "के लिए", "for"). */
+export function borrowedPast(text: string): boolean {
+  const tokens = tokenize(text);
+  const norm = tokens.map((t) => t.norm).join(" ");
+  if (hasPhrase(norm, BORROWED) || hasPhrase(norm, PURANA)) return true;
+  return tokens.some((t, i) => LIYE.has(t.norm) && !FOR_BEFORE.has(tokens[i - 1]?.norm ?? ""));
+}
+const LIYE = lexicon("liye", "liya", "lie", "lia", "लिए", "लिया", "लिये", "ली");
+const FOR_BEFORE = lexicon("ke", "ki", "keliye", "के", "की", "इसके", "उसके", "किसके", "जिसके");
 const OFFER = ["de raha", "de rahi", "de rahe", "offer", "mil raha", "le lun", "le lu", "दे रहा", "दे रही", "दे रहे", "ऑफर", "मिल रहा", "ले लूं", "ले लू"];
 const OFFER_LENDER = ["app", "finance", "bank", "nbfc", "ऐप", "एप", "फाइनेंस", "बैंक"];
 const PROFILE = ["kamai", "kamata", "kamati", "kharcha", "kharch", "कमाई", "कमाता", "खर्च", "खर्चा"];
@@ -122,7 +141,7 @@ const PROFILE = ["kamai", "kamata", "kamati", "kharcha", "kharch", "कमाई
 function doorIntent(norm: string, hasNumbers: boolean): IntentResult | undefined {
   const offer = hasPhrase(norm, OFFER) && hasPhrase(norm, OFFER_LENDER);
   const naya = hasPhrase(norm, NAYA) || offer;
-  const purana = hasPhrase(norm, PURANA);
+  const purana = hasPhrase(norm, PURANA) || hasPhrase(norm, BORROWED);
   if (offer || (naya && hasPhrase(norm, ["le lun", "le lu", "ले लूं", "ले लू"]))) return { intent: "check_offer", door: "naya" };
   if (naya) return { intent: hasNumbers ? "give_need" : "door_naya", door: "naya" };
   if (purana) return { intent: hasNumbers ? "give_loan" : "door_purana", door: "purana" };

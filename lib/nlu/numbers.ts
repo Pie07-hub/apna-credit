@@ -38,6 +38,7 @@ const FRACTION_ADJ = new Map<string, number>([
 /** Words after which a bare "ek" is a real count: "ek din", "ek mahina". */
 const UNIT_AFTER_EK = lexicon(
   "din", "दिन", "hafta", "hafte", "हफ्ता", "हफ्ते", "mahina", "mahine", "महीना", "महीने", "saal", "sal", "साल", "kist", "किस्त",
+  "year", "years", "month", "months", "week", "weeks", "day", "days", "baras", "बरस", "वर्ष",
 );
 /** Verbs before "do" that make it "give", not 2: "de do", "bata do". */
 const VERB_BEFORE_DO = lexicon("de", "le", "kar", "bata", "dikha", "samjha", "bhej", "दे", "ले", "कर", "बता", "दिखा", "समझा", "भेज");
@@ -105,6 +106,11 @@ export function findNumbers(tokens: Token[]): NumberSpan[] {
     anyDigits = false;
   };
   const flush = (end: number) => {
+    // Phase 5.3 (X2): "सवा साल" is 1.25 years, a fraction word alone before a time unit.
+    if (active && last === "adj" && current === 0 && total === 0 && pendingAdj !== null && UNIT_AFTER_EK.has(tokens[end]?.norm ?? "")) {
+      current = 1 + pendingAdj;
+      last = "num";
+    }
     if (active && !(last === "adj" && current === 0 && total === 0)) {
       spans.push({ value: total + current, start, end, source: anyDigits ? "digits" : "words" });
     }

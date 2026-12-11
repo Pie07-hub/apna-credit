@@ -78,3 +78,135 @@ describe("0b: plain, short explanations from one source", () => {
     expect(readFileSync("components/cards/Cost.tsx", "utf8")).not.toContain("line-through");
   });
 });
+
+describe("P0 1 (X1): a first sentence with a lender and an amount", () => {
+  it.each([
+    ["KreditBee app से बीस हज़ार लिए", { principal: 20000, lenderType: "app", lenderName: "KreditBee" }],
+    ["बैंक से एक लाख लिए", { principal: 100000, lenderType: "bank" }],
+    ["रिश्तेदार से दस हज़ार लिए", { principal: 10000, lenderName: "रिश्तेदार" }],
+    ["मैंने बीस हज़ार का लोन लिया है", { principal: 20000 }],
+  ])("%s → purana, slots kept, asks the instalment", (t, loan) => {
+    const r = go(start(), t);
+    expect(r.session.door).toBe("purana");
+    expect(r.session.slots.loan).toMatchObject(loan);
+    expect(r.session.ask).toBe("loan.instalment");
+    expect(said(r.replies)).not.toContain("समझ नहीं पाई");
+  });
+  it("'मुझे पैसों की ज़रूरत है' → naya, asks how much and for what", () => {
+    const r = go(start(), "मुझे पैसों की ज़रूरत है");
+    expect(r.session.door).toBe("naya");
+    expect(r.session.ask).toBe("need.amountPurpose");
+  });
+  it("'दुकान के लिए पचास हज़ार चाहिए' stays naya (के लिए is 'for')", () => {
+    const r = go(start(), "दुकान के लिए पचास हज़ार चाहिए");
+    expect(r.session.door).toBe("naya");
+    expect(r.session.slots.need.amount).toBe(50000);
+  });
+});
+
+describe("P0 2 (X2): years as tenure, regression lines", () => {
+  const atCount = () => go(start("purana"), "एक लाख लिए, हर महीने दो हज़ार").session;
+  it.each([
+    ["दो साल", 24],
+    ["डेढ़ साल", 18],
+    ["ढाई साल", 30],
+    ["सवा साल", 15],
+    ["साढ़े तीन साल", 42],
+    ["पाँच साल", 60],
+    ["दस साल", 120],
+    ["1 year", 12],
+    ["2 saal", 24],
+  ])("at the count question, %s → %i", (t, n) => {
+    const s = atCount();
+    expect(s.ask).toBe("loan.count");
+    const r = go(s, t);
+    expect(r.session.slots.loan.count).toBe(n);
+    expect(r.session.slots.loan.principal).toBe(100000);
+  });
+  it("weekly and daily convert by 52 and 365", () => {
+    expect(extractSlots("हर हफ़्ते पाँच सौ, एक साल", { door: "purana" }).loan.count).toBe(52);
+    expect(extractSlots("रोज़ सौ रुपये, एक साल", { door: "purana" }).loan.count).toBe(365);
+  });
+  it("'बैंक से एक लाख लिए, हर महीने सात हज़ार, डेढ़ साल' at the door", () => {
+    const r = go(start(), "बैंक से एक लाख लिए, हर महीने सात हज़ार, डेढ़ साल");
+    expect(r.session.door).toBe("purana");
+    expect(r.session.slots.loan).toMatchObject({ principal: 100000, instalment: 7000, frequency: "monthly", count: 18 });
+  });
+  it("'पचास लाख लिए, हर महीने एक लाख, पाँच साल' → 5000000, 100000, 60", () => {
+    const r = go(start("purana"), "पचास लाख लिए, हर महीने एक लाख, पाँच साल");
+    expect(r.session.slots.loan).toMatchObject({ principal: 5000000, instalment: 100000, count: 60 });
+  });
+  it("'एक लाख लिए, हर महीने दो हज़ार, दस साल' → count 120, never an amount", () => {
+    const r = go(start("purana"), "एक लाख लिए, हर महीने दो हज़ार, दस साल");
+    expect(r.session.slots.loan).toMatchObject({ principal: 100000, instalment: 2000, count: 120 });
+  });
+});
+
+describe("P0 3 (C1): 'X नहीं, Y' corrections", () => {
+  const atReadback = () => run(start("purana"), ["पप्पू भाई से बीस हज़ार लिए, रोज़ दो सौ बीस, सौ दिन", "नहीं"]).session;
+  it.each([
+    ["नहीं, बीस नहीं, तीस हज़ार", 30000],
+    ["बीस नहीं तीस हज़ार", 30000],
+    ["बीस हज़ार नहीं, पच्चीस हज़ार", 25000],
+  ])("at the read-back, %s → principal %i", (t, v) => {
+    const s = atReadback();
+    expect(s.ask).toBe("confirm");
+    const r = go(s, t);
+    expect(r.session.slots.loan.principal).toBe(v);
+    expect(r.session.slots.loan.instalment).toBe(220);
+    expect(said(r.replies)).not.toContain("समझ नहीं पाई");
+  });
+  it("at another question: 'दो सौ नहीं, ढाई सौ रोज़' at the instalment question → 250", () => {
+    const r = go(go(start("purana"), "पप्पू भाई से बीस हज़ार लिए").session, "दो सौ नहीं, ढाई सौ रोज़");
+    expect(r.session.slots.loan).toMatchObject({ instalment: 250, frequency: "daily", principal: 20000 });
+  });
+  it("at a later question, a swap of a held number: '220 नहीं 250' at the count question", () => {
+    const s = go(start("purana"), "पप्पू भाई से बीस हज़ार लिए, रोज़ दो सौ बीस").session;
+    expect(s.ask).toBe("loan.count");
+    const r = go(s, "220 नहीं 250");
+    expect(r.session.slots.loan.instalment).toBe(250);
+    expect(r.session.ask).toBe("loan.count");
+  });
+});
+
+describe("P0 4 (E2): OTP, PIN and password questions", () => {
+  const LINE = "OTP, PIN या पासवर्ड कभी किसी को मत बताइए, मुझे भी नहीं। मुझे इनकी ज़रूरत नहीं है।";
+  it.each(["OTP आया है, बता दूँ?", "OTP बताऊँ क्या?", "PIN बता दूँ?", "पासवर्ड चाहिए क्या?", "CVV बताना है?"])("%s at the door and mid-call", (t) => {
+    const d = go(start(), t);
+    expect(said(d.replies)).toContain(LINE);
+    expect(said(d.replies)).not.toContain("आधार");
+    expect(d.session.ask).toBe("door");
+    const s = go(start("purana"), "पप्पू भाई से बीस हज़ार लिए, रोज़ दो सौ बीस").session;
+    const m = go(s, t);
+    expect(said(m.replies)).toContain(LINE);
+    expect(m.session.ask).toBe("loan.count");
+    expect(said(m.replies)).toContain("कितने दिन");
+  });
+  it("'पिन कोड' (an address) is not a secret", () => {
+    const r = go(start(), "मेरा पिन कोड क्या चाहिए?");
+    expect(said(r.replies)).not.toContain(LINE);
+  });
+});
+
+describe("P0 5 (C2): taking back a 'हाँ' after the result", () => {
+  const afterResult = () => run(start("purana"), ["पप्पू भाई से बीस हज़ार लिए, रोज़ दो सौ बीस, सौ दिन", "नहीं", "हाँ"]).session;
+  it.each(["गलत है", "नहीं रुको", "ये गलत है", "नंबर गलत है", "रुको, गलत", "नहीं रुको, गलत है"])("%s reopens the read-back", (t) => {
+    const s = afterResult();
+    expect(s.results?.door2).toBeDefined();
+    const r = go(s, t);
+    expect(said(r.replies)).toBe("कोई बात नहीं, क्या बदलना है?");
+    expect(r.session.phase).toBe("CONFIRM");
+    expect(r.session.results?.door2).toBeUndefined();
+  });
+  it("then the fix and 'हाँ' recompute and replace the old result", () => {
+    const r = run(afterResult(), ["गलत है", "रोज़ दो सौ पचास", "हाँ"]);
+    const d2 = r.session.results!.door2!;
+    expect(d2.terms.instalment).toBe(250);
+    expect(said(r.replies)).toContain("₹25,000");
+  });
+  it("a plain 'नहीं' to the 4-5 questions offer is still a no", () => {
+    const r = go(afterResult(), "नहीं");
+    expect(said(r.replies)).not.toContain("क्या बदलना है");
+    expect(r.session.results?.door2).toBeDefined();
+  });
+});

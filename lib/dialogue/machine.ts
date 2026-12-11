@@ -5,6 +5,7 @@
 import { analyseExistingLoan, balance, quotedRateToAnnual, roundDerivedTotal, tenureMonths, toDaily, type LoanTerms } from "../finance";
 import {
   detectFrequency,
+  borrowedPast,
   detectIntent,
   detectPurpose,
   extractSlots,
@@ -14,6 +15,7 @@ import {
   isNo,
   isYes,
   normalise,
+  normWord,
   type Door,
   type Extraction,
   type LoanSlots,
@@ -1219,6 +1221,9 @@ function onDoor(c: Ctx, text: string) {
   // A loan described with its terms and no door words is one already running.
   const described = x.loan.instalment !== undefined && x.loan.count !== undefined;
   if (!door && (described || x.loan.paid !== undefined || x.loan.lenderType === "moneylender")) door = "purana";
+  // Phase 5.3 (X1): "बैंक से एक लाख लिए": past-tense borrowing with an amount or a lender is a running loan.
+  const heard = x.loan.principal !== undefined || x.loan.lenderType !== undefined || x.loan.lenderName !== undefined;
+  if (!door && heard && borrowedPast(text)) door = "purana";
   const numbers = x.loan.principal ?? x.loan.instalment ?? x.offer.principal ?? x.need.amount;
   if (numbers === undefined && door !== "purana" && asksSchemes(text)) return schemesPath(c);
   if (!door) return missReask(c);
@@ -1610,6 +1615,110 @@ function onRepair(c: Ctx, text: string) {
   advance(c);
 }
 
+// ---------- Phase 5.3: secrets, "X नहीं, Y", and taking back a result ----------
+
+const SECRET = /(\botp\b|ओटीपी|\bm?pin\b(?!\s*code)|(?<!\S)पिन(?!\s*कोड)|\bpass ?word\b|पासवर्ड|\bpasscode\b|\bcvv\b|सीवीवी)/i;
+/** "OTP आया है, बता दूँ?", "PIN बता दूँ?", "पासवर्ड चाहिए क्या?", "CVV बताना है?". Not "पिन कोड". */
+export function asksSecret(text: string): boolean {
+  return SECRET.test(text);
+}
+
+const NOT_WORD = new Set(["nahi", "nahin", "nai", "nhi", "not", "no", "नहीं", "नही", "ना"].map((w) => normWord(w)));
+const SWAP_FILLER = new Set(
+  ["rupaye", "rupay", "rs", "balki", "but", "actually", "रुपये", "रुपए", "बल्कि", "din", "mahine", "hafte", "saal", "kist", "दिन", "महीने", "हफ्ते", "साल", "किस्त", "किस्तें"].map(
+    (w) => normWord(w),
+  ),
+);
+
+/** "बीस नहीं, तीस हज़ार" → a 20, b 30000, and the words after "नहीं" for when no slot holds a. */
+export function notXButY(text: string): { a: number; b: number; rest: string } | undefined {
+  const toks = tokenize(text);
+  const sp = findNumbers(toks);
+  for (let i = 0; i + 1 < sp.length; i++) {
+    const gap = toks.slice(sp[i].end, sp[i + 1].start);
+    if (!gap.length || gap.length > 3 || !gap.some((t) => NOT_WORD.has(t.norm))) continue;
+    if (!gap.every((t) => NOT_WORD.has(t.norm) || SWAP_FILLER.has(t.norm))) continue;
+    const parts = text.split(/नहीं|नही|\bnahi\b|\bnahin\b|\bnhi\b|\bnot\b/i);
+    return { a: sp[i].value, b: sp[i + 1].value, rest: parts[parts.length - 1].replace(/^[\s,।.]+/, "") };
+  }
+  return undefined;
+}
+
+/** The slot that holds a: exactly, or "बीस नहीं तीस हज़ार" where a is said without its हज़ार. */
+function slotHolding(s: Session, a: number, b: number): NumKey | undefined {
+  const keys = NUM_KEYS.filter((k) => (s.door === "purana" ? !k.startsWith("offer.") && k !== "need.amount" : !k.startsWith("loan.")));
+  const pending = s.ask && (NUM_KEYS as readonly string[]).includes(s.ask) ? (s.ask as NumKey) : undefined;
+  const order = pending ? [pending, ...keys.filter((k) => k !== pending)] : keys;
+  const exact = order.find((k) => getNum(s, k) === a);
+  if (exact) return exact;
+  if (a >= 1000 || b < 1000) return undefined;
+  for (const m of [100, 1000, 100000, 10000000]) {
+    const k = order.find((key) => !COUNT_SLOTS.has(key) && getNum(s, key) === a * m);
+    if (k) return k;
+  }
+  return undefined;
+}
+
+/** Results of the current door. */
+function doorResult(s: Session) {
+  return s.door === "purana" ? s.results?.door2 : s.results?.door1;
+}
+
+/** Drop the current door's result and go back to the read-back (it recomputes on the next "हाँ"). */
+function dropResult(s: Session) {
+  if (s.results) s.results = s.door === "purana" ? { ...s.results, door2: undefined } : { ...s.results, door1: undefined };
+  delete s.confirmedSnapshot;
+  delete s.flags.sanityAsked;
+}
+
+function applySwap(c: Ctx, key: NumKey, b: number) {
+  const s = c.s;
+  setNum(s, key, b);
+  delete s.confirmedSnapshot;
+  const affectsResult = !key.startsWith("profile.") && !!doorResult(s);
+  if (affectsResult) dropResult(s);
+  if (s.phase === "CONFIRM" || affectsResult) {
+    s.phase = "CONFIRM";
+    return advance(c, T.ackWord("ठीक है।"));
+  }
+  advance(c, T.ackWord("ठीक है।"));
+}
+
+/** The last turn showed a result card. */
+function justShowedResult(s: Session): boolean {
+  return !!doorResult(s) && !!s.last?.some((r) => r.cards.some((cd) => cd.type === "cost" || cd.type === "offer" || cd.type === "afford" || cd.type === "options"));
+}
+
+const WRONG = /(गलत|ग़लत|\bgalat\b|\bghalat\b|\bwrong\b)/i;
+const STOP_ONLY = new Set(
+  ["ruko", "rukiye", "rukie", "ruk", "jao", "nahi", "nahin", "ek", "minute", "ji", "wait", "stop", "रुको", "रुकिए", "रुक", "जाओ", "नहीं", "नही", "एक", "मिनट", "जी"].map((w) => normWord(w)),
+);
+/**
+ * "गलत है", "ये गलत है", "नंबर गलत है", "रुको, गलत", and "नहीं रुको" on its own. A "रुकिए" that leads into
+ * something else ("रुकिए, gold loan के बारे में बताइए") is not a take-back.
+ */
+function takesBackResult(text: string): boolean {
+  if (WRONG.test(text)) return true;
+  const toks = tokenize(text);
+  return toks.length > 0 && toks.some((t) => /^(ruk|रुक)/.test(t.norm)) && toks.every((t) => STOP_ONLY.has(t.norm));
+}
+
+function reopenReadback(c: Ctx, text: string) {
+  const s = c.s;
+  dropResult(s);
+  s.phase = "CONFIRM";
+  c.answered = false;
+  // "गलत है, बीस नहीं तीस हज़ार": the fix in the same breath.
+  const sw = notXButY(text);
+  const key = sw && slotHolding(s, sw.a, sw.b);
+  if (sw && key) {
+    setNum(s, key, sw.b);
+    return advance(c);
+  }
+  if (numbersIn(text).length && applyCorrection(s, extractSlots(text, { door: s.door }))) return advance(c);
+  say(c, T.reopenWhat(), { ask: "confirm.what" });
+}
+
 function applyCorrection(s: Session, x: Extraction): boolean {
   const before = JSON.stringify(s.slots);
   if (s.door === "purana") {
@@ -1810,6 +1919,8 @@ function onText(c: Ctx, raw: string, shown?: string, answer?: LiveAnswer | "fall
   s.history.push({ who: "user", display: shown === undefined ? text : safetyCheck(shown).redacted });
 
   if (safety.kind === "sensitive") return reask(c, T.sensitive());
+  // Phase 5.3 (E2): an OTP, PIN, password or CVV question, at the door and at every ask.
+  if (asksSecret(text) && s.phase !== "HOME") return reask(c, T.secretGuard());
   // Phase 5.2 A4: an English speaker gets English subtitles for the rest of the call.
   if (mostlyEnglish(raw)) {
     s.english = true;
@@ -1869,6 +1980,18 @@ function onText(c: Ctx, raw: string, shown?: string, answer?: LiveAnswer | "fall
     const existingQ = s.ask === "existing.has" || s.ask === "existing.instalment" || s.ask === "existing.frequency";
     const to = switchDoor(text, s.door, existingQ);
     if (to) return onSwitch(c, to, text);
+  }
+  // Phase 5.3 (C2): "गलत है", "नहीं रुको" right after a result reopen the read-back.
+  if (s.door && justShowedResult(s) && takesBackResult(text)) return reopenReadback(c, text);
+  // Phase 5.3 (C1): "बीस नहीं, तीस हज़ार" replaces the slot that holds the first number, at any question.
+  if (s.door && (CALL_PHASES.has(s.phase) || s.results)) {
+    const sw = notXButY(text);
+    if (sw) {
+      const key = slotHolding(s, sw.a, sw.b);
+      if (key) return applySwap(c, key, sw.b);
+      // No slot holds it yet: the number after "नहीं" is the answer.
+      text = sw.rest;
+    }
   }
   if (CALL_PHASES.has(s.phase) && s.ask !== "confirm.what" && isCorrection(text)) return onCorrection(c, text, prevSet);
   if ((CALL_PHASES.has(s.phase) || s.ask === "productOffer") && s.ask && isWhyQuestion(text)) return onWhy(c);
