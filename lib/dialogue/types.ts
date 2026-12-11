@@ -235,6 +235,8 @@ export interface Session {
   demo?: boolean;
   /** Phase 5.2 A4: the user speaks English. Off-script answers come back in English; the core flow stays Hindi. */
   english?: boolean;
+  /** Phase 5.2 B: "पचास-साठ हज़ार" held until the user picks one; text is the turn to replay with the pick. */
+  range?: { low: number; high: number; text: string; span: string };
 }
 
 /**

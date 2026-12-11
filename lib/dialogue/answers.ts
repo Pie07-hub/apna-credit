@@ -57,7 +57,8 @@ export function parseHistory(text: string): History | undefined {
   if (has(text, ["der", "deri", "late", "देर", "देरी", "लेट", "छूट गई", "chhoot", "bounce", "बाउंस", "nahi bhar paya", "नहीं भर पाया"])) return "late";
   if (has(text, ["kabhi nahi", "kabhi nahin", "never", "कभी नहीं", "पहली बार", "pehli baar", "nahi liya", "नहीं लिया"])) return "never";
   if (has(text, ["samay par", "samay pe", "time par", "time pe", "on time", "समय पर", "समय से", "टाइम पर", "टाइम पे", "chuka diya", "चुका दिया", "पूरा भर"])) return "ontime";
-  if (/^\s*(हाँ|हां|haan|han|ji|जी|yes)\b/i.test(text)) return "ontime";
+  // Not \b: in JS it sees only ASCII word characters, so "हाँ" never matched (Phase 5.2 B).
+  if (/^\s*(हाँ|हां|haan|han|ji|जी|yes)(?![\p{L}\p{M}])/iu.test(text)) return "ontime";
   if (/^\s*(नहीं|nahi|nahin|no)\s*[।.!]?\s*$/i.test(text)) return "never";
   return undefined;
 }

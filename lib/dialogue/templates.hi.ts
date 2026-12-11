@@ -292,6 +292,16 @@ export const T = {
     line("पहले कभी bank, NBFC या सरकारी योजना से loan लिया है?", "Have you ever borrowed from a bank, an NBFC or a government scheme?"),
   askOnTime: () => line("वो किस्त समय पर भर रहे हैं?", "Are you paying those instalments on time?"),
   askScore: () => line("अपना CIBIL score पता है?", "Do you know your CIBIL score?"),
+  /** Phase 5.2 B: the balance after an old-loan result. Every number comes from the engine. */
+  left: (paid: number, amount: number, count: number, f: Frequency) =>
+    line(
+      `${paid} ${UNIT_HI[f]} के बाद ${rupees(amount)} बाकी हैं, ${count} ${UNIT_HI[f]} और।`,
+      `After ${paid} ${unitEn(f, paid)}, ${rupees(amount)} is left, ${count} more ${unitEn(f, count)}.`,
+    ),
+  cantLeft: (f: Frequency) =>
+    line(`ये हिसाब अभी नहीं कर सकती। कितने ${UNIT_HI[f]} की किस्त दे चुके हैं, वो बताइए।`, `I can't work that out yet. Tell me how many ${unitEn(f, 2)} of instalments you've paid.`),
+  whichOfTwo: (low: number, high: number) => line(`${rupees(low)} या ${rupees(high)}, कितने चाहिए?`, `${rupees(low)} or ${rupees(high)}: how much do you need?`),
+  askScoreBand: () => line("लगभग कितना है? 750 से ऊपर, 650 से 750, या 650 से कम?", "Roughly how much? Above 750, 650 to 750, or below 650?"),
 
   // ----- confirm -----
   confirmWhat: () => line("क्या बदलना है? सही नंबर बोलिए।", "What should I change? Say the right number."),

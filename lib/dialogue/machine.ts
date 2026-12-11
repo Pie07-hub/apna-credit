@@ -2,7 +2,7 @@
 // It runs in the browser. It asks one question at a time, reads every money number back, and computes
 // only after a clear "haan". COMPUTE calls the engine and the recommender, never an LLM.
 
-import { analyseExistingLoan, quotedRateToAnnual, roundDerivedTotal, tenureMonths, toDaily, type LoanTerms } from "../finance";
+import { analyseExistingLoan, balance, quotedRateToAnnual, roundDerivedTotal, tenureMonths, toDaily, type LoanTerms } from "../finance";
 import {
   detectFrequency,
   detectIntent,
@@ -1332,6 +1332,21 @@ function onCapture(c: Ctx, text: string) {
     return afterProfile(c);
   }
 
+  // Phase 5.2 B: "छोड़िए" to "किसी ने loan ऑफ़र किया है?" moves on, as the reprompt promises.
+  if (a === "offer.has" && isSkip(text)) {
+    s.flags.offerNone = true;
+    return advance(c);
+  }
+  // Phase 5.2 B: "FD और सोना दोनों हैं" to "कोई और loan चल रहा है?" names assets (kept above), not a loan.
+  const named = a === "existing.has" && !hasPhrase(norm, LOAN_WORDS) ? parseAssets(text) : undefined;
+  if (named && (named.gold || named.fd || named.property)) {
+    s.flags.existingNone = true;
+    const as = (s.slots.assets ??= { gold: !!s.slots.hasGold, fd: false, property: false });
+    if (named.gold) as.gold = true;
+    if (named.fd) as.fd = true;
+    if (named.property) as.property = true;
+    return advance(c);
+  }
   // A bare "जी" to a yes/no question is politeness, not an answer (Phase 4.3).
   if ((a === "offer.has" || a === "existing.has") && /^\s*(जी|ji)\s*[।.!]?\s*$/i.test(text)) return unclearYesNo(c, text);
 
@@ -1488,6 +1503,13 @@ function onCapture(c: Ctx, text: string) {
         s.slots.score = band;
         return afterProfile(c);
       }
+      // Phase 5.2 B: "हाँ" (I know it) asks for the band; "नहीं" (I don't) moves on without a score.
+      const yn = parseYesNo(text);
+      if (yn === "yes") {
+        c.allow = [...(c.allow ?? []), 750, 650];
+        return say(c, T.askScoreBand(), { ask: "credit.score" });
+      }
+      if (yn === "no") return afterProfile(c);
       return missReask(c);
     }
     case "need.purpose": {
@@ -1835,6 +1857,22 @@ function onText(c: Ctx, raw: string, shown?: string, answer?: LiveAnswer | "fall
     const as = (s.slots.assets ??= { gold: !!s.slots.hasGold, fd: false, property: false });
     for (const k of owned) as[k] = true;
   }
+  // Phase 5.2 B: "पचास-साठ हज़ार चाहिए" asks which; the pick replays the held turn with one amount.
+  if (s.range) {
+    const r = s.range;
+    delete s.range;
+    const pick = pickFromRange(text, r);
+    if (pick !== undefined) text = r.text.replace(r.span, String(pick));
+  } else if (s.ask && AMOUNT_ASKS.has(s.ask)) {
+    const r = findRange(text);
+    if (r) {
+      s.range = r;
+      c.allow = [...(c.allow ?? []), r.low, r.high];
+      return say(c, T.whichOfTwo(r.low, r.high), { ask: s.ask, chips: [rupeesText(r.low), rupeesText(r.high)] });
+    }
+  }
+  // Phase 5.2 B: "बासठ दिन दे चुका हूँ, कितना बचा?" after an old-loan result.
+  if (s.results?.door2 && s.door === "purana" && !s.repair && (asksLeft(text) || extractSlots(text).loan.paid !== undefined)) return onLeft(c, text);
   if (s.phase !== "CONSENT" && s.phase !== "HOME") {
     // Courtesy, product questions and anything off-topic, then back to the pending question (A2.3, A2.4).
     const st = smallTalk(text);
@@ -1905,6 +1943,61 @@ function backTo(c: Ctx, l: Line) {
   if (!OPEN_ASKS.has(s.ask)) return reask(c, l);
   const t = s.ask === "door" ? T.door() : T.talkLoan();
   say(c, line(`${l.display} ${t.display}`, `${l.en} ${t.en}`), { ask: s.ask ?? "door", chips: s.ask === "door" || !s.ask ? CALL_START_CHIPS : CHIPS[s.ask] });
+}
+
+const LOAN_WORDS = ["loan", "लोन", "kist", "किस्त", "emi", "karj", "कर्ज", "कर्ज़", "udhar", "उधार"].map((w) => normalise(w));
+
+// ---------- an amount said as a range (Phase 5.2 B) ----------
+
+const AMOUNT_ASKS = new Set<Ask>(["need.amountPurpose", "need.amount", "loan.principal", "offer.principal"]);
+const RANGE_UNITS: [RegExp, number][] = [
+  [/^(हज़ार|हजार|hazar|hazaar|hajar|hajaar|thousand)$/i, 1000],
+  [/^(लाख|lakh|lac|lakhs)$/i, 100000],
+];
+const rupeesText = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+
+/** "पचास-साठ हज़ार", "50-60 हज़ार", "एक-दो लाख": two small numbers joined, then one multiplier. */
+function findRange(text: string): { low: number; high: number; text: string; span: string } | undefined {
+  const m = text.match(/(\S+)\s*[-–—/]\s*(\S+)\s+(\S+)/u);
+  if (!m) return undefined;
+  const unit = RANGE_UNITS.find(([re]) => re.test(m[3].replace(/[।,.!?]+$/, "")))?.[1];
+  if (!unit) return undefined;
+  const a = findNumbers(tokenize(m[1]))[0]?.value;
+  const b = findNumbers(tokenize(m[2]))[0]?.value;
+  if (a === undefined || b === undefined || a >= b || b >= 100) return undefined;
+  return { low: a * unit, high: b * unit, text, span: m[0] };
+}
+
+/** "साठ", "साठ हज़ार", "₹60,000", "पहला / दूसरा": the amount picked from the range. */
+function pickFromRange(text: string, r: { low: number; high: number }): number | undefined {
+  const n = findNumbers(tokenize(text))[0]?.value;
+  if (n !== undefined) {
+    if (n === r.low || n === r.high) return n;
+    const unit = r.high >= 100000 && r.high % 100000 === 0 ? 100000 : 1000;
+    if (n * unit === r.low || n * unit === r.high) return n * unit;
+    return undefined;
+  }
+  if (hasPhrase(normalise(text), ["pehla", "पहला", "kam", "कम", "low"])) return r.low;
+  if (hasPhrase(normalise(text), ["dusra", "दूसरा", "jyada", "ज़्यादा", "ज्यादा", "high"])) return r.high;
+  return undefined;
+}
+
+// ---------- what is left on the old loan (Phase 5.2 B) ----------
+
+const LEFT_WORDS = ["kitna bacha", "kitne bache", "kitna baki", "kitna bakki", "kitni baki", "how much left", "remaining", "कितना बचा", "कितने बचे", "कितना बाकी", "कितनी बाकी", "कितने बाकी"];
+const asksLeft = (text: string) => hasPhrase(normalise(text), LEFT_WORDS.map((w) => normalise(w)));
+
+/** The balance from the confirmed loan and the instalments paid, from the engine; else a clean "can't yet". */
+function onLeft(c: Ctx, text: string) {
+  const s = c.s;
+  const d2 = s.results!.door2!;
+  const paid = extractSlots(text).loan.paid ?? d2.terms.paid;
+  if (paid === undefined || !Number.isInteger(paid) || paid < 0 || paid > d2.terms.count) return reask(c, T.cantLeft(d2.terms.frequency));
+  const terms = { ...d2.terms, paid };
+  const b = balance(terms)!;
+  s.slots.loan.paid = paid;
+  s.results = { ...s.results, door2: { ...d2, terms, balance: b } };
+  reask(c, T.left(paid, b.remainingAmount, b.remainingCount, d2.terms.frequency));
 }
 
 // ---------- off-script answers (Phase 5.2 A) ----------
