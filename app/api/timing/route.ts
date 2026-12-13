@@ -1,8 +1,8 @@
 import { readEnv } from "@/lib/server/env";
 import { allow, clientIp } from "@/lib/server/ratelimit";
-import { timingLine } from "@/lib/server/timing";
+import { timingLine, voiceErrorLine } from "@/lib/server/timing";
 
-// Per-turn latency from the browser (Phase 5.1 A1), logged as one line behind LOG_TIMINGS (default on).
+// Per-turn latency and client voice errors from the browser (Phase 5.1 A1, Finale A1), one line each behind LOG_TIMINGS (default on).
 export async function POST(req: Request) {
   if (!readEnv().logTimings || !allow("timing", clientIp(req), Date.now(), 120)) return new Response(null, { status: 204 });
   const raw = await req.text().catch(() => "");
@@ -13,7 +13,9 @@ export async function POST(req: Request) {
   } catch {
     return new Response(null, { status: 400 });
   }
-  const l = timingLine(body);
+  // Finale A1: client failures arrive on the same route, as numbers and names only.
+  const isError = !!body && typeof body === "object" && (body as { event?: unknown }).event === "voice-error";
+  const l = isError ? voiceErrorLine(body) : timingLine(body);
   if (l) console.info(l);
   return new Response(null, { status: 204 });
 }

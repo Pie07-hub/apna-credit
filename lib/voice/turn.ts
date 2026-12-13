@@ -105,3 +105,39 @@ export function afterEmptyTurn(n: number, waiting = false): EmptyAction {
   if (waiting || n <= 1) return "listen";
   return n === 2 ? "noVoice" : "rest";
 }
+
+// ---------- Finale A1: a turn can never hang on "thinking" or wait for ever for audio ----------
+
+/** A turn may sit in "thinking" at most this long; then it is cancelled and the mic reopens. */
+export const THINK_WATCHDOG_MS = 8_000;
+/** If no audio has started this long after a line was sent to the voice, the browser voice says it. */
+export const SPEAK_START_MS = 6_000;
+/** A filler ("जी।") may hold the reply back at most this long. */
+export const FILLER_MAX_MS = 1_500;
+/** Said after the watchdog cancels a stuck turn. Every slot is kept. */
+export const WATCHDOG_LINE = "माफ़ कीजिए, एक बार फिर बोलिए।";
+
+/** True when the watchdog must fire: still "thinking" with the same turn token, past the limit. */
+export function watchdogDue(turn: string, sameToken: boolean, sinceMs: number): boolean {
+  return turn === "thinking" && sameToken && sinceMs >= THINK_WATCHDOG_MS;
+}
+
+/** True when the voice has not started the line in time and the browser voice should take over. */
+export function speakStalled(started: boolean, sinceMs: number): boolean {
+  return !started && sinceMs >= SPEAK_START_MS;
+}
+
+export const VOICE_ERROR_KINDS = ["stt-timeout", "stt-fail", "tts-timeout", "tts-fail", "watchdog", "mic-denied"] as const;
+export type VoiceErrorKind = (typeof VOICE_ERROR_KINDS)[number];
+
+/** Map a provider failure reason to the kind the server logs. */
+export function voiceErrorKind(stage: "stt" | "tts", reason: string): VoiceErrorKind {
+  return /timeout/i.test(reason) ? `${stage}-timeout` : `${stage}-fail`;
+}
+
+// ---------- Finale A2: a text box whenever typing is the answer ----------
+
+/** Typing is the answer (mic denied or failing, no speech-to-text) or an extra option (voice failures). */
+export function needsTextBox(inputMode: "voice" | "text", textAssist: boolean): boolean {
+  return inputMode === "text" || textAssist;
+}

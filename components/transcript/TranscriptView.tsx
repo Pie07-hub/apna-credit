@@ -5,6 +5,8 @@ import { transcriptText } from "@/lib/voice/transcript";
 import { CardView, isVisible } from "../cards/CardView";
 import { Safety } from "../cards/Safety";
 import { CallBar, type BarState } from "../call/CallBar";
+import { TypeBox } from "../call/TypeBox";
+import { needsTextBox } from "@/lib/voice/turn";
 import { CallButtonCompact } from "../call/CallButton";
 import { Chips } from "../call/Chips";
 import { BackIcon, MicIcon, ShieldAlertIcon } from "../Icons";
@@ -21,7 +23,8 @@ const barState = (t: Conversation["turn"], fallback: boolean): BarState =>
 
 /**
  * The transcript view (design 9 to 12): the same call, written down, with its cards.
- * No text input here. While the call is live the mini CallBar sits at the bottom; after it ends, the compact CallButton.
+ * While the call is live the mini CallBar sits at the bottom, with the text box above it whenever typing is the
+ * answer (Finale A2); after it ends, the compact CallButton.
  */
 export function TranscriptView({
   conv,
@@ -107,9 +110,15 @@ export function TranscriptView({
       </main>
 
       <div className="shrink-0 px-4 pb-[18px] pt-2">
+        {/* Finale A2: "लिखकर जवाब दीजिए" never shows without a box to write in. */}
+        {callLive && (fallback || needsTextBox(conv.inputMode, conv.textAssist)) && conv.turn !== "speaking" && (
+          <div className="-mx-4">
+            <TypeBox onSend={(t) => conv.send({ type: "text", text: t })} id="transcript-text" />
+          </div>
+        )}
         {callLive ? (
           <CallBar
-            state={barState(conv.turn, fallback)}
+            state={barState(conv.turn, fallback || conv.inputMode === "text")}
             captions={captions}
             onCaptions={() => setCaptions((c) => !c)}
             onOpen={onOpenCall}

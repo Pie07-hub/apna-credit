@@ -10,7 +10,22 @@ import { isDegrading, llmAvailable, PROVIDER_TIMEOUT_MS, sttProvider } from "@/l
 import { safeCaption } from "@/lib/voice/caption";
 import { canonicalText, isLlmAsk, llmOverrides, validateUnderstood, wantsSecondOpinion, type Understood } from "@/lib/voice/understand";
 import { rmsOf, vadInit, vadStep } from "@/lib/voice/vad";
-import { afterEmptyTurn, autoListen, canLateMerge, FILLER_AFTER_MS, listenDelayMs, mergeTurnText, pickFiller, silenceMsFor, voiceBargeIn } from "@/lib/voice/turn";
+import {
+  afterEmptyTurn,
+  autoListen,
+  canLateMerge,
+  FILLER_AFTER_MS,
+  listenDelayMs,
+  mergeTurnText,
+  pickFiller,
+  silenceMsFor,
+  THINK_WATCHDOG_MS,
+  voiceBargeIn,
+  voiceErrorKind,
+  WATCHDOG_LINE,
+  watchdogDue,
+} from "@/lib/voice/turn";
+import { reportVoiceError, setReportAsk } from "./voice/report";
 import { NO_VOICE_LINE, type Filler } from "@/lib/voice/voice-cache";
 import { isPtt, isStage } from "./stage";
 import { listenBrowser, listenSarvam, VoiceError, type Capture, type Heard } from "./voice/listen";
@@ -146,10 +161,22 @@ export function useConversation() {
   const tail = useRef<{ timer: ReturnType<typeof setInterval>; standby: Capture | null } | null>(null);
   const itemCount = useRef(0);
   const lateMergeFn = useRef<() => boolean>(() => false);
+  const thinkDog = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const watchdogFn = useRef<() => void>(() => {});
 
   const setTurn = (t: TurnState) => {
     turnRef.current = t;
     setTurnState(t);
+    // Finale A1: "thinking" may never last more than 8 s.
+    if (thinkDog.current) clearTimeout(thinkDog.current);
+    thinkDog.current = null;
+    if (t === "thinking") {
+      const my = token.current;
+      const since = performance.now();
+      thinkDog.current = setTimeout(() => {
+        if (watchdogDue(turnRef.current, my === token.current, performance.now() - since)) watchdogFn.current();
+      }, THINK_WATCHDOG_MS);
+    }
   };
   const setInputMode = (m: InputMode, reason: TextReason = "unsupported") => {
     inputRef.current = m;
@@ -365,6 +392,7 @@ export function useConversation() {
     setItems((xs) => [...xs, ...appItems]);
     setBatch(nb);
     setSession(res.session);
+    setReportAsk(res.session.ask);
   };
 
   const send = useCallback(async (input: Input, via: "text" | "voice" = "text", t: TurnTiming = { via }) => {
@@ -494,17 +522,38 @@ export function useConversation() {
   };
 
   /** Phase 5.3 (I-2): the second empty turn in a row. Said from the cache, never stored in the session. */
-  const sayNoVoice = async (my: number) => {
+  const sayNoVoice = async (my: number, text = NO_VOICE_LINE) => {
     setTurn("speaking");
-    await say().say(NO_VOICE_LINE, NO_VOICE_LINE, (st) => {
+    await say().say(text, text, (st) => {
       if (my === token.current) setAnalyser(st.provider === "elevenlabs" ? playbackAnalyser() : null);
     });
     if (my !== token.current) return;
-    setAnalyser(null);
     // One more listen after the line; a third empty turn rests until a tap (stage mode too, since 5.3 item 0).
-    if (!live.current) return;
-    listenFn.current();
+    afterSpeaking();
   };
+
+  /**
+   * Finale A1: a turn stuck in "thinking" for 8 s. Cancel it cleanly (pending fetches, capture, voice),
+   * apologise and reopen the mic. The session is not touched, so every slot is kept.
+   */
+  const onWatchdog = () => {
+    if (!live.current) return;
+    reportVoiceError("watchdog", THINK_WATCHDOG_MS);
+    const my = ++token.current;
+    capture.current?.abort();
+    capture.current = null;
+    if (vturn.current) vturn.current.cancelled = true;
+    vturn.current = null;
+    stopTail();
+    stopWatch();
+    say().stop();
+    setInterim("");
+    void sayNoVoice(my, WATCHDOG_LINE);
+  };
+  useEffect(() => {
+    watchdogFn.current = onWatchdog;
+  });
+
 
   /**
    * existing: a standby recording to continue (barge-in or late merge). prefix: the first part of a turn
@@ -527,6 +576,7 @@ export function useConversation() {
     const prov = sttProvider(getChain());
     if (!m) {
       if (DEV) console.warn("[voice] no mic: permission denied or no device");
+      reportVoiceError("mic-denied");
       setInputMode("text", "denied");
       return setTurn("listening");
     }
@@ -596,10 +646,12 @@ export function useConversation() {
       const why = e instanceof Error ? e.message : "error";
       if (e instanceof VoiceError && e.kind === "denied") {
         if (DEV) console.warn(`[voice] mic denied: ${why}`);
+        reportVoiceError("mic-denied");
         setInputMode("text", "denied");
         return setTurn("listening");
       }
       voiceFailed(`${prov}: ${why}`);
+      reportVoiceError(voiceErrorKind("stt", why));
       if (prov === "sarvam") {
         // A key problem (401, 402, 403, 503) will not fix itself; a timeout, network error, 429 or 5xx may.
         // Move to the browser only for the first kind, or after two in a row, and only if it can listen.

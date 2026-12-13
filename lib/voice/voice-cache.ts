@@ -10,6 +10,8 @@ export const FILLERS = ["जी।", "अच्छा।", "जी, एक स�
 export type Filler = (typeof FILLERS)[number];
 /** Said after a second empty or noise turn in a row (C). */
 export const LISTENING_LINE = "जी, मैं सुन रही हूँ। बोलिए।";
+/** Finale A1: said after the watchdog cancels a stuck turn (kept in lib/voice/turn.ts with its timers). */
+const WATCHDOG_LINE = "माफ़ कीजिए, एक बार फिर बोलिए।";
 /** Phase 5.3 (I-2): said after two empty turns in a row; the text box opens with it. */
 export const NO_VOICE_LINE = "मुझे आपकी आवाज़ नहीं आ रही। फिर से बोलिए, या नीचे लिखकर बताइए।";
 
@@ -39,7 +41,7 @@ export function fixedDisplays(source: string): string[] {
  */
 export function cacheTexts(fixedSpeak: string[]): string[] {
   const out = new Set<string>();
-  for (const sp of [...fixedSpeak, LISTENING_LINE, NO_VOICE_LINE]) {
+  for (const sp of [...fixedSpeak, LISTENING_LINE, NO_VOICE_LINE, WATCHDOG_LINE]) {
     for (const c of speechChunks(sp)) out.add(c);
     for (const s of sentences(sp)) out.add(s);
   }
