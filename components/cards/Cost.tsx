@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import type { Door2Result } from "@/lib/dialogue";
-import { about, amt, approx, FREQ_HI, pct1, rate, UNIT_HI } from "./fmt";
+import { about, amt, approx, pct1, rate, UNIT_HI } from "./fmt";
 import { SampleTag } from "./Shell";
 import { ShareButton } from "./ShareButton";
-import { shareOldLoan } from "@/lib/dialogue";
+import { behindTheNumber, shareOldLoan } from "@/lib/dialogue";
 
 const EN_UNIT = { daily: "days", weekly: "weeks", monthly: "months" } as const;
 
@@ -96,22 +96,18 @@ export function Cost({ result, subtitles }: { result: Door2Result; subtitles: bo
         </button>
       </div>
       {open && (
-        <div className="border-t border-[#EFEAF8] bg-tint-3 px-4 py-3 text-[14px] leading-relaxed text-ink-2">
-          <Fact k="सालाना दर" v={pct1(cost.nominalAnnualPct)} />
-          <Fact k="चक्रवृद्धि सालाना दर" v={pct1(cost.effectiveAnnualPct)} />
-          <Fact k={`हर किस्त, ${FREQ_HI[terms.frequency]}`} v={amt(terms.instalment)} />
-          <Fact k="बैंक सैंपल किस्त" v={amt(Math.round(benchmark.benchmarkInstalment))} />
-          <p className="mt-2">
-            तरीका: हाथ में आए पैसे और हर किस्त की तारीख से असली दर निकाली, फिर उसे साल भर की किस्तों से गुणा किया। बैंक सैंपल में वही पैसा, वही
-            किस्तें, {pct1(benchmark.samplePct)} सालाना घटते बैलेंस पर।
-          </p>
-          {subtitles && (
-            <p className="mt-1 text-[12px]">
-              Method: the true rate (IRR) from the cash received and each instalment date, times instalments per year. The bank sample uses the same
-              cash and instalments at {pct1(benchmark.samplePct)} a year on a reducing balance.
-            </p>
-          )}
-        </div>
+        // Finale B1: behind the number, step by step, from the engine result only.
+        <ol className="list-none border-t border-[#EFEAF8] bg-tint-3 px-4 py-3 text-[15px] leading-relaxed text-ink-2" data-testid="behind">
+          {behindTheNumber(result).map((st, i) => (
+            <li key={st.k} className="flex gap-2.5 py-1">
+              <span className="num grid size-6 shrink-0 place-items-center rounded-full bg-primary text-[12px] font-bold text-white">{i + 1}</span>
+              <span>
+                <b className="text-ink">{st.k}:</b> <span className="num">{st.hi}</span>
+                {subtitles && <span className="block text-[12px] text-ink-3">{st.en}</span>}
+              </span>
+            </li>
+          ))}
+        </ol>
       )}
     </section>
   );
@@ -137,14 +133,5 @@ function Bar({ frac, cls, value }: { frac: number; cls: string; value: string })
       </span>
       <b className="num">{value}</b>
     </span>
-  );
-}
-
-function Fact({ k, v }: { k: string; v: string }) {
-  return (
-    <div className="flex justify-between gap-3">
-      <span>{k}</span>
-      <span className="num font-semibold text-ink">{v}</span>
-    </div>
   );
 }
