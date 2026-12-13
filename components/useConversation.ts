@@ -20,6 +20,7 @@ import {
   mergeTurnText,
   pickFiller,
   silenceMsFor,
+  startRunMsFor,
   THINK_WATCHDOG_MS,
   voiceBargeIn,
   voiceErrorKind,
@@ -615,7 +616,7 @@ export function useConversation() {
     const cap =
       existing ??
       (prov === "sarvam"
-        ? listenSarvam(m.stream, m.analyser, { silenceMs, onEnd })
+        ? listenSarvam(m.stream, m.analyser, { silenceMs, onEnd, startRunMs: startRunMsFor(answerType(sessionRef.current.ask)) })
         : listenBrowser((x) => my === token.current && setInterim(safeCaption(x)), { silenceMs, onEnd, analyser: m.analyser }));
     capture.current = cap;
     try {

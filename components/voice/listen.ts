@@ -9,7 +9,7 @@
 import { apiFetch } from "@/components/net/session";
 import { endsOpen } from "@/lib/dialogue/answers";
 import { isDegrading, PROVIDER_TIMEOUT_MS } from "@/lib/voice/chain";
-import { endForNoSpeech, hallVadInit, hallVadStep, isTurnSpeech, MIN_TURN_SPEECH_MS } from "@/lib/voice/turn";
+import { endForNoSpeech, hallVadInit, hallVadStep, isTurnSpeech, listenVadInit, listenVadStep, MIN_TURN_SPEECH_MS, START_RUN_MS } from "@/lib/voice/turn";
 import { speechRecognitionCtor } from "./capabilities";
 
 /** Default silence wait when the caller gives none (no question pending). See silenceMsFor. */
@@ -37,6 +37,8 @@ export interface ListenOpts {
   onEnd?: (info: { at: number; speechMs?: number }) => void;
   /** Finale fix: the mic level, so the browser path drops noise-only turns too. */
   analyser?: AnalyserNode | null;
+  /** Finale F1 (Sarvam): continuous speech needed to start a turn (250 ms at a yes/no question). */
+  startRunMs?: number;
 }
 
 /** A provider failure the chain should act on. */
@@ -218,8 +220,10 @@ export function listenSarvam(stream: MediaStream, analyser: AnalyserNode | null,
   let aborted = false;
   let stopped = false;
   let speechMs = 0;
-  let quietSince = 0;
-  let vad = hallVadInit(SPEECH_RMS, SILENCE_RMS);
+  // Finale F1: a turn starts only on continuous speech; the background is tracked all along; the turn
+  // ends on the caller's own silence, whatever the hall does.
+  let lv = listenVadInit();
+  const vadOpts = { speechRms: SPEECH_RMS, silenceRms: SILENCE_RMS, startRunMs: opts.startRunMs ?? START_RUN_MS, silenceMs };
   let armed = !opts.standby;
   let startAt = Date.now();
   const recStart = Date.now();
@@ -238,29 +242,24 @@ export function listenSarvam(stream: MediaStream, analyser: AnalyserNode | null,
     if (!armed) return;
     if (now - startAt >= MAX_TURN_MS) return stop();
     // Phase 5.3 (I-2): nothing heard for 8 s ends the turn early.
-    if (endForNoSpeech(now - startAt, speechMs >= MIN_SPEECH_MS)) return stop();
+    if (endForNoSpeech(now - startAt, lv.started)) return stop();
     if (!analyser || !buf) return;
     analyser.getFloatTimeDomainData(buf);
     let sum = 0;
     for (const v of buf) sum += v * v;
     const rms = Math.sqrt(sum / buf.length);
-    // Finale fix: the first 300 ms measure the hall; speech must be 2.5 times louder than it.
-    const r = hallVadStep(vad, rms, 50, SPEECH_RMS, SILENCE_RMS);
-    vad = r.state;
-    speechMs = Math.max(speechMs, vad.speechMs);
-    if (r.speech) {
-      quietSince = 0;
-    } else if (r.silent && speechMs >= MIN_SPEECH_MS) {
-      quietSince ||= now;
-      if (now - quietSince >= silenceMs) stop();
-    }
+    const r = listenVadStep(lv, rms, 50, vadOpts);
+    lv = r.state;
+    speechMs = Math.max(speechMs, lv.speechMs);
+    if (r.ended) stop();
   }, 50);
 
   const result = new Promise<Heard>((resolve, reject) => {
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     rec.onstop = async () => {
       endedAt = performance.now();
-      if (aborted || speechMs < MIN_SPEECH_MS) return resolve({ text: "", speechMs, endedAt });
+      // No continuous speech: an empty turn, never sent to speech to text.
+      if (aborted || !lv.started) return resolve({ text: "", speechMs, endedAt });
       opts.onEnd?.({ at: endedAt, speechMs });
       const blob = new Blob(chunks, { type: rec.mimeType || mime || "audio/webm" });
       const form = new FormData();
@@ -288,6 +287,7 @@ export function listenSarvam(stream: MediaStream, analyser: AnalyserNode | null,
       startAt = Date.now();
       // The detector already heard about 250 ms of speech.
       speechMs = Math.max(speechMs, MIN_SPEECH_MS);
+      lv = { ...lv, started: true, speechMs, voiceSum: SPEECH_RMS * 2, voiceN: 1 };
     },
     finish: stop,
     abort: () => {

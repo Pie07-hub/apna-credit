@@ -213,3 +213,102 @@ export function hallVadStep(v: HallVad, rms: number, dtMs: number, speechRms: nu
 
 /** Enough speech above the hall's threshold to be a turn. */
 export const isTurnSpeech = (speechMs: number) => speechMs >= MIN_TURN_SPEECH_MS;
+
+// ---------- Finale F1: hall voices while she listens (Sarvam path) ----------
+
+/** Continuous speech needed to start a turn: 400 ms, or 250 ms at a yes/no question (a short "हाँ"). */
+export const START_RUN_MS = 400;
+export const START_RUN_YES_NO_MS = 250;
+/** Gaps shorter than this inside a run do not break it. */
+export const RUN_GAP_MS = 120;
+/** Speech threshold: max(SPEECH_RMS, 3 × the live background). */
+export const LIVE_NOISE_FACTOR = 3;
+/** Background follows non-speech frames slowly, up or down. */
+export const BG_ALPHA = 0.05;
+/** Once the caller speaks, silence is below 40% of their own average speech level (or the old quiet level). */
+export const CALLER_QUIET_FRACTION = 0.4;
+/** A loud stretch shorter than this after the caller started (a hall spike) does not reset the silence clock. */
+export const LOUD_RESET_MS = 150;
+
+export function startRunMsFor(t: AnswerType | undefined): number {
+  return t === "yes_no" ? START_RUN_YES_NO_MS : START_RUN_MS;
+}
+
+export interface ListenVad {
+  probeMs: number;
+  probeSum: number;
+  probeN: number;
+  bg: number;
+  runMs: number;
+  gapMs: number;
+  started: boolean;
+  /** Speech frames counted once started (the starting run included). */
+  speechMs: number;
+  voiceSum: number;
+  voiceN: number;
+  runSum: number;
+  runN: number;
+  quietMs: number;
+  loudMs: number;
+}
+
+export function listenVadInit(): ListenVad {
+  return { probeMs: 0, probeSum: 0, probeN: 0, bg: 0, runMs: 0, gapMs: 0, started: false, speechMs: 0, voiceSum: 0, voiceN: 0, runSum: 0, runN: 0, quietMs: 0, loudMs: 0 };
+}
+
+/**
+ * One 50 ms frame. Returns the new state; `state.started` once a continuous run of speech was heard,
+ * and `ended` once the caller has been quiet for silenceMs after starting (hall chatter or spikes do not
+ * keep the turn open).
+ */
+export function listenVadStep(
+  v0: ListenVad,
+  rms: number,
+  dtMs: number,
+  o: { speechRms: number; silenceRms: number; startRunMs: number; silenceMs: number },
+): { state: ListenVad; ended: boolean } {
+  const v = { ...v0 };
+  if (v.probeMs < NOISE_PROBE_MS) {
+    v.probeMs += dtMs;
+    v.probeSum += rms;
+    v.probeN++;
+    if (v.probeMs >= NOISE_PROBE_MS) v.bg = v.probeSum / v.probeN;
+    return { state: v, ended: false };
+  }
+  const threshold = Math.max(o.speechRms, LIVE_NOISE_FACTOR * v.bg);
+  const above = rms > threshold;
+  if (!above) v.bg += BG_ALPHA * (rms - v.bg);
+  if (!v.started) {
+    if (above) {
+      v.runMs += dtMs + (v.runMs > 0 ? v.gapMs : 0);
+      v.gapMs = 0;
+      v.runSum += rms;
+      v.runN++;
+      if (v.runMs >= o.startRunMs) {
+        v.started = true;
+        v.speechMs = v.runMs;
+        v.voiceSum = v.runSum;
+        v.voiceN = v.runN;
+      }
+    } else {
+      v.gapMs += dtMs;
+      if (v.gapMs >= RUN_GAP_MS) Object.assign(v, { runMs: 0, gapMs: 0, runSum: 0, runN: 0 });
+    }
+    return { state: v, ended: false };
+  }
+  const quiet = Math.max(o.silenceRms, 1.25 * v.bg, CALLER_QUIET_FRACTION * (v.voiceSum / Math.max(1, v.voiceN)));
+  if (rms >= quiet) {
+    v.loudMs += dtMs;
+    if (above) {
+      v.speechMs += dtMs;
+      v.voiceSum += rms;
+      v.voiceN++;
+    }
+    if (v.loudMs >= LOUD_RESET_MS) v.quietMs = 0;
+    else v.quietMs += dtMs;
+  } else {
+    v.loudMs = 0;
+    v.quietMs += dtMs;
+  }
+  return { state: v, ended: v.quietMs >= o.silenceMs };
+}
