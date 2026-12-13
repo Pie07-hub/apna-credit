@@ -119,7 +119,9 @@ async function fixedLines() {
   const manifestFile = path.join(dir, "manifest.json");
   const src = readFileSync(path.join(ROOT, "lib", "dialogue", "templates.hi.ts"), "utf8");
   // Phase 5.2 A2: the golden answers (Hindi and English) and the no-answer template play instantly too.
-  const texts = cacheTexts([...fixedDisplays(src).map(toSpeech), ...offScriptSpeech()]);
+  // Finale A6: the exact result lines of the Pappu and Cred calls (data/voice-extra.json, kept in step by a test).
+  const extra: string[] = JSON.parse(readFileSync(path.join(ROOT, "data", "voice-extra.json"), "utf8")).speak;
+  const texts = cacheTexts([...fixedDisplays(src).map(toSpeech), ...offScriptSpeech(), ...extra]);
   const fp = voiceFingerprint(sakshi);
   const old: VoiceManifest | null = existsSync(manifestFile) ? JSON.parse(readFileSync(manifestFile, "utf8")) : null;
   const lines: Record<string, string> = {};

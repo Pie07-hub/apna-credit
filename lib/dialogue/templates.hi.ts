@@ -603,6 +603,9 @@ export function confirmDoor1(slots: Slots, amount: number, first = false): Line 
 
 // ---------- results ----------
 
+/** Finale A6: the result's first sentence. Short and in the voice cache, so first audio comes fast. */
+export const RESULT_OPENER = "जी, हिसाब तैयार है।";
+
 /** Demo line 11: what the loan really costs. */
 export function door2Cost(r: Door2Result, speaksAs: G, userName?: string): Line {
   const c = r.cost;
@@ -615,9 +618,10 @@ export function door2Cost(r: Door2Result, speaksAs: G, userName?: string): Line 
   const whoEn = userName ? `${romanName(userName)} ji, you'll` : "You'll";
   const rate = rupees(wholeRate(c.nominalAnnualPct));
   const bank = rupees(roundDerivedTotal(r.benchmark.benchmarkInterest));
+  // Finale A6: a short cached first sentence, so her voice starts at once after "हाँ".
   return line(
-    `${whoHi} ${c.count} ${UNIT_HI[f]} में ${rupees(c.totalRepay)} ${g(speaksAs, "लौटाएँगे", "लौटाएँगी")}, यानी ${rupees(roundDerivedTotal(c.totalInterest))} ब्याज। सुनने में ये ${c.count} ${UNIT_HI[f]} में लगभग ${flatHi} प्रतिशत लगता है, पर साल के हिसाब से ये हर सौ रुपये पे लगभग ${rate} है, क्योंकि आप हर किस्त में पैसा लौटाते जाते हैं, पर ब्याज पूरी रकम का दे रहे हैं। बैंक के सैंपल रेट पर यही लोन लगभग ${bank} ब्याज का होता।`,
-    `${whoEn} repay ${rupees(c.totalRepay)} in ${c.count} ${unitEn(f, c.count)}: ${rupees(roundDerivedTotal(c.totalInterest))} interest. It sounds like ${flatRound}% over ${c.count} ${unitEn(f, c.count)}, but per year it's about ${rate} on every ₹100, because you keep repaying while paying interest on the full amount. At a sample bank rate, the same loan would cost about ${bank}.`,
+    `${RESULT_OPENER} ${whoHi} ${c.count} ${UNIT_HI[f]} में ${rupees(c.totalRepay)} ${g(speaksAs, "लौटाएँगे", "लौटाएँगी")}, यानी ${rupees(roundDerivedTotal(c.totalInterest))} ब्याज। सुनने में ये ${c.count} ${UNIT_HI[f]} में लगभग ${flatHi} प्रतिशत लगता है, पर साल के हिसाब से ये हर सौ रुपये पे लगभग ${rate} है, क्योंकि आप हर किस्त में पैसा लौटाते जाते हैं, पर ब्याज पूरी रकम का दे रहे हैं। बैंक के सैंपल रेट पर यही लोन लगभग ${bank} ब्याज का होता।`,
+    `Your numbers are ready. ${whoEn} repay ${rupees(c.totalRepay)} in ${c.count} ${unitEn(f, c.count)}: ${rupees(roundDerivedTotal(c.totalInterest))} interest. It sounds like ${flatRound}% over ${c.count} ${unitEn(f, c.count)}, but per year it's about ${rate} on every ₹100, because you keep repaying while paying interest on the full amount. At a sample bank rate, the same loan would cost about ${bank}.`,
   );
 }
 
