@@ -73,7 +73,9 @@ function termsIssue(t: TermsLike, slot: SlotKey): Repair | undefined {
  * Slots that already used up their repairs (keypad shown) are not raised again.
  */
 export function implausible(s: Session): Repair | undefined {
-  const done = (slot: SlotKey) => (s.repairs[slot] ?? 0) >= 2;
+  // Finale A3: repayments below the cash received can never be computed, so that check gets one more
+  // ask before the read-back instead of slipping past it to a check after "हाँ".
+  const done = (slot: SlotKey, low?: boolean) => (s.repairs[slot] ?? 0) >= (low ? 3 : 2);
   const issues: (Repair | undefined)[] = [];
   if (s.door === "purana") issues.push(termsIssue(s.slots.loan, "loan.instalment"));
   issues.push(termsIssue(s.slots.offer, "offer.instalment"));
@@ -93,5 +95,15 @@ export function implausible(s: Session): Repair | undefined {
       issues.push({ slot: "loan.instalment", value: l.instalment, frequency: l.frequency });
     }
   }
-  return issues.find((r) => r && !done(r.slot));
+  return issues.find((r) => r && !done(r.slot, r.kind === "low"));
+}
+
+/**
+ * Finale A3: the yearly-cost sanity check, run before the read-back so a single "हाँ" settles it.
+ * True when the terms are complete and cost more than 300% a year or repay more than 4 times the amount.
+ */
+export function tooHighTerms(t: TermsLike): boolean {
+  if (t.principal === undefined || t.instalment === undefined || !t.frequency || t.count === undefined) return false;
+  const c = loanCost({ principal: t.principal, fees: t.fees ?? 0, instalment: t.instalment, frequency: t.frequency, count: t.count });
+  return c.ok && (c.nominalAnnualPct > 300 || c.totalRepay / t.principal > 4);
 }

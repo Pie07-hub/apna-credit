@@ -1,5 +1,7 @@
 "use client";
 
+import { OfflineScreen } from "./ui/ErrorScreen";
+
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { newSession, step } from "@/lib/dialogue";
 import type { Door } from "@/lib/nlu";
@@ -123,6 +125,7 @@ export function AppShell() {
 
   return (
     <div className="flex h-dvh w-full justify-center lg:justify-start">
+      <OfflineScreen />
       {showRail && (
         <aside className="hidden w-[272px] shrink-0 flex-col border-r border-line-2 bg-white px-4 py-[22px] lg:flex">
           <div className="px-2">

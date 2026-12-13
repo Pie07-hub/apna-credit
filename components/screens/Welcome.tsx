@@ -52,7 +52,7 @@ export function Welcome({ onStart, onDemo }: { onStart: () => void; onDemo: () =
       </section>
       <div className="mx-5 mt-2.5 flex items-start gap-2 text-[13px] leading-[1.45] text-ink-2">
         <ShieldIcon className="mt-0.5 size-4 shrink-0 text-primary" strokeWidth={2.2} />
-        <span>आवाज़ सेव नहीं होती। बातचीत में आधार, पैन या OTP और अन्य जानकारी कभी साझा ना करें। आपकी जानकारी 100% सुरक्षित है।</span>
+        <span>आपकी आवाज़ सेव नहीं होती, और हम कभी आधार, पैन या OTP नहीं माँगते।</span>
       </div>
       <div className="mt-auto flex flex-col gap-1.5 px-5 pb-[22px] pt-5">
         <button

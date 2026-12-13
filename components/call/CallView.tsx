@@ -3,7 +3,7 @@
 import { DebugStrip } from "../DebugPanel";
 import { useState } from "react";
 import { sttProvider } from "@/lib/voice/chain";
-import { needsTextBox, showStageMic } from "@/lib/voice/turn";
+import { needsTextBox, pinnedResultCards, showStageMic } from "@/lib/voice/turn";
 import type { SlotKey } from "@/lib/dialogue";
 import { CardView, isVisible } from "../cards/CardView";
 import { BackIcon, MicIcon, SendIcon } from "../Icons";
@@ -86,22 +86,27 @@ export function CallView(p: CallProps) {
     );
   }
 
-  if (turn !== "thinking" && cards.some((c) => RESULT_CARDS.has(c.type))) {
+  // Finale A5: the latest result card stays above the question through the follow-up questions (and while
+  // she thinks, and under the no-voice line), until a new result replaces it.
+  const resultNow = turn !== "thinking" && cards.some((c) => RESULT_CARDS.has(c.type));
+  const pinned = resultNow ? [] : pinnedResultCards(conv.items, !!(conv.session.results?.door1 || conv.session.results?.door2));
+  if (resultNow || pinned.length) {
+    const shown = resultNow ? cards : [...pinned, ...(turn === "thinking" ? [] : cards)];
     return (
       <Stage turn={turn}>
         <MiniHeader turn={turn} since={p.since} onStop={conv.bargeIn} />
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-4 pt-4">
-          {cards.map((c, i) => (
+          {shown.map((c, i) => (
             <CardView key={i} card={c} subtitles={p.subtitles} actions={actionsFor(p, true)} />
           ))}
-          {captions && last && (
+          {captions && last && turn !== "thinking" && (
             <p className={`mx-2.5 text-center leading-snug text-deep ${big ? "text-[24px]" : "text-[17px]"}`}>
               {last.display}
               {p.subtitles && <span className="mt-1 block text-[14px] text-ink-3">{last.en}</span>}
             </p>
           )}
         </div>
-        {last && last.chips.length > 0 && (
+        {last && last.chips.length > 0 && turn !== "thinking" && (
           <div className="shrink-0 px-4 pb-2 pt-1">
             <Chips reply={last} onPick={(t) => conv.send({ type: "text", text: t })} />
           </div>

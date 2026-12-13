@@ -279,15 +279,18 @@ describe("Phase 4.4: last fixes before lock", () => {
   it("the sanity gate stops an absurd yearly cost; a second हाँ gets plain totals, never a loop", () => {
     let s = purana();
     // Every number is plausible on its own, but ₹48,000 back on ₹10,000 is 4.8 times the loan.
-    for (const t of ["दस हज़ार लिए थे", "हर महीने दो हज़ार", "चौबीस महीने", "नहीं"]) s = go(s, t).session;
+    // Finale A3: the check runs before the read-back, so the warning comes with it and one "हाँ" settles it.
+    let last = go(s, "दस हज़ार लिए थे");
+    for (const t of ["हर महीने दो हज़ार", "चौबीस महीने", "नहीं"]) last = go(last.session, t);
+    s = last.session;
     expect(s.ask).toBe("confirm");
-    const r = go(s, "हाँ");
-    expect(r.replies.map((x) => x.display).join(" ")).toContain("ये हिसाब बहुत ज़्यादा आ रहा है। एक बार नंबर पक्का कर लें?");
-    expect(r.session.results?.door2).toBeUndefined();
-    expect(r.replies.map((x) => x.display).join(" ")).not.toMatch(/\d{3,}%/);
+    const warned = last.replies.map((x) => x.display).join(" ");
+    expect(warned).toContain("ये हिसाब बहुत ज़्यादा आ रहा है। एक बार नंबर पक्का कर लें?");
+    expect(s.results?.door2).toBeUndefined();
+    expect(warned).not.toMatch(/\d{3,}%/);
     // Phase 5.2 F1: a second "हाँ" used to ask "क्या बदलना है?" for ever. Now the engine's totals, no
     // yearly percentage, then the closing offer.
-    const again = go(r.session, "हाँ");
+    const again = go(s, "हाँ");
     const said = again.replies.map((x) => x.display).join(" ");
     expect(said).toContain("जी, आपके नंबर से हाथ में ₹10,000 आए और ₹48,000 चुकाने हैं, यानी ₹38,000 ऊपर से, ये बहुत महंगा है।");
     expect(said).not.toMatch(/%/);

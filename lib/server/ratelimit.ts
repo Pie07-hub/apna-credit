@@ -13,8 +13,8 @@ export type LimitedRoute = "stt" | "understand" | "answer" | "tts";
 
 /** Requests a minute per session (Phase 5.2 C). */
 export const SESSION_LIMITS: Record<LimitedRoute, number> = { stt: 60, understand: 60, answer: 30, tts: 240 };
-/** The IP limit is this many times the session limit. */
-export const IP_FACTOR = 10;
+/** The IP limit is this many times the session limit. Finale A4: 40, so a whole hall behind one IP is safe. */
+export const IP_FACTOR = 40;
 /** Requests a minute per IP when a call has no session header. */
 export const LEGACY_LIMITS: Record<LimitedRoute, number> = { stt: 30, understand: 30, answer: 30, tts: 120 };
 /** TTS characters a day per session. */

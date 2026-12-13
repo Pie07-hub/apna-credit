@@ -1,6 +1,6 @@
 "use client";
 
-// Debug view (Phase 5.2 E): ?debug=1 turns it on and remembers it on this device, ?debug=0 turns it off.
+// Debug view (Phase 5.2 E): ?debug=1 turns it on for this page load only (Finale A4: never remembered).
 // It shows per-turn timings and a "Copy transcript" button. Everything stays in this tab's memory:
 // nothing is sent to the server, and the log is gone when the tab closes.
 
@@ -14,14 +14,11 @@ const subs = new Set<() => void>();
 function read(): boolean {
   if (on !== null) return on;
   if (typeof window === "undefined") return false;
+  // Finale A4: for this page load only, never remembered, so it can never show on a judge's phone.
+  on = new URLSearchParams(window.location.search).get("debug") === "1";
   try {
-    const q = new URLSearchParams(window.location.search).get("debug");
-    if (q === "1") localStorage.setItem(KEY, "1");
-    else if (q === "0") localStorage.removeItem(KEY);
-    on = localStorage.getItem(KEY) === "1";
-  } catch {
-    on = new URLSearchParams(window.location.search).get("debug") === "1";
-  }
+    localStorage.removeItem(KEY);
+  } catch {}
   return on;
 }
 

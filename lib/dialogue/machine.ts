@@ -57,7 +57,7 @@ import {
 } from "./answers";
 import { allowedNumbers, digitCheck, numbersIn } from "./digit-check";
 import { productAnswer, SCHEME_TOPICS } from "./products";
-import { asksIfHuman, hasBannedPhrase, implausible, safetyCheck } from "./guardrails";
+import { asksIfHuman, hasBannedPhrase, implausible, safetyCheck, tooHighTerms } from "./guardrails";
 import { isNoiseText } from "./noise";
 import { isQuestionTurn, matchGolden, mostlyEnglish, NO_ANSWER, type Golden, type LiveAnswer } from "./offscript";
 import {
@@ -758,6 +758,12 @@ function advance(c: Ctx, ack?: Line) {
   }
   delete s.repair;
   s.phase = "CONFIRM";
+  // Finale A3: the sanity check runs before the read-back, so one "हाँ" settles it (no second read-back).
+  const terms = s.door === "purana" ? s.slots.loan : s.slots.offer;
+  if (!s.flags.sanityAsked && tooHighTerms(terms)) {
+    s.flags.sanityAsked = true;
+    ack = ack ? cat(ack, T.tooHigh()) : T.tooHigh();
+  }
   next(c, "confirm", ack);
 }
 
@@ -1000,7 +1006,9 @@ function computeDoor2(c: Ctx) {
     paid: l.paid,
   };
   const a = analyseExistingLoan(terms);
+  if (!a.ok && (s.repairs["loan.instalment"] ?? 0) >= 2) return lowGiveUp(c);
   if (!a.ok) {
+    s.repairs["loan.instalment"] = (s.repairs["loan.instalment"] ?? 0) + 1;
     delete l.instalment;
     delete s.confirmedSnapshot;
     s.phase = "REPAIR";
@@ -1256,6 +1264,11 @@ function onDoor(c: Ctx, text: string) {
   const numbers = x.loan.principal ?? x.loan.instalment ?? x.offer.principal ?? x.need.amount;
   if (numbers === undefined && door !== "purana" && asksSchemes(text)) return schemesPath(c);
   if (!door) return missReask(c);
+  // Finale A3: "I want a loan of two lakh": on the new-loan door an amount is the need, not a running loan.
+  if (door === "naya" && x.need.amount === undefined && x.loan.principal !== undefined && x.offer.principal === undefined) {
+    x.need.amount = x.loan.principal;
+    delete x.loan.principal;
+  }
   chooseDoor(s, door);
   absorb(s, x);
   pickPath(c, door);
@@ -1680,10 +1693,24 @@ function onRepairLow(c: Ctx, text: string) {
   return askRepair(c, T.notUnderstood());
 }
 
+/** Finale A3: numbers that repay less than was received, held after two tries: stop honestly, no maths. */
+function lowGiveUp(c: Ctx) {
+  delete c.s.repair;
+  delete c.s.confirmedSnapshot;
+  offerHelp(c, T.lowGiveUp());
+}
+
 function onRepair(c: Ctx, text: string) {
   const s = c.s;
   const r = s.repair!;
   if (r.kind === "low" && !isYes(text)) return onRepairLow(c, text);
+  if (isYes(text) && r.kind === "low") {
+    // Finale A3: "हाँ" to "क्या गलत है?" is no answer, and those numbers cannot be computed. Never ask the
+    // same thing again: first the instalment on the keypad, then an honest stop.
+    if ((s.repairs[r.slot] ?? 0) >= 2) return lowGiveUp(c);
+    s.repairs[r.slot] = 2;
+    return askRepair(c);
+  }
   if (isYes(text)) {
     // "Haan, do hazaar hi" keeps the number; it will not be raised again.
     s.repairs[r.slot] = 2;
@@ -2507,7 +2534,8 @@ export function step(prev: Session, input: Input): StepResult {
     case "keypad":
       s.history.push({ who: "user", display: String(input.value) });
       setSlot(s, input.slot, input.value);
-      s.repairs[input.slot] = 2;
+      // Never lower the count: the low-repayment check allows one more ask, and a keypad answer must not reopen it.
+      s.repairs[input.slot] = Math.max(2, s.repairs[input.slot] ?? 0);
       delete s.repair;
       if (s.slots.existingDraft?.instalment !== undefined) absorb(s, extractSlots(""));
       advance(c);

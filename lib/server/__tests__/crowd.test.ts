@@ -56,12 +56,12 @@ describe("C: per-session limits on one shared IP", () => {
     expect((await POST(und(sid(2)))).status).toBe(200);
   });
 
-  it("the IP cap is 10x the session limit", async () => {
+  it("the IP cap is 40x the session limit (Finale A4: a whole hall on one IP)", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ choices: [{ message: { content: '{"amount": 20000}' } }] })));
     const { POST } = await import("@/app/api/understand/route");
     let ok = 0;
-    for (let s = 0; s < 11; s++) for (let i = 0; i < 60; i++) if ((await POST(und(sid(s)))).status === 200) ok++;
-    expect(ok).toBe(600);
+    for (let s = 0; s < 41; s++) for (let i = 0; i < 60; i++) if ((await POST(und(sid(s)))).status === 200) ok++;
+    expect(ok).toBe(2400);
   });
 
   it("calls without the header keep the old 30 a minute per IP", async () => {
@@ -108,7 +108,7 @@ describe("C: per-session limits on one shared IP", () => {
   it("/api/health shows the limits", async () => {
     const h = await (await (await import("@/app/api/health/route")).GET()).json();
     expect(h.limits.perSession).toEqual({ stt: 60, understand: 60, answer: 30, tts: 240, ttsCharsPerDay: 20_000 });
-    expect(h.limits.perIpWithSession.stt).toBe(600);
+    expect(h.limits.perIpWithSession.stt).toBe(2400);
     expect(h.limits.perIpWithoutSession.understand).toBe(30);
   });
 });

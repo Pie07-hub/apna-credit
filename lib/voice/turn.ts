@@ -141,3 +141,19 @@ export function voiceErrorKind(stage: "stt" | "tts", reason: string): VoiceError
 export function needsTextBox(inputMode: "voice" | "text", textAssist: boolean): boolean {
   return inputMode === "text" || textAssist;
 }
+
+// ---------- Finale A5: the result card stays on screen ----------
+
+const PIN_TYPES = new Set(["cost", "offer", "afford", "options"]);
+/**
+ * The result cards to keep above the question: those of the latest reply that had any, while a result
+ * stands. A newer result replaces them; a reopened read-back (no result) clears them.
+ */
+export function pinnedResultCards<C extends { type: string }>(items: { who: string; reply?: { cards: C[] } }[], hasResult: boolean): C[] {
+  if (!hasResult) return [];
+  for (let i = items.length - 1; i >= 0; i--) {
+    const cards = items[i].reply?.cards.filter((c) => PIN_TYPES.has(c.type)) ?? [];
+    if (cards.length) return cards;
+  }
+  return [];
+}

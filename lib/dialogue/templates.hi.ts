@@ -395,6 +395,12 @@ export const T = {
       `जी, आपके नंबर से हाथ में ${rupees(Math.round(inHand))} आए और ${rupees(Math.round(repay))} चुकाने हैं, यानी ${rupees(Math.round(extra))} ऊपर से, ये बहुत महंगा है।`,
       `With your numbers you got ${rupees(Math.round(inHand))} in hand and repay ${rupees(Math.round(repay))}, so ${rupees(Math.round(extra))} extra, which is very expensive.`,
     ),
+  /** Finale A3: repayments below the money received, after two tries. No maths, no loop. */
+  lowGiveUp: () =>
+    line(
+      "इन नंबरों से हिसाब नहीं बनता, क्योंकि लौटाने की रकम मिली रकम से कम है। सही नंबर मिलें तो फिर से पूछिए।",
+      "These numbers don't add up, because the repayments come to less than the money received. Ask again when you have the right numbers.",
+    ),
   tooHigh: () => line("ये हिसाब बहुत ज़्यादा आ रहा है। एक बार नंबर पक्का कर लें?", "This works out very high. Shall we check the numbers once?"),
   /** Phase 4.4: a bare number at the read-back that matches a slot. */
   numberOk: (what: string, whatEn: string) => line(`जी, ${what}, सही। बाकी सब ठीक है?`, `Yes, ${whatEn}, right. Is the rest correct?`),

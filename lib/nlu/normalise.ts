@@ -93,10 +93,14 @@ export function tokenize(text: string): Token[] {
   let s = asciiDigits(text);
   s = s.replace(/(\d),(?=\d)/g, "$1"); // 20,000 -> 20000 (also 1,50,000)
   s = s.replace(/₹/g, " ₹ ");
+  // Finale A3: "5L" / "5 L" is 5 lakh; "zero" / "शून्य" is 0 (a fee of nothing).
+  s = s.replace(/(\d)\s?[lL](?![a-zA-Z])/g, "$1 lakh");
+  s = s.replace(/(?<![\p{L}\p{M}])(zero|shunya|shoonya|शून्य|ज़ीरो|जीरो)(?![\p{L}\p{M}])/giu, " 0 ");
   s = s.replace(/%/g, " pratishat ");
   s = s.replace(/(\d)\.(\d)/g, "$1\u0000$2"); // protect decimals
   s = s.replace(/[।|,.!?;:]+/g, " \u0001 "); // sentence breaks, kept as a flag on the previous token
-  s = s.replace(/["“”‘’'()\[\]{}\/\\—–-]+/g, " ");
+  // A minus sign is never a negative amount: "-20000" is 20000.
+  s = s.replace(/["“”‘’'()\[\]{}\/\\—–\u2212-]+/g, " ");
   s = s.replace(/\u0000/g, ".");
   // "220roz" or "rs220" style joins
   s = s.replace(/(\d)([a-zA-Zऀ-ॿ]{2,})/g, (m, d: string, w: string) => (/^k$/i.test(w) ? m : `${d} ${w}`));
