@@ -71,8 +71,11 @@ export function autoListen(s: { handsFree: boolean; muted: boolean; stage: boole
 
 /** In stage mode the mic opens this long after her audio ends, so the hall speaker's tail is not heard. */
 export const STAGE_LISTEN_DELAY_MS = 300;
+/** Finale fix: the mic opens only this long after her last audio ends, in every mode. */
+export const MIC_REOPEN_MS = 400;
 export function listenDelayMs(stage: boolean): number {
-  return stage ? STAGE_LISTEN_DELAY_MS : 0;
+  void stage; // the same gap in stage mode and on a phone
+  return MIC_REOPEN_MS;
 }
 
 /** The big "बोलने के लिए दबाइए" button: only in stage mode with tap-to-talk (?ptt=1). */
@@ -82,7 +85,15 @@ export function showStageMic(s: { stage: boolean; ptt: boolean; voiceInput: bool
 
 /** Voice barge-in while she speaks. Off in stage mode (a tap still interrupts) and when BARGE_IN=false. */
 export function voiceBargeIn(s: { stage: boolean; bargeIn: boolean | undefined; voiceInput: boolean; muted: boolean }): boolean {
-  return !s.stage && s.bargeIn !== false && s.voiceInput && !s.muted;
+  // Finale fix (Payash's rule): while Sakshi speaks the mic takes no input at all, whatever BARGE_IN says.
+  // Only a tap on "बोलना रोकें" or the sphere interrupts her.
+  void s;
+  return false;
+}
+
+/** Finale fix: no capture, standby recording, late-merge tail or STT while she speaks (greeting, replies, fillers). */
+export function micListensWhileSpeaking(): boolean {
+  return false;
 }
 
 // ---------- Phase 5.3 (I-2): a silent mic must never look like a frozen app ----------
@@ -157,3 +168,48 @@ export function pinnedResultCards<C extends { type: string }>(items: { who: stri
   }
   return [];
 }
+
+// ---------- Finale fix: hall noise after she stops ----------
+
+/** The first 300 ms after the mic opens measure the background level. */
+export const NOISE_PROBE_MS = 300;
+/** Speech must be this many times louder than the background. */
+export const NOISE_FACTOR = 2.5;
+/** At least this much speech above the threshold before it counts as a turn. */
+export const MIN_TURN_SPEECH_MS = 300;
+
+export interface HallVad {
+  probeMs: number;
+  noiseSum: number;
+  noiseN: number;
+  /** Speech threshold once the probe is over. */
+  threshold: number;
+  /** Silence threshold once the probe is over. */
+  quiet: number;
+  speechMs: number;
+}
+
+export function hallVadInit(speechRms: number, silenceRms: number): HallVad {
+  return { probeMs: 0, noiseSum: 0, noiseN: 0, threshold: speechRms, quiet: silenceRms, speechMs: 0 };
+}
+
+/**
+ * One detector frame. During the probe nothing counts as speech; after it the threshold is
+ * max(SPEECH_RMS, 2.5 × background) and silence is anything under max(SILENCE_RMS, 1.25 × background).
+ */
+export function hallVadStep(v: HallVad, rms: number, dtMs: number, speechRms: number, silenceRms: number): { state: HallVad; speech: boolean; silent: boolean } {
+  if (v.probeMs < NOISE_PROBE_MS) {
+    const n = { ...v, probeMs: v.probeMs + dtMs, noiseSum: v.noiseSum + rms, noiseN: v.noiseN + 1 };
+    if (n.probeMs >= NOISE_PROBE_MS) {
+      const bg = n.noiseSum / n.noiseN;
+      n.threshold = Math.max(speechRms, NOISE_FACTOR * bg);
+      n.quiet = Math.max(silenceRms, 1.25 * bg);
+    }
+    return { state: n, speech: false, silent: false };
+  }
+  const speech = rms > v.threshold;
+  return { state: speech ? { ...v, speechMs: v.speechMs + dtMs } : v, speech, silent: rms < v.quiet };
+}
+
+/** Enough speech above the hall's threshold to be a turn. */
+export const isTurnSpeech = (speechMs: number) => speechMs >= MIN_TURN_SPEECH_MS;

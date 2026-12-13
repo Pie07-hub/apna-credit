@@ -6,12 +6,13 @@ import { afterEmptyTurn, autoListen, endForNoSpeech, listenDelayMs, NO_SPEECH_MS
 import { cachePlan, cacheTexts, NO_VOICE_LINE } from "@/lib/voice/voice-cache";
 
 describe("stage mode", () => {
-  it("stage: the mic opens by itself, 300 ms after her audio, and voice barge-in stays off", () => {
+  it("stage: the mic opens by itself, 400 ms after her audio, and voice barge-in stays off", () => {
     expect(autoListen({ handsFree: true, muted: false, stage: true })).toBe(true);
     expect(voiceBargeIn({ stage: true, bargeIn: true, voiceInput: true, muted: false })).toBe(false);
-    expect(listenDelayMs(true)).toBe(STAGE_LISTEN_DELAY_MS);
+    // Finale fix: 400 ms after her audio in every mode (was 300 ms in stage, 0 on a phone).
     expect(STAGE_LISTEN_DELAY_MS).toBe(300);
-    expect(listenDelayMs(false)).toBe(0);
+    expect(listenDelayMs(true)).toBe(400);
+    expect(listenDelayMs(false)).toBe(400);
   });
   it("no big tap button in stage mode without ptt", () => {
     expect(showStageMic({ stage: true, ptt: false, voiceInput: true, speaking: false })).toBe(false);

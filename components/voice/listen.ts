@@ -9,7 +9,7 @@
 import { apiFetch } from "@/components/net/session";
 import { endsOpen } from "@/lib/dialogue/answers";
 import { isDegrading, PROVIDER_TIMEOUT_MS } from "@/lib/voice/chain";
-import { endForNoSpeech } from "@/lib/voice/turn";
+import { endForNoSpeech, hallVadInit, hallVadStep, isTurnSpeech, MIN_TURN_SPEECH_MS } from "@/lib/voice/turn";
 import { speechRecognitionCtor } from "./capabilities";
 
 /** Default silence wait when the caller gives none (no question pending). See silenceMsFor. */
@@ -35,6 +35,8 @@ export interface ListenOpts {
   silenceMs?: number;
   /** Called once when the turn ends, before transcription: starts the filler clock (A3). */
   onEnd?: (info: { at: number; speechMs?: number }) => void;
+  /** Finale fix: the mic level, so the browser path drops noise-only turns too. */
+  analyser?: AnalyserNode | null;
 }
 
 /** A provider failure the chain should act on. */
@@ -73,6 +75,10 @@ export function listenBrowser(onInterim: (t: string) => void, opts: ListenOpts =
   const deadline = Date.now() + MAX_TURN_MS;
   const turnStart = Date.now();
   let rec: ReturnType<typeof make> | null = null;
+  // Finale fix: with the mic level, a turn needs 300 ms of speech above the hall's background.
+  const an = opts.analyser ?? null;
+  const lvl = an ? new Float32Array(an.fftSize) : null;
+  let vad = hallVadInit(SPEECH_RMS, SILENCE_RMS);
   let resolve!: (h: Heard) => void;
   let reject!: (e: Error) => void;
   const result = new Promise<Heard>((res, rej) => {
@@ -88,8 +94,10 @@ export function listenBrowser(onInterim: (t: string) => void, opts: ListenOpts =
       rec?.abort();
     } catch {}
     const endedAt = performance.now();
-    if (!aborted) opts.onEnd?.({ at: endedAt });
-    resolve({ text: aborted ? "" : `${finalText} ${interim}`.replace(/\s+/g, " ").trim(), endWaitMs: usedWait, endedAt });
+    const speechMs = an ? vad.speechMs : undefined;
+    const noise = speechMs !== undefined && !isTurnSpeech(speechMs);
+    if (!aborted && !noise) opts.onEnd?.({ at: endedAt, speechMs });
+    resolve({ text: aborted || noise ? "" : `${finalText} ${interim}`.replace(/\s+/g, " ").trim(), endWaitMs: usedWait, endedAt, speechMs });
   };
 
   function make() {
@@ -144,6 +152,12 @@ export function listenBrowser(onInterim: (t: string) => void, opts: ListenOpts =
 
   const tick = setInterval(() => {
     if (done) return;
+    if (an && lvl) {
+      an.getFloatTimeDomainData(lvl);
+      let sum = 0;
+      for (const v of lvl) sum += v * v;
+      vad = hallVadStep(vad, Math.sqrt(sum / lvl.length), 100, SPEECH_RMS, SILENCE_RMS).state;
+    }
     const wait = endsOpen(`${finalText} ${interim}`) ? OPEN_SILENCE_MS : silenceMs;
     usedWait = wait;
     // Phase 5.3 (I-2): nothing heard for 8 s ends the turn early.
@@ -171,7 +185,8 @@ export function listenBrowser(onInterim: (t: string) => void, opts: ListenOpts =
 
 const SPEECH_RMS = 0.03;
 const SILENCE_RMS = 0.015;
-const MIN_SPEECH_MS = 150;
+/** Finale fix: 300 ms of speech above the hall's threshold before a recording is a turn. */
+const MIN_SPEECH_MS = MIN_TURN_SPEECH_MS;
 
 /** Safari and every iPhone browser (all WebKit): their native recorder is AAC in MP4, which Sarvam accepts. */
 const isWebKit = () => typeof navigator !== "undefined" && /Apple/.test(navigator.vendor) && !/CriOS|Chrome|Chromium/.test(navigator.userAgent);
@@ -204,6 +219,7 @@ export function listenSarvam(stream: MediaStream, analyser: AnalyserNode | null,
   let stopped = false;
   let speechMs = 0;
   let quietSince = 0;
+  let vad = hallVadInit(SPEECH_RMS, SILENCE_RMS);
   let armed = !opts.standby;
   let startAt = Date.now();
   const recStart = Date.now();
@@ -228,10 +244,13 @@ export function listenSarvam(stream: MediaStream, analyser: AnalyserNode | null,
     let sum = 0;
     for (const v of buf) sum += v * v;
     const rms = Math.sqrt(sum / buf.length);
-    if (rms > SPEECH_RMS) {
-      speechMs += 50;
+    // Finale fix: the first 300 ms measure the hall; speech must be 2.5 times louder than it.
+    const r = hallVadStep(vad, rms, 50, SPEECH_RMS, SILENCE_RMS);
+    vad = r.state;
+    speechMs = Math.max(speechMs, vad.speechMs);
+    if (r.speech) {
       quietSince = 0;
-    } else if (rms < SILENCE_RMS && speechMs >= MIN_SPEECH_MS) {
+    } else if (r.silent && speechMs >= MIN_SPEECH_MS) {
       quietSince ||= now;
       if (now - quietSince >= silenceMs) stop();
     }

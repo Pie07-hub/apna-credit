@@ -12,6 +12,7 @@ import { canonicalText, isLlmAsk, llmOverrides, validateUnderstood, wantsSecondO
 import { rmsOf, vadInit, vadStep } from "@/lib/voice/vad";
 import {
   afterEmptyTurn,
+  micListensWhileSpeaking,
   autoListen,
   canLateMerge,
   FILLER_AFTER_MS,
@@ -310,8 +311,8 @@ export function useConversation() {
     // Phase 5.3 0: stage mode listens by itself too, 300 ms after her audio ends so the hall speaker's tail
     // is not heard. With ?ptt=1 the big button says "बोलने के लिए दबाइए" instead.
     if (autoListen({ handsFree: handsFree.current, muted: mutedRef.current, stage: stage.current, ptt: ptt.current })) {
+      // Finale fix: 400 ms after her last audio ends, in every mode; nothing captured before then is kept.
       const wait = listenDelayMs(stage.current);
-      if (!wait) return listenFn.current();
       const my = token.current;
       setTurn("idle");
       setTimeout(() => {
@@ -337,7 +338,8 @@ export function useConversation() {
       stopTail();
       setTurn("speaking");
       setAnalyser(st.provider === "elevenlabs" ? playbackAnalyser() : null);
-      if (!greeting) startWatch(my);
+      // Finale fix: no barge-in watch while she speaks; only a tap interrupts her.
+      if (micListensWhileSpeaking()) startWatch(my);
       if (greeting) return;
       const now = performance.now();
       const lastSpeech = t.endedAt !== undefined ? t.endedAt - (t.endWaitMs ?? 0) : t0;
@@ -596,13 +598,14 @@ export function useConversation() {
       vt.speechMs = speechMs;
       vturn.current = vt;
       scheduleFiller(vt, at);
-      startTail(vt);
+      // Finale fix: no late-merge tail; the mic stays shut until 400 ms after her reply ends.
+      if (micListensWhileSpeaking()) startTail(vt);
     };
     const cap =
       existing ??
       (prov === "sarvam"
         ? listenSarvam(m.stream, m.analyser, { silenceMs, onEnd })
-        : listenBrowser((x) => my === token.current && setInterim(safeCaption(x)), { silenceMs, onEnd }));
+        : listenBrowser((x) => my === token.current && setInterim(safeCaption(x)), { silenceMs, onEnd, analyser: m.analyser }));
     capture.current = cap;
     try {
       const heard = await cap.result;
