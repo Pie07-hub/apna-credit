@@ -1,4 +1,4 @@
-import { shareNewLoan, type Card } from "@/lib/dialogue";
+import { shareDocs, shareNewLoan, type Card } from "@/lib/dialogue";
 import { ShareButton } from "./ShareButton";
 import { VerdictBadge } from "./Verdict";
 import { getOption, type OptionId } from "@/lib/recommend";
@@ -119,6 +119,30 @@ export function Options({ card, subtitles }: { card: OptionsCard; subtitles: boo
           </div>
         )}
       </section>
+
+      {/* Finale B2: the papers to keep ready for the top option, as a card the user can share. */}
+      {top && top.record.docs.length > 0 && (
+        <section aria-labelledby="docs-title" className="animate-rise shadow-soft rounded-[22px] border border-line bg-surface px-4 py-3.5" data-testid="docs-card">
+          <h3 id="docs-title" className="m-0 text-[17px] font-bold">
+            कागज़ तैयार रखिए
+            {subtitles && <span className="ml-1.5 text-[13px] font-normal text-ink-3">Keep these papers ready</span>}
+          </h3>
+          <ul className="mt-2 space-y-1.5 text-[16px]">
+            {top.record.docs.map((d, i) => (
+              <li key={d} className="flex gap-2">
+                <span aria-hidden className="text-safe">✓</span>
+                <span>
+                  {d}
+                  {subtitles && top.record.docs_en?.[i] && <span className="block text-[12px] text-ink-3">{top.record.docs_en[i]}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-2.5">
+            <ShareButton text={shareDocs(rank)!} subtitles={subtitles} />
+          </div>
+        </section>
+      )}
 
       {offerSaving && offerSaving.saving > 0 && (
         <div className="animate-rise flex items-center gap-2.5 rounded-2xl bg-accent-soft px-3.5 py-3">

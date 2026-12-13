@@ -1,6 +1,6 @@
 // Phase 5.2 D: the WhatsApp share texts.
 import { describe, expect, it } from "vitest";
-import { newSession, shareNewLoan, shareOldLoan, step, waLink, type Session } from "@/lib/dialogue";
+import { newSession, shareDocs, shareNewLoan, shareOldLoan, step, verdictLine, waLink, type Session } from "@/lib/dialogue";
 
 function call(lines: string[], door: "naya" | "purana"): Session {
   let s = step(newSession(), { type: "start", consented: true, door }).session;
@@ -15,7 +15,7 @@ describe("D: WhatsApp share", () => {
   it("old loan: the promised text, with no name and no amount", () => {
     const t = shareOldLoan(call(PAPPU, "purana").results!.door2!);
     expect(t).toBe(
-      "मेरा लोन असल में साल का लगभग ₹70 हर ₹100 पड़ रहा था, सुनने में 100 दिन में 10% लगता था। आप भी अपने लोन का असली खर्च जानिए, बिना कागज़: https://apna-credit.vercel.app",
+      "फ़ैसला: महँगा है।\nमेरा लोन असल में साल का लगभग ₹70 हर ₹100 पड़ रहा था, सुनने में 100 दिन में 10% लगता था। आप भी अपने लोन का असली खर्च जानिए, बिना कागज़: https://apna-credit.vercel.app",
     );
     for (const no of ["पप्पू", "Pappu", "20,000", "220", "8,360"]) expect(t).not.toContain(no);
   });
@@ -24,7 +24,7 @@ describe("D: WhatsApp share", () => {
     const d1 = call(OFFER, "naya").results!.door1!;
     const t = shareNewLoan(d1.rank)!;
     expect(t).toBe(
-      "मुझे मिला लोन ऑफ़र असल में साल का लगभग ₹85 हर ₹100 पड़ रहा था, जबकि मुद्रा शिशु लोन लगभग ₹12 में मिल सकता है, यानी हर ₹100 पर साल का लगभग ₹73 कम। आप भी अपने लोन का असली खर्च जानिए, बिना कागज़: https://apna-credit.vercel.app",
+      "फ़ैसला: महँगा है।\nमुझे मिला लोन ऑफ़र असल में साल का लगभग ₹85 हर ₹100 पड़ रहा था, जबकि मुद्रा शिशु लोन लगभग ₹12 में मिल सकता है, यानी हर ₹100 पर साल का लगभग ₹73 कम। आप भी अपने लोन का असली खर्च जानिए, बिना कागज़: https://apna-credit.vercel.app",
     );
     for (const no of ["30,000", "6,000", "1,500", "6,440", "ऐप"]) expect(t).not.toContain(no);
   });
@@ -35,10 +35,25 @@ describe("D: WhatsApp share", () => {
     if (!rank) return; // the flow may ask more first; the offer case above covers the wiring
     const t = shareNewLoan(rank)!;
     expect(t).toContain("सबसे सस्ता रास्ता");
+    expect(t.startsWith("फ़ैसला: ठीक है।\n")).toBe(true);
     expect(t).not.toContain("50,000");
   });
 
   it("wa.me link encodes the text", () => {
     expect(waLink("हाँ & ₹70")).toBe(`https://wa.me/?text=${encodeURIComponent("हाँ & ₹70")}`);
+  });
+
+  it("B2: a fair loan says 'ठीक है'", () => {
+    expect(verdictLine(false)).toBe("फ़ैसला: ठीक है।");
+    expect(verdictLine(true)).toBe("फ़ैसला: महँगा है।");
+  });
+
+  it("B2: the papers list for the top option, shareable, with no amounts", () => {
+    const d1 = call(OFFER, "naya").results!.door1!;
+    const t = shareDocs(d1.rank)!;
+    expect(t).toBe(
+      "मुद्रा शिशु लोन के लिए कागज़ तैयार रखिए:\n• आधार कार्ड\n• पैन कार्ड\n• बैंक पासबुक\n• दुकान का कोई सबूत, जैसे उद्यम रजिस्ट्रेशन\nअपने बैंक की ब्रांच में पूछिए। आप भी अपने लोन का असली खर्च जानिए, बिना कागज़: https://apna-credit.vercel.app",
+    );
+    for (const no of ["30,000", "6,000", "1,500"]) expect(t).not.toContain(no);
   });
 });
