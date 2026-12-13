@@ -47,6 +47,8 @@ import {
   isBareAck,
   isDone,
   isGoodbyeOnly,
+  isClearGoodbye,
+  parseRating,
   isSkip,
   parseAssets,
   parseHistory,
@@ -232,6 +234,7 @@ function askLine(s: Session, a: Ask): Line {
     case "openOffer": return T.whatAbout();
     case "resume": return T.redFlagResume();
     case "save": return T.askSave();
+    case "feedback": return T.askFeedback();
     case "which": return s.loose !== undefined ? T.whichNumber(s.loose) : T.notUnderstood();
     case "check": return s.unsure?.prev !== undefined ? T.conflict(s.unsure.prev, s.unsure.heard) : s.unsure ? T.checkHeard(s.unsure.heard, COUNT_SLOTS.has(s.unsure.slot)) : T.notUnderstood();
   }
@@ -977,10 +980,30 @@ function farewell(c: Ctx) {
     s.phase = "CLOSE";
     return say(c, T.askSave(), { ask: "save", chips: ["हाँ, सेव करें", "नहीं"] });
   }
+  // Finale F2: one rating question before goodbye, once per call.
+  if (!s.flags.feedbackAsked && !s.demo) {
+    s.flags.feedbackAsked = true;
+    s.phase = "CLOSE";
+    c.allow = [...(c.allow ?? []), 1, 5];
+    return say(c, T.askFeedback(), { ask: "feedback", chips: FEEDBACK_CHIPS });
+  }
   c.s.phase = "CLOSE";
   delete c.s.ask;
   say(c, T.goodbye());
   c.out[c.out.length - 1].endCall = true;
+}
+
+const FEEDBACK_CHIPS = ["1", "2", "3", "4", "5", "छोड़िए"];
+
+/** Finale F2: a rating gets a thank-you, then goodbye. Skip, silence or anything else: goodbye. No re-ask. */
+function onFeedback(c: Ctx, text: string) {
+  delete c.s.ask;
+  const n = parseRating(text);
+  if (n !== undefined) {
+    say(c, T.feedbackThanks());
+    c.out[c.out.length - 1].feedback = n;
+  }
+  farewell(c);
 }
 
 // ---------- compute (engine only) ----------
@@ -2103,6 +2126,9 @@ function onText(c: Ctx, raw: string, shown?: string, answer?: LiveAnswer | "fall
     s.english = true;
     s.subtitles = true;
   }
+  // Finale F2: the rating answer, and a clear goodbye at any question.
+  if (s.ask === "feedback") return onFeedback(c, text);
+  if (s.ask !== "save" && isClearGoodbye(text)) return farewell(c);
   // Phase 5.2 A3: the browser's second step for an off-script turn, with the checked live answer or the template.
   if (answer !== undefined && s.phase !== "HOME") return offScriptAnswer(c, answer === "fallback" ? undefined : answer);
   const d1 = s.results?.door1;

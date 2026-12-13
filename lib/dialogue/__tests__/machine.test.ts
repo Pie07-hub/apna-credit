@@ -128,7 +128,10 @@ describe("M2: Door 2 only, typed", () => {
     const ask = say(say(session, "abhi nahi").session, "nahi");
     expect(ask.replies[0].display).toBe("ये हिसाब इसी phone पर सेव कर दूँ, ताकि बाद में देख सकें?");
     expect(ask.session.ask).toBe("save");
-    const r = say(ask.session, "nahi");
+    // Finale F2: the rating question comes before goodbye.
+    const rate = say(ask.session, "nahi");
+    expect(rate.session.ask).toBe("feedback");
+    const r = say(rate.session, "छोड़िए");
     expect(r.session.phase).toBe("CLOSE");
     expect(r.replies[0].display).toBe("धन्यवाद! अगली बार loan लेने से पहले एक बार पूछ लीजिएगा। अपना ख़्याल रखिए।");
     expect(r.replies[0].save).toBeUndefined();

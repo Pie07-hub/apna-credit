@@ -246,18 +246,23 @@ describe("C7: saving a result on the phone", () => {
     // Numbers and names only: no transcript, no history.
     expect(JSON.stringify(saved)).not.toContain("पप्पू भाई से");
     expect(Object.keys(saved).sort()).toEqual(expect.arrayContaining(["door", "per100Year"]));
-    expect(yes.replies.at(-1)!.endCall).toBe(true);
+    // Finale F2: the rating question comes before goodbye.
+    expect(yes.session.ask).toBe("feedback");
+    expect(go(yes.session, "छोड़िए").replies.at(-1)!.endCall).toBe(true);
   });
 
   it("no saves nothing and says goodbye", () => {
     const ask = go(door2(), "बस, धन्यवाद");
     const no = go(ask.session, "नहीं");
     expect(no.replies.some((r) => r.save)).toBe(false);
-    expect(no.replies[0].endCall).toBe(true);
+    expect(no.session.ask).toBe("feedback");
+    expect(go(no.session, "छोड़िए").replies[0].endCall).toBe(true);
   });
 
   it("a call with no result just says goodbye", () => {
-    const r = go(go(atDoor(), "नया लोन").session, "बस, धन्यवाद");
+    const rate = go(go(atDoor(), "नया लोन").session, "बस, धन्यवाद");
+    expect(rate.session.ask).toBe("feedback");
+    const r = go(rate.session, "छोड़िए");
     expect(r.replies[0].endCall).toBe(true);
   });
 });

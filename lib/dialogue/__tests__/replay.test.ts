@@ -96,7 +96,10 @@ describe("A4: after the verdict", () => {
     for (const t of ["बस, धन्यवाद", "इतना ही", "नहीं"]) {
       const ask = step(verdict().session, { type: "text", text: t });
       expect(ask.replies[0].display, t).toBe("ये हिसाब इसी phone पर सेव कर दूँ, ताकि बाद में देख सकें?");
-      const r = step(ask.session, { type: "text", text: "नहीं" });
+      // Finale F2: the rating question comes before goodbye.
+      const rate = step(ask.session, { type: "text", text: "नहीं" });
+      expect(rate.session.ask, t).toBe("feedback");
+      const r = step(rate.session, { type: "text", text: "छोड़िए" });
       expect(r.replies[0].display, t).toBe("धन्यवाद! अगली बार loan लेने से पहले एक बार पूछ लीजिएगा। अपना ख़्याल रखिए।");
       expect(r.replies[0].endCall).toBe(true);
       expect(r.session.ask).toBeUndefined();

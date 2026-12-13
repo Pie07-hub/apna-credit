@@ -119,6 +119,37 @@ export function isGoodbyeOnly(text: string): boolean {
   return words.length > 0 && words.every((w) => ok.includes(w)) && words.some((w) => core.includes(w));
 }
 
+// ---------- Finale F2: clear goodbyes at any question ----------
+
+const BYE_OK = new Set(["और", "कुछ", "नहीं", "नही", "पूछना", "है", "बस", "इतना", "ही", "धन्यवाद", "शुक्रिया", "जी", "अब", "मुझे",
+  "aur", "kuch", "nahi", "nahin", "puchna", "poochna", "hai", "bas", "itna", "hi", "dhanyavad", "dhanyawad", "shukriya", "ji", "ab",
+  "thank", "thanks", "you", "that", "thats", "s", "is", "all", "nothing", "else", "ok", "okay", "bye"]);
+const BYE_CORE = [
+  /(^| )(और|aur) (कुछ|kuch) (नहीं|नही|nahi|nahin)( |$)/, /(^| )(कुछ|kuch) (नहीं|नही|nahi|nahin) (पूछना|puchna|poochna)( |$)/,
+  /(^| )(बस|bas) (इतना|itna) (ही|hi)( |$)/, /(^| )(बस|bas) (धन्यवाद|शुक्रिया|dhanyavad|dhanyawad|shukriya)( |$)/,
+  /^(जी |ji )?(धन्यवाद|शुक्रिया|dhanyavad|dhanyawad|shukriya)( जी| ji)?$/, /(^| )thank(s| you)( |$)/, /(^| )thats all( |$)/, /(^| )nothing else( |$)/,
+];
+
+/** "और कुछ नहीं पूछना, धन्यवाद", "thank you", "that's all": only goodbye words, with a clear goodbye phrase. "हाँ, धन्यवाद" is not one. */
+export function isClearGoodbye(text: string): boolean {
+  const t = text.toLowerCase().replace(/[’']/g, "").replace(/[^\p{L}\p{M}\s]/gu, " ").replace(/\s+/g, " ").trim();
+  if (!t) return false;
+  const words = t.split(" ");
+  return words.every((w) => BYE_OK.has(w)) && BYE_CORE.some((r) => r.test(t));
+}
+
+const RATING: Record<string, number> = {
+  "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, एक: 1, दो: 2, तीन: 3, चार: 4, पाँच: 5, पांच: 5, पाच: 5,
+  ek: 1, do: 2, teen: 3, tin: 3, char: 4, chaar: 4, paanch: 5, panch: 5, one: 1, two: 2, three: 3, four: 4, five: 5,
+};
+
+/** Finale F2: a 1 to 5 rating ("4", "चार", "five", "5 नंबर"), or undefined. */
+export function parseRating(text: string): number | undefined {
+  const words = text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+  const hits = words.map((w) => RATING[w]).filter((n): n is number => n !== undefined);
+  return hits.length === 1 && !/\d{2,}|[06-9]/.test(text) ? hits[0] : undefined;
+}
+
 // ---------- Phase 4.1: natural answers ----------
 
 const NO_PHRASES = [

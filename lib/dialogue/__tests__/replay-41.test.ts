@@ -170,7 +170,6 @@ describe("A2.3 small talk and guardrails", () => {
   const mid = () => profile();
   it.each([
     ["नमस्ते", "नमस्ते जी!"],
-    ["धन्यवाद", "जी, आपका स्वागत है।"],
     ["आवाज़ आ रही है?", "जी, मैं सुन रही हूँ।"],
     ["आप कौन हैं?", "मैं साक्षी हूँ, अपना क्रेडिट की AI लोन एक्सपर्ट।"],
     ["क्रिकेट का स्कोर क्या है?", "मैं loan और पैसों से जुड़ी बातों में मदद करती हूँ।"],
@@ -203,6 +202,9 @@ describe("A2.3 small talk and guardrails", () => {
     expect(s.ask).toBe("openOffer");
     const ask = go(s, "धन्यवाद");
     expect(ask.session.ask).toBe("save");
-    expect(go(ask.session, "नहीं").replies[0].endCall).toBe(true);
+    // Finale F2: the rating question comes before goodbye.
+    const rate = go(ask.session, "नहीं");
+    expect(rate.session.ask).toBe("feedback");
+    expect(go(rate.session, "छोड़िए").replies[0].endCall).toBe(true);
   });
 });

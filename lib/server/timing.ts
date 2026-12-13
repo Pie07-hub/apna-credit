@@ -25,3 +25,12 @@ export function voiceErrorLine(raw: unknown): string | null {
   if (typeof r.kind !== "string" || !KINDS.has(r.kind)) return null;
   return `[voice-error] kind=${r.kind} ask=${name(r.ask)} ms=${ms(r.ms) ?? 0}`;
 }
+
+/** Finale F2: "[feedback] rating=4 lang=hi". A 1 to 5 number and the reply language only; no words. */
+export function feedbackLine(raw: unknown): string | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.rating !== "number" || !Number.isInteger(r.rating) || r.rating < 1 || r.rating > 5) return null;
+  const lang = r.lang === "en" ? "en" : "hi";
+  return `[feedback] rating=${r.rating} lang=${lang}`;
+}

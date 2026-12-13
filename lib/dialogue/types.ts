@@ -80,6 +80,8 @@ export type Ask =
   | "check"
   /** "ये हिसाब इसी phone पर सेव कर दूँ?" before goodbye, after a call with a result (Phase 4.2 C7). */
   | "save"
+  /** Finale F2: "1 से 5 में कितने नंबर?" before goodbye. */
+  | "feedback"
   /** "₹7,000 किस चीज़ का, किस्त या लिए हुए पैसे?" (Phase 4.4). */
   | "which";
 
@@ -144,6 +146,8 @@ export interface Flags {
   valueKind?: "gold" | "fd";
   /** "सेव कर दूँ?" asked once per call. */
   saveAsked?: boolean;
+  /** Finale F2: the 1 to 5 rating was asked once. */
+  feedbackAsked?: boolean;
   /** The sanity gate already asked to check the numbers once (Phase 4.4). */
   sanityAsked?: boolean;
     /** Phase 5.2 F3: a bare "100"/"सौ" at the assets question; asked "आपने सोना कहा?". */
@@ -293,6 +297,8 @@ export interface Reply {
   state: Phase;
   /** Goodbye: the call ends after this is said, and the mic does not reopen. */
   endCall?: boolean;
+  /** Finale F2: the caller's 1 to 5 rating, logged by the browser as a number only. */
+  feedback?: number;
   /** "धीरे बोलिए": speak a little slower from now on. */
   slower?: boolean;
   /** The user said yes to saving: the app stores this summary in localStorage. */

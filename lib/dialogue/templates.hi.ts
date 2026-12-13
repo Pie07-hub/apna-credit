@@ -380,6 +380,13 @@ export const T = {
       "धन्यवाद! अगली बार loan लेने से पहले एक बार पूछ लीजिएगा। अपना ख़्याल रखिए।",
       "Thank you! Do ask me before you take your next loan. Take care.",
     ),
+  /** Finale F2: one rating question before goodbye. */
+  askFeedback: () =>
+    line(
+      "जाने से पहले एक छोटा सा सवाल: इस बातचीत को 1 से 5 में कितने नंबर देंगे? 1 मतलब अच्छा नहीं लगा, 5 मतलब बहुत अच्छा लगा।",
+      "Before you go: how would you rate this call from 1 to 5? 1 means not good, 5 means very good.",
+    ),
+  feedbackThanks: () => line("धन्यवाद! आपकी राय से साक्षी और बेहतर बनेगी।", "Thank you! Your rating helps Sakshi get better."),
   share: () => line("शेयर करने के लिए नीचे बटन है।", "The share button is below."),
   explainGeneric: () => line("पूरा हिसाब कार्ड में हिसाब देखिए पर दबाकर देखिए।", "Tap 'Hisaab dekhiye' on the card to see the full calculation."),
 
