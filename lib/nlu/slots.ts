@@ -92,7 +92,8 @@ const UNIT_WORD: [Set<string>, Frequency][] = [
   [lexicon("mahina", "mahine", "mahino", "mahinon", "month", "months", "महीना", "महीने", "महीनों"), "monthly"],
 ];
 const KIST = lexicon("kist", "kisht", "kiste", "kishte", "installment", "instalment", "किस्त", "किस्तें", "क़िस्त");
-const HAR = lexicon("har", "per", "prati", "हर", "प्रति");
+// Finale (English replies): "220 a day", "6,000 a month" read like "per day".
+const HAR = lexicon("har", "per", "prati", "a", "every", "हर", "प्रति");
 const MAX_COUNT: Record<Frequency, number> = { daily: 1000, weekly: 200, monthly: 120 };
 
 const PAID_AFTER = lexicon("chuka", "chuki", "chuke", "chuka", "diye", "bhare", "paid", "चुका", "चुकी", "चुके", "दिए", "भरे", "भर");

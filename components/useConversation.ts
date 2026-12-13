@@ -27,6 +27,7 @@ import {
   watchdogDue,
 } from "@/lib/voice/turn";
 import { reportVoiceError, setReportAsk } from "./voice/report";
+import { nextLang, presentReplies, type CallLang } from "@/lib/voice/english";
 import { NO_VOICE_LINE, type Filler } from "@/lib/voice/voice-cache";
 import { isPtt, isStage } from "./stage";
 import { listenBrowser, listenSarvam, VoiceError, type Capture, type Heard } from "./voice/listen";
@@ -163,6 +164,8 @@ export function useConversation() {
   const itemCount = useRef(0);
   const lateMergeFn = useRef<() => boolean>(() => false);
   const thinkDog = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Finale: the call's reply language. English after a mostly-English turn, Hindi again after a Hindi one. */
+  const langRef = useRef<CallLang>("hi");
   const watchdogFn = useRef<() => void>(() => {});
 
   const setTurn = (t: TurnState) => {
@@ -330,6 +333,8 @@ export function useConversation() {
     const think = setTimeout(() => my === token.current && setTurn("thinking"), THINK_SHOW_MS);
     const speak = replies.map((r) => r.speak).join(" ");
     const display = replies.map((r) => r.display).join(" ");
+    // English mode: live TTS only, never the Hindi voice cache.
+    const sayOpts = { live: langRef.current === "en" };
     await say().say(speak, display, (st) => {
       clearTimeout(think);
       if (my !== token.current) return;
@@ -354,7 +359,7 @@ export function useConversation() {
       });
       reportTiming(t);
       touchLog();
-    });
+    }, sayOpts);
     clearTimeout(think);
     if (my !== token.current) return;
     stopWatch();
@@ -468,6 +473,10 @@ export function useConversation() {
       }
     }
 
+    // Finale: English mode shows and speaks each reply's `en` text; the Hindi path is untouched.
+    if (input.type === "start") langRef.current = "hi";
+    else if (input.type === "text") langRef.current = nextLang(langRef.current, input.shown ?? input.text, prev.last?.flatMap((r) => r.chips) ?? []);
+    if (langRef.current === "en") res = { ...res, replies: presentReplies("en", res.replies) };
     apply(prev, input, res, via);
     // Phase 5.2 E: the debug log (only with ?debug=1), in this tab's memory only.
     if (input.type === "start") clearLog();
@@ -513,6 +522,8 @@ export function useConversation() {
     const wait = Math.max(0, FILLER_AFTER_MS - (performance.now() - endedAt));
     setTimeout(() => {
       if (vturn.current !== vt || vt.cancelled || vt.replyStarted || !live.current || mutedRef.current) return;
+      // Finale: the fillers are Hindi; none in English mode.
+      if (langRef.current === "en") return;
       // Only for a real turn: a transcript still on its way counts when there was clear speech.
       if (vt.text !== undefined ? notATurn(vt.text, vt.speechMs) : (vt.speechMs ?? 0) < 400) return;
       const f = pickFiller({ last: lastFiller.current, understanding: vt.understanding, greetingOrTap: false, replyStarted: vt.replyStarted });

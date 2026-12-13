@@ -264,12 +264,12 @@ export class Speaker {
    * Finale A1: if no sound has started within 6 s, the browser voice says this line instead (this line
    * only; the next line tries the main voice again), so a stalled fetch or player never hangs the call.
    */
-  async say(speak: string, display: string, onStart: (t: SpeakTiming) => void): Promise<SpeakTiming> {
+  async say(speak: string, display: string, onStart: (t: SpeakTiming) => void, opts: { live?: boolean } = {}): Promise<SpeakTiming> {
     this.stop(false, true);
     const my = this.token;
     const t0 = performance.now();
     let started = false;
-    const run = this.sayOnce(speak, display, (t) => ((started = true), onStart(t)), my, false);
+    const run = this.sayOnce(speak, display, (t) => ((started = true), onStart(t)), my, false, !!opts.live);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stalled = new Promise<boolean>((resolve) => {
       timer = setTimeout(() => resolve(speakStalled(started, performance.now() - t0)), SPEAK_START_MS);
@@ -283,7 +283,8 @@ export class Speaker {
     return this.sayOnce(speak, display, onStart, this.token, true);
   }
 
-  private async sayOnce(speak: string, display: string, onStart: (t: SpeakTiming) => void, my: number, browserOnly: boolean): Promise<SpeakTiming> {
+  /** live: never the static cache (English mode, Finale): every chunk from /api/tts. */
+  private async sayOnce(speak: string, display: string, onStart: (t: SpeakTiming) => void, my: number, browserOnly: boolean, liveOnly = false): Promise<SpeakTiming> {
     const t0 = performance.now();
     const live = () => my === this.token;
     let started = false;
@@ -310,7 +311,7 @@ export class Speaker {
       this.abort = new AbortController();
       const sig = this.abort.signal;
       const pending = chunks.map((c, i) => {
-        const plan = staticPlan(c);
+        const plan = liveOnly ? null : staticPlan(c);
         if (i === 0) timing.cache = !!plan;
         if (plan) {
           if (i === 0) timing.ttsFirstByteMs = 0;
