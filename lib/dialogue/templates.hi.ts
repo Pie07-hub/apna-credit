@@ -733,8 +733,8 @@ export function door1Top(d: Door1Result, ask: boolean): Line {
 }
 
 /** Finale F3: right after the cheapest-option line. An estimate; the bank decides. */
-export function easeLine(easy: RankedOption, label: EaseLabel, cheapest: RankedOption): Line {
-  if (easy.id === cheapest.id) return line("यही सबसे सस्ता भी है और मंज़ूरी में भी सबसे आसान।", "This is also the easiest one to get approved.");
+export function easeLine(easy: RankedOption, label: EaseLabel, cheapestId: string): Line {
+  if (easy.id === cheapestId) return line("यही सबसे सस्ता भी है और मंज़ूरी में भी सबसे आसान।", "This is also the easiest one to get approved.");
   const [nameHi, nameEn] = bankName(easy);
   return line(
     `मंज़ूरी के हिसाब से आपके लिए सबसे आसान: ${nameHi}, क्योंकि ${label.reason_hi}। यह अनुमान है, बैंक तय करेगा।`,

@@ -230,8 +230,28 @@ export const CALLER_QUIET_FRACTION = 0.4;
 /** A loud stretch shorter than this after the caller started (a hall spike) does not reset the silence clock. */
 export const LOUD_RESET_MS = 150;
 
-export function startRunMsFor(t: AnswerType | undefined): number {
+/** Finale Part C: the door question, right after her intro, needs 700 ms of continuous speech. */
+export const START_RUN_DOOR_MS = 700;
+
+export function startRunMsFor(t: AnswerType | undefined, ask?: string): number {
+  if (ask === "door") return START_RUN_DOOR_MS;
   return t === "yes_no" ? START_RUN_YES_NO_MS : START_RUN_MS;
+}
+
+/** Finale Part C: no filler at the door question. */
+export function fillerAllowedAt(ask: string | undefined): boolean {
+  return ask !== "door";
+}
+
+/**
+ * Finale Part C: a voice turn that rules and helper both missed, the first time at a question, gets no reply:
+ * she keeps listening at the same question. A second miss in a row there gets the usual line.
+ * `prev` is the question of the last silent miss. Typed and chip turns are never silent.
+ */
+export function silentMiss(prev: string | undefined, t: { via: "voice" | "text"; text: string; missed: boolean; ask?: string }): { silent: boolean; next?: string } {
+  if (t.via !== "voice" || !t.text.trim() || !t.missed || !t.ask) return { silent: false };
+  if (prev === t.ask) return { silent: false };
+  return { silent: true, next: t.ask };
 }
 
 export interface ListenVad {

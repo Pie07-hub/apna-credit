@@ -82,6 +82,6 @@ describe("F1: hall voices while she listens", () => {
     expect(listen).toContain("if (aborted || !lv.started) return resolve");
     const hook = readFileSync("components/useConversation.ts", "utf8");
     expect(hook).toContain("echoCancellation: true, noiseSuppression: true");
-    expect(hook).toContain("startRunMs: startRunMsFor(answerType(sessionRef.current.ask))");
+    expect(hook).toContain("startRunMs: startRunMsFor(answerType(sessionRef.current.ask), sessionRef.current.ask)");
   });
 });

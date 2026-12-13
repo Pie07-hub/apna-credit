@@ -21,6 +21,8 @@ import {
   pickFiller,
   silenceMsFor,
   startRunMsFor,
+  fillerAllowedAt,
+  silentMiss,
   THINK_WATCHDOG_MS,
   voiceBargeIn,
   voiceErrorKind,
@@ -98,6 +100,8 @@ interface VoiceTurn {
   textP: Promise<string>;
   speechMs?: number;
   understanding: boolean;
+  /** Finale Part C: the rules missed this turn; no filler while it may become a silent miss. */
+  rulesMissed?: boolean;
   replyStarted: boolean;
   cancelled: boolean;
   filler: boolean;
@@ -167,6 +171,8 @@ export function useConversation() {
   const thinkDog = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Finale: the call's reply language. English after a mostly-English turn, Hindi again after a Hindi one. */
   const langRef = useRef<CallLang>("hi");
+  /** Finale Part C: the question of the last silent voice miss. */
+  const silentAsk = useRef<string | undefined>(undefined);
   const watchdogFn = useRef<() => void>(() => {});
 
   const setTurn = (t: TurnState) => {
@@ -415,6 +421,7 @@ export function useConversation() {
     if (input.type !== "start") Object.assign(t, { ask: prev.ask ?? "none", type: answerType(prev.ask) });
     const vt = via === "voice" ? vturn.current : null;
     let res = step(prev, input);
+    if (vt && res.missed && silentAsk.current !== prev.ask) vt.rulesMissed = true;
 
     // Phase 5.2 A3: an off-script question no golden answer covers. A live answer within 3 s (the filler
     // covers the wait), checked again here; otherwise, or with no key, the no-answer template.
@@ -474,6 +481,18 @@ export function useConversation() {
       }
     }
 
+    // Finale Part C: the first not-understood voice turn at a question: no reply, keep listening.
+    if (input.type === "text") {
+      const m = silentMiss(silentAsk.current, { via, text: input.text, missed: !!res.missed && res.session.ask === prev.ask, ask: prev.ask });
+      silentAsk.current = m.next;
+      if (m.silent) {
+        logTurn({ heard: input.text, reply: "(silent miss)", ask: t.ask, type: t.type, answer: `rules miss (${res.missed})`, timing: t });
+        if (vt) vt.cancelled = true;
+        vturn.current = null;
+        if (my === token.current && live.current) listenFn.current();
+        return;
+      }
+    } else silentAsk.current = undefined;
     // Finale: English mode shows and speaks each reply's `en` text; the Hindi path is untouched.
     if (input.type === "start") langRef.current = "hi";
     else if (input.type === "text") langRef.current = nextLang(langRef.current, input.shown ?? input.text, prev.last?.flatMap((r) => r.chips) ?? []);
@@ -528,6 +547,8 @@ export function useConversation() {
       if (vturn.current !== vt || vt.cancelled || vt.replyStarted || !live.current || mutedRef.current) return;
       // Finale: the fillers are Hindi; none in English mode.
       if (langRef.current === "en") return;
+      // Finale Part C: none at the door question, and none while a rules miss may stay silent.
+      if (!fillerAllowedAt(sessionRef.current.ask) || vt.rulesMissed) return;
       // Only for a real turn: a transcript still on its way counts when there was clear speech.
       if (vt.text !== undefined ? notATurn(vt.text, vt.speechMs) : (vt.speechMs ?? 0) < 400) return;
       const f = pickFiller({ last: lastFiller.current, understanding: vt.understanding, greetingOrTap: false, replyStarted: vt.replyStarted });
@@ -619,7 +640,7 @@ export function useConversation() {
     const cap =
       existing ??
       (prov === "sarvam"
-        ? listenSarvam(m.stream, m.analyser, { silenceMs, onEnd, startRunMs: startRunMsFor(answerType(sessionRef.current.ask)) })
+        ? listenSarvam(m.stream, m.analyser, { silenceMs, onEnd, startRunMs: startRunMsFor(answerType(sessionRef.current.ask), sessionRef.current.ask) })
         : listenBrowser((x) => my === token.current && setInterim(safeCaption(x)), { silenceMs, onEnd, analyser: m.analyser }));
     capture.current = cap;
     try {

@@ -127,14 +127,17 @@ const BYE_OK = new Set(["और", "कुछ", "नहीं", "नही", "प
 const BYE_CORE = [
   /(^| )(और|aur) (कुछ|kuch) (नहीं|नही|nahi|nahin)( |$)/, /(^| )(कुछ|kuch) (नहीं|नही|nahi|nahin) (पूछना|puchna|poochna)( |$)/,
   /(^| )(बस|bas) (इतना|itna) (ही|hi)( |$)/, /(^| )(बस|bas) (धन्यवाद|शुक्रिया|dhanyavad|dhanyawad|shukriya)( |$)/,
-  /^(जी |ji )?(धन्यवाद|शुक्रिया|dhanyavad|dhanyawad|shukriya)( जी| ji)?$/, /(^| )thank(s| you)( |$)/, /(^| )thats all( |$)/, /(^| )nothing else( |$)/,
+  /(^| )thats all( |$)/, /(^| )nothing else( |$)/,
 ];
+/** Finale Part C: a bare "धन्यवाद" or "thank you" ends the call only at the closing offer or after a result. */
+const BYE_BARE = [/^(जी |ji )?(धन्यवाद|शुक्रिया|dhanyavad|dhanyawad|shukriya)( जी| ji)?$/, /^(ok |okay )?thank(s| you)( ji| so much)?$/];
 
 /** "और कुछ नहीं पूछना, धन्यवाद", "thank you", "that's all": only goodbye words, with a clear goodbye phrase. "हाँ, धन्यवाद" is not one. */
-export function isClearGoodbye(text: string): boolean {
+export function isClearGoodbye(text: string, bareEnds = false): boolean {
   const t = text.toLowerCase().replace(/[’']/g, "").replace(/[^\p{L}\p{M}\s]/gu, " ").replace(/\s+/g, " ").trim();
   if (!t) return false;
   const words = t.split(" ");
+  if (bareEnds && BYE_BARE.some((r) => r.test(t))) return true;
   return words.every((w) => BYE_OK.has(w)) && BYE_CORE.some((r) => r.test(t));
 }
 

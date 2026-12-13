@@ -1095,6 +1095,20 @@ function switchAdvice(c: Ctx) {
     r = x && x.saving >= 1 ? T.nextTimeSaving(hi, en, roundDerivedTotal(x.saving)) : T.askedRefinance();
     if (x) c.allow = [...(c.allow ?? []), roundDerivedTotal(x.saving)];
   }
+  // Finale Part C: the Part B easiest-to-approve line, right after the cheapest switch. Not in the demo.
+  if (x && !s.demo) {
+    const input: RankInput = {
+      amount: x.payoff,
+      purpose: business ? "business" : "personal",
+      businessType: s.slots.profile.businessType,
+      hasFd: as?.fd,
+      fdValue: as?.fdValue,
+      hasGold: as?.gold ?? s.slots.hasGold,
+      goldValue: as?.goldValue,
+    };
+    const easy = easiest(rank(input), input);
+    if (easy) r = cat(r, easeLine(easy.option, easy.label, x.optionId));
+  }
   if (s.flags.profileDeclined) r = line(`${r.display} ${T.laterMoreExact().display}`, `${r.en} ${T.laterMoreExact().en}`);
   const gold = d2.refinance?.optionId === "gold_loan_bank" ? T.goldLoss() : undefined;
   if (gold) r = cat(r, gold);
@@ -1204,7 +1218,7 @@ function computeDoor1(c: Ctx) {
   const easy = s.demo ? undefined : easiest(r, input);
   if (!notes.length && !easy) return say(c, door1Top(result, true), { cards: [{ type: "options", rank: r, input }], ask: "howTo" });
   say(c, door1Top(result, false), { cards: [{ type: "options", rank: r, input }] });
-  if (easy) say(c, easeLine(easy.option, easy.label, result.top!));
+  if (easy) say(c, easeLine(easy.option, easy.label, result.top!.id));
   const howTo = T.howTo();
   say(c, line([...notes.map((n) => n.display), howTo.display].join(" "), [...notes.map((n) => n.en), howTo.en].join(" ")), { ask: "howTo" });
 }
@@ -2132,7 +2146,7 @@ function onText(c: Ctx, raw: string, shown?: string, answer?: LiveAnswer | "fall
   }
   // Finale F2: the rating answer, and a clear goodbye at any question.
   if (s.ask === "feedback") return onFeedback(c, text);
-  if (s.ask !== "save" && isClearGoodbye(text)) return farewell(c);
+  if (s.ask !== "save" && isClearGoodbye(text, s.ask === "openOffer" || !!s.results)) return farewell(c);
   // Phase 5.2 A3: the browser's second step for an off-script turn, with the checked live answer or the template.
   if (answer !== undefined && s.phase !== "HOME") return offScriptAnswer(c, answer === "fallback" ? undefined : answer);
   const d1 = s.results?.door1;

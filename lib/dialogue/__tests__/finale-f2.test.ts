@@ -25,7 +25,7 @@ describe("F2: goodbye at any question", () => {
     expect(r.replies[0].chips).toEqual(["1", "2", "3", "4", "5", "छोड़िए"]);
     expect(r.session.ask).toBe("feedback");
   });
-  it.each(["और कुछ नहीं", "कुछ नहीं पूछना", "बस इतना ही", "बस, धन्यवाद", "धन्यवाद", "thank you", "that's all", "nothing else"])(
+  it.each(["और कुछ नहीं", "कुछ नहीं पूछना", "बस इतना ही", "बस, धन्यवाद", "that's all", "nothing else"])(
     "mid-flow: %s ends the call",
     (t) => {
       const mid = go(start(), "पप्पू भाई से बीस हज़ार लिए").session;
@@ -48,7 +48,7 @@ describe("F2: goodbye at any question", () => {
 });
 
 describe("F2: the rating", () => {
-  const asked = () => go(start(), "धन्यवाद").session;
+  const asked = () => go(start(), "बस, धन्यवाद").session;
   it.each([
     ["4", 4],
     ["चार", 4],
