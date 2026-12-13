@@ -1,5 +1,9 @@
 # Apna Credit
 
+**Live:** https://apna-credit.vercel.app
+
+Finale build, Scaler x Wispr Flow, 13 Dec 2026 (tag v1.2-finale).
+
 Apna Credit is a Hindi-first voice helper for small shopkeepers and street vendors. You talk to Sakshi, its AI loan expert, the way you would on a phone call. She works out what a loan really costs per ₹100 a year, whether the instalments fit your daily earnings, and the cheapest safe formal option to ask a bank about, such as a loan against an FD, a bank gold loan or a Mudra or SVANidhi loan. **Apna Credit never lends money.** It never applies on your behalf and never promises approval.
 
 **बोलकर जानिए: loan का असली खर्च, हाथ तंग तो नहीं होगा, और सबसे सस्ता सही रास्ता।**
@@ -26,7 +30,8 @@ Without Docker: `npm ci && npm run dev` (Node 24).
 
 1. **Demo, no mic:** tap "डेमो वीडियो देखें". Ramesh's loan from Pappu bhai sounds like "दस सैकड़ा" but costs about ₹70 per ₹100 a year; then an app's offer is checked and a cheaper Mudra Shishu loan is found. Every number comes from the engine, not from a language model.
 2. **Your own call:** tap the call button, allow the mic, and say "मुझे एक पुराने loan के बारे में बात करनी है", then "पप्पू भाई से बीस हज़ार लिए थे, रोज़ दो सौ बीस देता हूँ, बासठ दिन दे चुका हूँ".
-3. **Talk over her:** with headphones, start speaking while Sakshi talks and she stops to listen. Tapping the sphere always stops her.
+3. **Stop her:** tap the sphere while Sakshi talks and she stops and listens. She never listens while she speaks, so hall noise can't cut her off.
+4. **In English:** say "I took a loan of 20,000 from Pappu bhai, I pay 220 a day for 100 days" and she answers in English. Speak Hindi again and she switches back.
 
 ## Environment variables
 
@@ -41,7 +46,7 @@ All optional. Copy `.env.example` to `.env.local` (never commit it). Keys are re
 | `ELEVENLABS_VOICE_ID` | No | (empty) | The ElevenLabs voice for Sakshi |
 | `ELEVENLABS_MODEL_ID` | No | `eleven_flash_v2_5` | ElevenLabs model |
 | `ELEVENLABS_SPEED` | No | `0.94` | Speaking speed, clamped to 0.88 to 1.0 |
-| `BARGE_IN` | No | `true` | Interrupt Sakshi by talking over her (best with headphones). `false` leaves only the tap |
+| `BARGE_IN` | No | `true` | No effect in this build: Sakshi never listens while she speaks, and only a tap stops her. `/api/health` still reports the value |
 | `DEMO_MODE` | No | `true` | Reported by `/api/health` |
 | `LOG_TRANSCRIPTS` | No | `false` | `true` logs speech-to-text results on the server, for local debugging only |
 | `LOG_TIMINGS` | No | `true` | One `[timing]` line per turn in the server log: latency numbers and the question's name only, never words |
@@ -52,8 +57,9 @@ All optional. Copy `.env.example` to `.env.local` (never commit it). Keys are re
 
 ## Stage mode and the voice cache
 
-- **Stage mode:** open the app with `?stage=1` (remembered on that device; `?stage=0` turns it off). The mic opens by itself 300 ms after Sakshi finishes, so the hall speaker's tail is not picked up. Talking over Sakshi does not interrupt her (a tap does), captions are 1.4x larger and English subtitles start on. For a very loud hall, `?ptt=1` brings back tap to talk ("बोलने के लिए दबाइए"), remembered on the device; `?ptt=0` turns it off.
-- **Voice cache:** `npm run voice:prerender` renders every fixed line in Sakshi's ElevenLabs voice into `public/voice/` (committed). The app plays those files instead of calling `/api/tts`, but only while the live voice, model and speed match the render (`/api/health` shows `voiceCache`). It prints the size first and stops above 12,000 characters unless given `--yes`. `-- --demo` renders the Demo screen's lines into `public/audio/`.
+- **Mic timing (every mode):** the mic is closed while Sakshi speaks. It opens by itself 400 ms after her audio ends. The first 300 ms measure the hall's background level. Speech must be 2.5 times louder than that, and last at least 300 ms, to count as a turn. Anything less is dropped before speech to text.
+- **Stage mode:** open the app with `?stage=1` (remembered on that device; `?stage=0` turns it off). Captions are 1.4x larger and English subtitles start on. For a very loud hall, `?ptt=1` brings back tap to talk ("बोलने के लिए दबाइए"), remembered on the device; `?ptt=0` turns it off.
+- **Voice cache:** `npm run voice:prerender` renders every fixed line in Sakshi's ElevenLabs voice into `public/voice/` (committed). The app plays those files instead of calling `/api/tts`, but only while the live voice, model and speed match the render (`/api/health` shows `voiceCache`). It prints the size first and stops above 12,000 characters (or `--max N`) unless given `--yes`; `--dry` only counts. `-- --demo` renders the Demo screen's lines into `public/audio/`.
 
 ## Tests
 
@@ -65,7 +71,7 @@ npm run secrets-check                         # no keys in tracked files
 docker compose --profile test run --rm test   # the same tests inside Docker
 ```
 
-The tests replay real test calls (for example "हाँ, मेरे पास है दोनों।" or a question about Mudra in the middle of the earnings question) and the full 34-line demo.
+725 tests pass (`npx vitest run`, 13 Dec 2026). The tests replay real test calls (for example "हाँ, मेरे पास है दोनों।" or a question about Mudra in the middle of the earnings question) and the full 34-line demo.
 
 ## How the voice works
 
@@ -113,10 +119,33 @@ Every rate is a **sample** for comparison, not a quote: "सैंपल रे�
 
 ## Limits
 
-- Hindi and Hinglish only.
+- Hindi and Hinglish in, Hindi out. A mostly English turn switches replies to English (live voice, no cache, so slower to start); a Devanagari turn switches back. Typed Roman Hindi does not switch back. Cards, chips and a few fixed lines (the read-back card, the silent-mic line) stay in Hindi.
 - One running loan and one offer per conversation.
 - Sample rates, not live quotes.
 - Not a lender, and not a replacement for a bank or a credit counsellor.
+
+## What I built vs. what I used
+
+**Built here:**
+
+- Loan-speech parser: `lib/nlu`
+- Dialogue engine: `lib/dialogue`
+- Cost and ranking engine: `lib/finance`, `lib/recommend`
+- Templates, every word Sakshi says: `lib/dialogue/templates.hi.ts`
+- Voice turn-taking with a watchdog and fallbacks: `components/useConversation.ts`, `components/voice/`, `lib/voice/turn.ts`
+- Voice cache: `lib/voice/voice-cache.ts`, `scripts/prerender-voice.ts`, `public/voice/`
+- Rate limits: `lib/server/ratelimit.ts`, `lib/server/budget.ts`
+- Tests: `lib/**/__tests__/`, `scripts/stress/`
+
+**Used:**
+
+- Sarvam Saaras v4: speech to text
+- Sarvam LLM helper: only when the rules miss, for a second reading of long turns, and for off-script questions; every answer is checked before use
+- ElevenLabs: Sakshi's voice
+- Browser speech: the fallback for listening and speaking
+- Next.js and Vercel
+
+Designed by me; coded with Claude Code as my pair programmer.
 
 ## Third-party
 
