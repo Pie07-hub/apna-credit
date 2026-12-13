@@ -1,7 +1,7 @@
 import { shareDocs, shareNewLoan, type Card } from "@/lib/dialogue";
 import { ShareButton } from "./ShareButton";
 import { VerdictBadge } from "./Verdict";
-import { getOption, type OptionId } from "@/lib/recommend";
+import { approvalEase, EASE_EN, getOption, type OptionId, type RankedOption, type RankInput } from "@/lib/recommend";
 import { StarIcon, RupeeIcon } from "../Icons";
 import { about, amt, COLLATERAL_HI, inst, lenderLabel, per100, rate, SPEED_HI, VERDICT } from "./fmt";
 
@@ -63,6 +63,7 @@ export function Options({ card, subtitles }: { card: OptionsCard; subtitles: boo
               </p>
             )}
             {top.afford && <VerdictLine verdict={top.afford.verdict} per={top.afford.burdenPer100} />}
+            <EaseChip o={top} input={input} subtitles={subtitles} />
           </article>
         )}
 
@@ -75,6 +76,7 @@ export function Options({ card, subtitles }: { card: OptionsCard; subtitles: boo
               <span className="num shrink-0">रोज़ ≈{inst(o.loan.dailyEquivalent)}</span>
             </div>
             <p className="mt-0.5 text-[13px] text-ink-2">{subtitles ? o.record.why_en : o.record.why_hi}</p>
+            <EaseChip o={o} input={input} subtitles={subtitles} />
           </div>
         ))}
 
@@ -164,5 +166,19 @@ function VerdictLine({ verdict, per }: { verdict: "safe" | "tight" | "risky"; pe
       <VerdictBadge verdict={verdict} size={22} />
       {v.hi}: हर ₹100 कमाई में से <span className="num">{per100(per)}</span>
     </div>
+  );
+}
+
+/** Finale F3: how easy approval may be, marked as an estimate. Nothing shown when the data has no fact for it. */
+function EaseChip({ o, input, subtitles }: { o: RankedOption; input: RankInput; subtitles: boolean }) {
+  const l = approvalEase(o, input);
+  if (!l) return null;
+  const tone = l.ease === "आसान" ? "bg-safe/10 text-safe" : l.ease === "मुश्किल" ? "bg-[#F7F3EC] text-ink-2" : "bg-[#FFF6E0] text-ink-2";
+  return (
+    <span className={`mt-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-semibold ${tone}`} data-testid="ease">
+      मंज़ूरी: {l.ease}
+      {subtitles && ` (${EASE_EN[l.ease]})`}
+      <span className="font-normal text-ink-4">· अनुमान</span>
+    </span>
   );
 }

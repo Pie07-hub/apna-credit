@@ -21,7 +21,7 @@ import {
   type LoanSlots,
   type SlotKey as NluSlotKey,
 } from "../nlu";
-import { ltvFor, getOption, rank, refinance, type RankInput } from "../recommend";
+import { easiest, ltvFor, getOption, rank, refinance, type RankInput } from "../recommend";
 import { getScheme, isBusinessScheme } from "../schemes";
 import {
   asksBestRoute,
@@ -69,6 +69,7 @@ import {
   door1Offer,
   ADVICE,
   door1Top,
+  easeLine,
   door2Coach,
   door2Cost,
   door2Refinance,
@@ -1199,8 +1200,11 @@ function computeDoor1(c: Ctx) {
   if (s.flags.profileDeclined) notes.push(T.laterMoreExact());
   // Phase 5.3 (A7): after an offer check the advice line closes the cheaper option.
   if (result.offerRow) notes.push(ADVICE());
-  if (!notes.length) return say(c, door1Top(result, true), { cards: [{ type: "options", rank: r, input }], ask: "howTo" });
+  // Finale F3: the easiest option to get approved, right after the cheapest. Not in the demo.
+  const easy = s.demo ? undefined : easiest(r, input);
+  if (!notes.length && !easy) return say(c, door1Top(result, true), { cards: [{ type: "options", rank: r, input }], ask: "howTo" });
   say(c, door1Top(result, false), { cards: [{ type: "options", rank: r, input }] });
+  if (easy) say(c, easeLine(easy.option, easy.label, result.top!));
   const howTo = T.howTo();
   say(c, line([...notes.map((n) => n.display), howTo.display].join(" "), [...notes.map((n) => n.en), howTo.en].join(" ")), { ask: "howTo" });
 }

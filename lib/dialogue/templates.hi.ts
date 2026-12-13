@@ -13,7 +13,7 @@ import {
   type Verdict,
 } from "../finance";
 import type { LenderType } from "../nlu";
-import type { RankedOption } from "../recommend";
+import type { EaseLabel, RankedOption } from "../recommend";
 import { romanName } from "./translit";
 import type { Door1Result, Door2Result, ExistingLoan, Slots } from "./types";
 
@@ -730,6 +730,16 @@ export function door1Top(d: Door1Result, ask: boolean): Line {
     `Over ${top.months} months the new instalment is about ${daily} a day${vEn}.${saveEn}`,
   );
   return ask ? join(s1, s2, T.howTo()) : join(s1, s2);
+}
+
+/** Finale F3: right after the cheapest-option line. An estimate; the bank decides. */
+export function easeLine(easy: RankedOption, label: EaseLabel, cheapest: RankedOption): Line {
+  if (easy.id === cheapest.id) return line("यही सबसे सस्ता भी है और मंज़ूरी में भी सबसे आसान।", "This is also the easiest one to get approved.");
+  const [nameHi, nameEn] = bankName(easy);
+  return line(
+    `मंज़ूरी के हिसाब से आपके लिए सबसे आसान: ${nameHi}, क्योंकि ${label.reason_hi}। यह अनुमान है, बैंक तय करेगा।`,
+    `Easiest to get approved for you: ${nameEn}, because ${label.reason_en}. This is an estimate; the bank decides.`,
+  );
 }
 
 /** Demo line 21. */
