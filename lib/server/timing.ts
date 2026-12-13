@@ -18,7 +18,7 @@ export function timingLine(raw: unknown): string | null {
  * Finale A1: one "[voice-error]" line per client failure. Kind, ask name and a duration only:
  * an unknown kind is dropped, so nothing a user said can reach the log.
  */
-const KINDS = new Set(["stt-timeout", "stt-fail", "tts-timeout", "tts-fail", "watchdog", "mic-denied"]);
+const KINDS = new Set(["stt-timeout", "stt-fail", "tts-timeout", "tts-fail", "watchdog", "mic-denied", "play-failed"]);
 export function voiceErrorLine(raw: unknown): string | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;

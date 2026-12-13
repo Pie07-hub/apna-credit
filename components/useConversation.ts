@@ -21,6 +21,7 @@ import {
   pickFiller,
   silenceMsFor,
   startRunMsFor,
+  micBeforeGreeting,
   fillerAllowedAt,
   silentMiss,
   THINK_WATCHDOG_MS,
@@ -772,8 +773,13 @@ export function useConversation() {
     void loadVoiceManifest();
     const voiceIn = sttProvider(getChain()) !== "text" && !!navigator.mediaDevices?.getUserMedia;
     setInputMode(voiceIn ? "voice" : "text", "unsupported");
-    if (voiceIn) void ensureMic();
-    void send(input);
+    // Finale Part D: open the mic BEFORE the greeting plays (up to MIC_WAIT_MS), so the capture starting
+    // cannot cut a sentence. A denial or a timeout carries on as before; the first listen handles it.
+    if (!voiceIn) return void send(input);
+    const my = token.current;
+    void micBeforeGreeting(ensureMic(), MIC_WAIT_MS).then(() => {
+      if (my === token.current && live.current) void send(input);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

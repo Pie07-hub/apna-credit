@@ -13,7 +13,7 @@ import { isDegrading, PROVIDER_TIMEOUT_MS, ttsProvider } from "@/lib/voice/chain
 import { speechChunks, sentences } from "@/lib/voice/sentences";
 import { cachePlan, type VoiceManifest } from "@/lib/voice/voice-cache";
 import { BROWSER_RATE, hindiVoice, speakMs } from "./capabilities";
-import { FILLER_MAX_MS, SPEAK_START_MS, speakStalled, voiceErrorKind } from "@/lib/voice/turn";
+import { FILLER_MAX_MS, playWithRetry, SPEAK_START_MS, speakStalled, voiceErrorKind } from "@/lib/voice/turn";
 import { reportVoiceError } from "./report";
 import { degradeProvider, getChain } from "./status";
 
@@ -337,7 +337,15 @@ export class Speaker {
           if (!live()) return timing;
           start("elevenlabs");
           this.sentenceStartedAt = performance.now();
-          await this.playBlob(blob, my);
+          // Finale Part D: a sentence whose play() fails is played once more before any fallback.
+          await playWithRetry(
+            () => this.playBlob(blob, my),
+            () => reportVoiceError("play-failed", performance.now() - t0),
+            async () => {
+              await outputReady();
+              await this.sleep(LEAD_MS, my);
+            },
+          );
           if (!live()) return timing;
         }
         return timing;

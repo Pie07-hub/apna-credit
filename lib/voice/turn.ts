@@ -138,7 +138,7 @@ export function speakStalled(started: boolean, sinceMs: number): boolean {
   return !started && sinceMs >= SPEAK_START_MS;
 }
 
-export const VOICE_ERROR_KINDS = ["stt-timeout", "stt-fail", "tts-timeout", "tts-fail", "watchdog", "mic-denied"] as const;
+export const VOICE_ERROR_KINDS = ["stt-timeout", "stt-fail", "tts-timeout", "tts-fail", "watchdog", "mic-denied", "play-failed"] as const;
 export type VoiceErrorKind = (typeof VOICE_ERROR_KINDS)[number];
 
 /** Map a provider failure reason to the kind the server logs. */
@@ -331,4 +331,29 @@ export function listenVadStep(
     v.quietMs += dtMs;
   }
   return { state: v, ended: v.quietMs >= o.silenceMs };
+}
+
+// ---------- Finale Part D: the greeting plays in full ----------
+
+/**
+ * The mic is opened before the greeting plays, so Chrome's echo-cancelled capture starting cannot cut a
+ * sentence. Waits up to waitMs; a denial or a timeout carries on (the text box path is unchanged).
+ */
+export async function micBeforeGreeting<M>(mic: Promise<M | null>, waitMs: number): Promise<"ready" | "denied" | "wait"> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const wait = new Promise<"wait">((r) => (timer = setTimeout(() => r("wait"), waitMs)));
+  const got = await Promise.race([mic.then((m) => (m ? ("ready" as const) : ("denied" as const))).catch(() => "denied" as const), wait]);
+  clearTimeout(timer);
+  return got;
+}
+
+/** One sentence: if play() fails, report it and play the same file once more before any fallback. */
+export async function playWithRetry(play: () => Promise<void>, onFail: () => void, beforeRetry: () => Promise<void> = async () => {}): Promise<void> {
+  try {
+    return await play();
+  } catch {
+    onFail();
+    await beforeRetry();
+    return play();
+  }
 }
